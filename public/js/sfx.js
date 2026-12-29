@@ -35,7 +35,7 @@
 
   function apply() {
     if (!ctx || !master) return;
-    const g = enabled ? Math.max(0, Math.min(1, volume)) * 0.17 : 0;
+    const g = enabled ? Math.max(0, Math.min(1, volume)) * 0.24 : 0;
     try { master.gain.setTargetAtTime(g, ctx.currentTime, 0.02); } catch { master.gain.value = g; }
   }
 
@@ -81,12 +81,16 @@
     tone(1318.5, t + 1.08, 1.0, { type: 'sine', gain: 0.13, attack: 0.02 });
   }
 
-  // Wake blip: two quick rising notes.
+  // Wake chime: a bright glassy three-note rise (G5 - D6 - G6).
   function wake() {
     if (!ready()) return;
     const t = t0();
-    tone(784, t, 0.08, { gain: 0.2, attack: 0.006 });
-    tone(1175, t + 0.075, 0.14, { gain: 0.17, attack: 0.008 });
+    tone(784, t, 0.12, { gain: 0.42, attack: 0.004 });
+    tone(1568, t, 0.1, { type: 'triangle', gain: 0.1, attack: 0.004 });
+    tone(1174.7, t + 0.085, 0.18, { gain: 0.38, attack: 0.006 });
+    tone(2349.3, t + 0.085, 0.12, { type: 'triangle', gain: 0.09, attack: 0.006 });
+    tone(1568, t + 0.17, 0.42, { gain: 0.34, attack: 0.008 });
+    tone(3136, t + 0.17, 0.3, { type: 'triangle', gain: 0.08, attack: 0.01 });
   }
 
   // Soft double tick while a reply is being prepared.
@@ -97,12 +101,15 @@
     tone(660, t + 0.14, 0.06, { type: 'triangle', gain: 0.08, attack: 0.006 });
   }
 
-  // Gentle chime when the answer is ready.
+  // Film-style answer chime: a crisp bell dyad (E6 - A6) with a soft warm base.
   function reply() {
     if (!ready()) return;
     const t = t0();
-    tone(1046.5, t, 0.11, { gain: 0.16, attack: 0.006 });
-    tone(1568, t + 0.09, 0.3, { gain: 0.11, attack: 0.01 });
+    tone(1318.5, t, 0.16, { gain: 0.34, attack: 0.004 });
+    tone(659.3, t, 0.2, { type: 'triangle', gain: 0.12, attack: 0.006 });
+    tone(1760, t + 0.1, 0.55, { gain: 0.36, attack: 0.008 });
+    tone(3520, t + 0.1, 0.35, { type: 'triangle', gain: 0.09, attack: 0.012 });
+    tone(2637, t + 0.2, 0.45, { gain: 0.12, attack: 0.02 });
   }
 
   // Tiny tick for a button press.
