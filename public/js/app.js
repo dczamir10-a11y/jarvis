@@ -44,6 +44,7 @@
   const toastText = $('#toast-text');
   const toastClose = $('#toast-close');
   const bootCover = $('#boot-cover');
+  const bootReadout = $('#boot-readout');
   const scanline = $('#scanline');
 
   const musicPlayerEl = $('#music-player');
@@ -105,6 +106,7 @@
   const volumeInput = $('#set-volume');
   const volumeOut = $('#set-volume-out');
   const muteInput = $('#set-mute');
+  const sfxInput = $('#set-sfx');
   const handsFreeInput = $('#set-handsfree');
   const autoBriefInput = $('#set-autobrief');
   const briefStateEl = $('#brief-state');
@@ -176,7 +178,7 @@
   const SETTINGS_KEY = 'jarvis.settings.v1';
   // Wake-word mode (hands-free) is on from the start: say "Jarvis" or "Computer", then your request.
   // wakeV lets an older saved setting (where hands-free was off) switch to the new default once.
-  const defaults = { address: 'sir', volume: 0.9, muted: false, handsFree: true, theme: 'orb', wakeV: 2, autoBrief: false, weatherCity: '', weatherUnit: 'c', combat: false, micId: '', meterDead: false };
+  const defaults = { address: 'sir', volume: 0.9, muted: false, sfx: true, handsFree: true, theme: 'orb', wakeV: 2, autoBrief: false, weatherCity: '', weatherUnit: 'c', combat: false, micId: '', meterDead: false };
   const storedSettings = loadJSON(SETTINGS_KEY, {});
   let settings = Object.assign({}, defaults, storedSettings);
   if (!(Number(storedSettings && storedSettings.wakeV) >= 2)) settings.handsFree = true;
@@ -186,6 +188,7 @@
   settings.volume = clamp(Number(settings.volume), 0, 1);
   if (!Number.isFinite(settings.volume)) settings.volume = 0.9;
   settings.muted = Boolean(settings.muted);
+  settings.sfx = storedSettings.sfx !== false;
   settings.handsFree = Boolean(settings.handsFree) && Boolean(navigator.mediaDevices && window.MediaRecorder);
   settings.autoBrief = Boolean(settings.autoBrief);
   settings.combat = Boolean(settings.combat);
@@ -357,7 +360,15 @@
   // ---------------------------------------------------------------------------
   function setState(next) {
     if (!STATUS_TEXT[next]) next = 'idle';
+    const prev = appState;
     appState = next;
+    // Quiet interface sounds (see sfx.js): wake blip, thinking tick, answer chime, alert.
+    if (window.Sfx && prev !== next) {
+      if (next === 'listening' && prev !== 'boot') Sfx.wake();
+      else if (next === 'thinking') Sfx.thinking();
+      else if (next === 'speaking' && prev !== 'speaking') Sfx.reply();
+      else if (next === 'error') Sfx.alert();
+    }
     stage.classList.remove('state-boot', 'state-idle', 'state-listening', 'state-thinking', 'state-speaking', 'state-error');
     stage.classList.add('state-' + next);
     Overlay.setState(next);
@@ -562,6 +573,7 @@
     if (out.gain && audioCtx) {
       try { out.gain.gain.setTargetAtTime(outGain(), audioCtx.currentTime, 0.02); } catch { out.gain.gain.value = outGain(); }
     }
+    if (window.Sfx) Sfx.setVolume(settings.muted ? 0 : settings.volume);
     musicApplyVolume();
   }
 
@@ -3741,8 +3753,14 @@
     if (re("(?:who are you|what are you|what(?:'s|s| is) your name|introduce yourself|what should i call you)").test(t)) {
       return { kind: 'local', reply: `I am Jarvis${addr()}. Just A Rather Very Intelligent System, and entirely at your service. I can tell you the time, the date and the weather, play music, set timers and reminders, and much more.` };
     }
+    if (re("(?:status report|give me a status report|system status|systems check|run a diagnostic|diagnostics|how are the systems)").test(t)) {
+      return { kind: 'local', reply: jarvisLine('All systems nominal{a}. Core online, voice interface ready, and morale in excellent order.', 'All systems green{a}. Power steady, voice ready, and I am keeping an eye on everything.', 'At one hundred percent{a}. Nothing to report but good news.') };
+    }
+    if (re("(?:who (?:made|built|created|designed|programmed) you|who is your (?:maker|creator|boss)|who do you work for)").test(t)) {
+      return { kind: 'local', reply: jarvisLine('You did{a}, in a manner of speaking. Looking after you is rather the whole point.', 'I was built for you{a}. Everything I do, I do for you.') };
+    }
     if (re("(?:how are you(?: doing| today)?|how(?:'s| is) it going|how do you feel|you (?:ok|okay|alright)|how have you been)").test(t)) {
-      return { kind: 'local', reply: jarvisLine('All systems nominal{a}. Thank you for asking. How may I be of service?', 'Very well, thank you{a}. And you?', 'In fine form{a}. What can I do for you?') };
+      return { kind: 'local', reply: jarvisLine('All systems nominal{a}. Thank you for asking.', 'In fine form, thank you{a}. How are you keeping?', 'Splendid{a}. Nothing a quiet chat cannot improve.', 'Never better{a}. One or two processes to tidy, but nothing serious.') };
     }
     if (re("(?:are you (?:there|awake|online|listening|with me)|you (?:there|awake|online|listening)|still (?:there|with me)|is anyone there|anyone home)").test(t)) {
       return { kind: 'local', reply: jarvisLine('Always{a}.', 'At your service{a}.', 'Right here{a}.', 'Standing by{a}.') };
@@ -3753,7 +3771,8 @@
     if (re("(?:hello|hi|hey|yo|greetings|good (?:morning|afternoon|evening))(?:[ ,]+jarvis)?").test(t)) {
       const h = new Date().getHours();
       const part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-      return { kind: 'local', reply: `${part}${addr()}. How may I assist you?` };
+      const tail = jarvisPick(['How may I be of service?', 'What can I do for you?', 'At your service.', 'What do you need?']);
+      return { kind: 'local', reply: `${part}${addr()}. ${tail}` };
     }
     // Small games and random picks.
     if (re("(?:flip|toss|throw) (?:a |the )?coin").test(t)) {
@@ -6574,6 +6593,7 @@
     if (muteInput) muteInput.checked = settings.muted;
     if (handsFreeInput) handsFreeInput.checked = settings.handsFree;
     if (autoBriefInput) autoBriefInput.checked = Boolean(settings.autoBrief);
+    if (sfxInput) sfxInput.checked = settings.sfx !== false;
     if (combatInput) combatInput.checked = Boolean(settings.combat);
     syncUpgradesUI();
   }
@@ -6756,7 +6776,12 @@
   function greetingText() {
     const hour = new Date().getHours();
     const part = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-    return `${part}${addr()}. All systems are online. How may I assist you?`;
+    const tail = jarvisPick([
+      'All systems are online, and entirely at your service.',
+      'All systems online. What can I do for you?',
+      'All systems nominal. How may I be of service?'
+    ]);
+    return `${part}${addr()}. ${tail}`;
   }
 
   async function boot() {
@@ -6765,9 +6790,11 @@
     tickClock();
     setInterval(tickClock, 1000);
 
+    if (bootReadout) { bootReadout.classList.remove('gone'); bootReadout.classList.add('show'); }
     await wait(350);
     bootCover.classList.add('gone');
     scanline.classList.add('run');
+    if (window.Sfx) Sfx.powerUp();
 
     await wait(260);
     clockEl.classList.add('lit');
@@ -6781,6 +6808,7 @@
     dock.classList.add('lit');
     await wait(420);
     stage.classList.add('booted');
+    if (bootReadout) bootReadout.classList.add('gone');
 
     setState('idle');
     const greeting = greetingText();
@@ -6804,6 +6832,7 @@
     fitStage();
 
     document.addEventListener('pointerdown', () => {
+      if (window.Sfx) Sfx.unlock();
       if (!audioUnlocked) unlockAudio();
       // On phones the browser can block the microphone until the first tap.
       // When that happens, start hands-free listening again after the tap.
@@ -6815,6 +6844,7 @@
 
     document.addEventListener('keydown', (e) => {
       if (window.FaceId && FaceId.isLocked && FaceId.isLocked()) return;
+      if (window.Sfx) Sfx.unlock();
       if (e.key === 'Escape') { onEscape(); return; }
       if (openDialog.classList.contains('show')) return;
       if (!audioUnlocked) unlockAudio();
@@ -6832,6 +6862,11 @@
     });
 
     coreHit.addEventListener('click', () => toggleListen());
+    // Small tick when any button is pressed (the wake blip still plays when listening starts).
+    document.addEventListener('click', (e) => {
+      const t = e.target;
+      if (t && t.closest && t.closest('button') && window.Sfx) Sfx.click();
+    }, { passive: true });
 
     iconButtons.forEach((btn) => btn.addEventListener('click', () => onIcon(btn.dataset.icon)));
 
@@ -6869,6 +6904,11 @@
       } else if (appState === 'idle' && settings.handsFree) {
         scheduleHF(300);
       }
+    });
+    if (sfxInput) sfxInput.addEventListener('change', () => {
+      settings.sfx = sfxInput.checked;
+      saveSettings();
+      if (window.Sfx) Sfx.setEnabled(settings.sfx);
     });
     handsFreeInput.addEventListener('change', () => setHandsFree(handsFreeInput.checked));
     if (autoBriefInput) autoBriefInput.addEventListener('change', () => { settings.autoBrief = Boolean(autoBriefInput.checked); saveSettings(); });
@@ -7085,6 +7125,7 @@
     if (UPGRADE_API) UPGRADE_API.apply(settings.upgrades);
     Overlay.start();
     syncSettingsUI();
+    if (window.Sfx) { Sfx.setEnabled(settings.sfx !== false); Sfx.setVolume(settings.muted ? 0 : settings.volume); }
     updateInstallUI();
     refreshMicList();
     if (window.Permissions && Permissions.setupUI) Permissions.setupUI();

@@ -36,6 +36,16 @@
 
       <!-- Small header that belongs to the orb style only. -->
       <div id="brand" class="orb-only" aria-hidden="true"><span class="brand-dot"></span><span class="brand-name">J.A.R.V.I.S.</span></div>
+      <div id="hud-frame" class="orb-only" aria-hidden="true"></div>
+
+      <!-- Film-style start-up readout: shows for a moment at boot, then fades. -->
+      <div id="boot-readout" class="orb-only" aria-hidden="true">
+        <p class="br-title">J.A.R.V.I.S.</p>
+        <p class="br-sub">Just A Rather Very Intelligent System</p>
+        <p class="br-line">Powering up core</p>
+        <p class="br-line">Voice interface · online</p>
+        <p class="br-line br-final">All systems nominal</p>
+      </div>
       <svg id="rings" viewBox="0 0 1000 1000" aria-hidden="true"></svg>
       <canvas id="waveform" aria-hidden="true"></canvas>
       <div id="scanline" aria-hidden="true"></div>
@@ -269,6 +279,10 @@
           <label class="row check" for="set-mute">
             <input id="set-mute" type="checkbox">
             <span>Mute Jarvis (captions only)</span>
+          </label>
+          <label class="row check" for="set-sfx">
+            <input id="set-sfx" type="checkbox">
+            <span>Interface sounds (chimes and ticks)</span>
           </label>
           <label class="row check" for="set-handsfree">
             <input id="set-handsfree" type="checkbox">
@@ -532,6 +546,7 @@
   <script src="./js/voicelock.js"></script>
   <script src="./js/permissions.js"></script>
   <script src="./js/faceid.js"></script>
+  <script src="./js/sfx.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

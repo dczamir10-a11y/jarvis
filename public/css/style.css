@@ -2732,3 +2732,96 @@ a:focus-visible,
   .theme-orb .muted,
   .theme-orb .msg p { color: #edf5ff; }
 }
+
+/* ---------- Film-style HUD frame, start-up readout and status line ---------- */
+.theme-orb {
+  --hud-line: #9beaff;
+}
+.theme-orb.combat { --hud-line: #ff8a8a; }
+
+/* Thin corner brackets near the screen edge, like the film's displays. */
+#hud-frame {
+  position: absolute;
+  inset: clamp(10px, 1.3vmin, 18px);
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0.55;
+  border: 1px solid rgba(127, 230, 255, 0.09);
+  background:
+    linear-gradient(var(--hud-line), var(--hud-line)) left top / 24px 1.5px no-repeat,
+    linear-gradient(var(--hud-line), var(--hud-line)) left top / 1.5px 24px no-repeat,
+    linear-gradient(var(--hud-line), var(--hud-line)) right top / 24px 1.5px no-repeat,
+    linear-gradient(var(--hud-line), var(--hud-line)) right top / 1.5px 24px no-repeat,
+    linear-gradient(var(--hud-line), var(--hud-line)) left bottom / 24px 1.5px no-repeat,
+    linear-gradient(var(--hud-line), var(--hud-line)) left bottom / 1.5px 24px no-repeat,
+    linear-gradient(var(--hud-line), var(--hud-line)) right bottom / 24px 1.5px no-repeat,
+    linear-gradient(var(--hud-line), var(--hud-line)) right bottom / 1.5px 24px no-repeat;
+}
+.theme-orb.combat #hud-frame { box-shadow: inset 0 0 70px rgba(255, 40, 40, 0.16); }
+
+/* Small status line beside the J.A.R.V.I.S. name. */
+.theme-orb #brand::after {
+  content: '· ALL SYSTEMS NOMINAL';
+  margin-left: 4px;
+  font-size: 0.74em;
+  letter-spacing: 0.2em;
+  color: rgba(127, 230, 255, 0.6);
+}
+.theme-orb.combat #brand::after { content: '· RED ALERT'; color: rgba(255, 120, 110, 0.9); }
+@media (max-width: 760px) {
+  .theme-orb #brand::after { display: none; }
+}
+
+/* Start-up readout: centred lines that appear one after the other, then fade. */
+#boot-readout {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 16;
+  width: min(600px, 90vw);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+#boot-readout.show { opacity: 1; }
+#boot-readout.gone { opacity: 0; transition-duration: 0.9s; }
+#boot-readout p { opacity: 0; margin: 0; }
+#boot-readout .br-title {
+  font-size: clamp(22px, 3.4vw, 40px);
+  font-weight: 500;
+  letter-spacing: 0.42em;
+  text-indent: 0.42em;
+  color: #eaf7ff;
+  text-shadow: 0 0 30px rgba(90, 180, 255, 0.8);
+}
+#boot-readout .br-sub {
+  margin: 10px 0 24px;
+  font-size: clamp(9px, 0.85vw, 12px);
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: rgba(127, 230, 255, 0.72);
+}
+#boot-readout .br-line {
+  margin: 7px 0;
+  font-size: clamp(10px, 0.92vw, 13px);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(196, 232, 252, 0.82);
+}
+#boot-readout .br-line::before { content: '› '; color: rgba(127, 230, 255, 0.7); }
+#boot-readout .br-final { color: #8ff5c0; }
+#boot-readout.show p { animation: brIn 0.5s ease forwards; }
+#boot-readout.show .br-title { animation-delay: 0.45s; }
+#boot-readout.show .br-sub { animation-delay: 0.62s; }
+#boot-readout.show .br-line:nth-of-type(3) { animation-delay: 0.95s; }
+#boot-readout.show .br-line:nth-of-type(4) { animation-delay: 1.15s; }
+#boot-readout.show .br-line:nth-of-type(5) { animation-delay: 1.35s; }
+@keyframes brIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #boot-readout.show p { animation-duration: 0.01s; animation-delay: 0s !important; }
+}
