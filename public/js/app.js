@@ -197,6 +197,11 @@
   const title = () => (String(settings.address || '').trim() || 'sir');
   const addr = () => ', ' + title();
 
+  // Movie-style lines: {a} becomes ", sir" (or the chosen form of address).
+  // Each call picks one line at random, so Jarvis does not repeat himself.
+  const jarvisPick = (lines) => lines[Math.floor(Math.random() * lines.length)];
+  const jarvisLine = (...lines) => jarvisPick(lines).replace(/\{a\}/g, addr());
+
   // One shared conversation for every device: the phone and the computer talk to
   // the same Jarvis. The server keeps the last 20 messages under this key.
   const sessionId = 'jarvis-home';
@@ -204,6 +209,48 @@
   const messages = []; // local transcript for the Transcript panel
   let turnSeq = 0;
   let activeTurn = 0;
+  let lastLink = ''; // the last web link Jarvis gave, so "open it" can open that link
+
+  // Find the first web link in a reply, without trailing punctuation.
+  function linkInText(text) {
+    const m = String(text || '').match(/https?:\/\/[^\s<>"'`]+/i);
+    if (!m) return '';
+    return m[0].replace(/[.,;:!?)\]]+$/g, '').slice(0, 600);
+  }
+
+  function trackLink(text) {
+    const found = linkInText(text);
+    if (found) lastLink = found;
+  }
+
+  // Show a reply with its web links tappable (anchors) and the rest as plain text.
+  function setRichText(el, text) {
+    const raw = String(text || '');
+    const re = /https?:\/\/[^\s<>"'`]+/gi;
+    let last = 0;
+    let m;
+    let linked = false;
+    const frag = document.createDocumentFragment();
+    while ((m = re.exec(raw))) {
+      const url = m[0].replace(/[.,;:!?)\]]+$/g, '');
+      const tail = m[0].slice(url.length);
+      if (!/^https?:\/\/[^\s]+$/i.test(url)) continue;
+      if (m.index > last) frag.appendChild(document.createTextNode(raw.slice(last, m.index)));
+      const a = document.createElement('a');
+      a.href = url;
+      a.textContent = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      frag.appendChild(a);
+      if (tail) frag.appendChild(document.createTextNode(tail));
+      last = m.index + m[0].length;
+      linked = true;
+    }
+    if (!linked) { el.textContent = raw; return; }
+    if (last < raw.length) frag.appendChild(document.createTextNode(raw.slice(last)));
+    el.textContent = '';
+    el.appendChild(frag);
+  }
   let streamActive = false;
   let chatCtrl = null;
   let asrCtrl = null;
@@ -320,7 +367,7 @@
   }
 
   function showAssistant(text, opts = {}) {
-    asstCap.textContent = text || '';
+    setRichText(asstCap, text || '');
     asstCap.classList.toggle('placeholder', Boolean(opts.placeholder));
     asstCap.scrollTop = asstCap.scrollHeight;
   }
@@ -332,6 +379,7 @@
   function pushMsg(role, text, tag) {
     messages.push({ role, text: String(text || ''), tag: String(tag || '') });
     if (messages.length > 80) messages.shift();
+    if (role === 'assistant') trackLink(text);
     renderHistory();
   }
 
@@ -345,8 +393,11 @@
       const data = await res.json();
       if (!data || !Array.isArray(data.messages) || streamActive) return;
       messages.length = 0;
+      lastLink = '';
       for (const m of data.messages.slice(-20)) {
-        messages.push({ role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text || ''), tag: String(m.tag || '') });
+        const rec = { role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text || ''), tag: String(m.tag || '') };
+        messages.push(rec);
+        if (rec.role === 'assistant') trackLink(rec.text);
       }
       renderHistory();
     } catch { /* offline: keep the local transcript */ }
@@ -380,7 +431,7 @@
       tag.className = 'role';
       tag.textContent = m.tag ? m.tag : (m.role === 'user' ? 'YOU' : m.role === 'assistant' ? 'JARVIS' : 'NOTICE');
       const p = document.createElement('p');
-      p.textContent = m.text;
+      setRichText(p, m.text);
       box.append(tag, p);
       historyList.appendChild(box);
     }
@@ -988,11 +1039,22 @@
     enqueueSpeech(reply);
   }
 
+  // Short line while a slow request is on its way (the answer queues behind it).
+  function thinkingAck(turn, done, ms = 1100) {
+    if (settings.muted) return 0;
+    return setTimeout(() => {
+      if (turn !== activeTurn || done()) return;
+      if (out.queue.length || out.playing) return;
+      setState('thinking');
+      enqueueSpeech(jarvisLine('One moment{a}.', 'Right away{a}.', 'Working on it{a}.', 'As you wish{a}.'));
+    }, ms);
+  }
+
   // Heard the wake word on its own ("Jarvis" or "Computer"): answer, then listen for the request.
   function ackWake(spoken) {
     awaitingCommand = true;
     const word = wakeName(spoken);
-    const reply = `Yes${addr()}?`;
+    const reply = jarvisLine('Yes{a}?', 'Yes{a}?', 'At your service{a}.', 'Standing by{a}.');
     pushMsg('user', word);
     pushMsg('assistant', reply);
     showUserCaption(word);
@@ -1095,10 +1157,12 @@
     ear.speechIdx = -1;
     ear.startedAt = now;
     ear.lastVoiceAt = 0;
-    ear.noise = 0.006;
-    ear.thresh = 0.008;
+    ear.noise = 0.004;
+    ear.thresh = 0.006;
     ear.peak = 0;
     ear.bad = 0;
+    ear.fallback = false;
+    ear.lr = null;
     ear.rate = (audioCtx && audioCtx.sampleRate) || 48000;
     const run = ear.run;
 
@@ -1114,8 +1178,15 @@
   // Each short piece is recorded with MediaRecorder and decoded. This works on
   // phones whose live sound meter stays at zero. The meter only moves the bar.
   // ---------------------------------------------------------------------------
-  const ear = { active: false, run: 0, wantStop: '', mode: 'manual', parts: [], speech: false, speechIdx: -1, startedAt: 0, lastVoiceAt: 0, noise: 0.006, thresh: 0.008, peak: 0, bad: 0, rate: 48000 };
+  const ear = { active: false, run: 0, wantStop: '', mode: 'manual', parts: [], speech: false, speechIdx: -1, startedAt: 0, lastVoiceAt: 0, noise: 0.004, thresh: 0.006, peak: 0, bad: 0, rate: 48000, fallback: false, lr: null };
   const EAR_SEG_MS = 360;
+
+  // A short technical note for the server log, so hearing problems on a phone can be checked.
+  function phoneLog(line) {
+    try {
+      fetch('/api/client-log', { method: 'POST', headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' }, body: JSON.stringify({ line: String(line) }), keepalive: true }).catch(() => { /* ignore */ });
+    } catch { /* ignore */ }
+  }
 
   function recordSegment(stream, ms) {
     return new Promise((resolve) => {
@@ -1147,9 +1218,13 @@
       if (!blob || blob.size < 80) return null;
       const ctx = ensureAudio();
       if (!ctx || !ctx.decodeAudioData) return null;
+      // Some browsers (iPhone Safari) only read an ArrayBuffer, not a Blob.
+      let ab;
+      try { ab = await blob.arrayBuffer(); } catch { return null; }
+      if (!ab || ab.byteLength < 80) return null;
       const buf = await new Promise((res, rej) => {
         try {
-          const p = ctx.decodeAudioData(blob, res, rej);
+          const p = ctx.decodeAudioData(ab, res, rej);
           if (p && typeof p.then === 'function') p.then(res, rej);
         } catch (e) { rej(e); }
       });
@@ -1157,6 +1232,54 @@
       if (!d || !d.length) return null;
       return { data: new Float32Array(d), rate: buf.sampleRate || ctx.sampleRate || 48000 };
     } catch { return null; }
+  }
+
+  // One normal clip instead of short pieces. Used when the browser cannot decode
+  // the short pieces (often iPhone Safari). Tap to stop, or it stops at 20 s.
+  function earStartLong(run, mode) {
+    const stream = mic.stream;
+    if (!stream || !stream.active) { earFinish('nospeech'); return; }
+    let mr;
+    try {
+      const mime = pickMime();
+      try { mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined); }
+      catch { mr = new MediaRecorder(stream); }
+    } catch { earFinish('nospeech'); return; }
+    const lr = { mr, chunks: [], mime: (mr.mimeType || 'audio/webm').split(';')[0], stopReason: '', cancelled: false };
+    ear.fallback = true;
+    ear.lr = lr;
+    phoneLog('one-clip recording started (' + lr.mime + ', mode ' + mode + ')');
+    mr.ondataavailable = (e) => { if (e.data && e.data.size) lr.chunks.push(e.data); };
+    mr.onstop = () => {
+      if (ear.lr !== lr) return;
+      ear.lr = null;
+      ear.fallback = false;
+      if (!rec.active) return;
+      const mode2 = ear.mode;
+      const auto2 = isAuto(mode2);
+      const reason = lr.stopReason || 'manual';
+      const cancelled2 = lr.cancelled;
+      rec.active = false;
+      rec.reason = reason;
+      clearTimeout(rec.maxTimer);
+      ear.active = false;
+      ear.run++;
+      ear.wantStop = '';
+      Overlay.setInputLevel(0);
+      const size = lr.chunks.reduce((n, c) => n + c.size, 0);
+      phoneLog('one-clip done ' + size + ' B (' + lr.mime + ', reason ' + reason + ', cancelled ' + cancelled2 + ')');
+      onRecordStop({ mr: null, chunks: lr.chunks, mime: lr.mime, mode: mode2, done: false, reason, cancelled: cancelled2, autoResume: auto2 && settings.handsFree, stale: false, peak: 0, voice: null });
+    };
+    try { mr.start(400); } catch { ear.fallback = false; ear.lr = null; earFinish('nospeech'); }
+  }
+
+  function earLongStop(reason, cancelled) {
+    const lr = ear.lr;
+    if (!lr || !lr.mr || lr.stopReason) return;
+    lr.stopReason = reason || 'manual';
+    lr.cancelled = Boolean(cancelled);
+    clearTimeout(rec.maxTimer);
+    try { if (lr.mr.state !== 'inactive') lr.mr.stop(); } catch { /* ignore */ }
   }
 
   function encodeWav(samples, srcRate, dstRate = 16000) {
@@ -1207,7 +1330,25 @@
         ear.parts.push({ s: d, rate: dec.rate, rms });
       } else {
         ear.bad++;
-        if (ear.bad === 5) note('Jarvis cannot read the short recording pieces on this browser. Trying again each time you talk.');
+        if (ear.bad >= 1) {
+          // This browser cannot read the short pieces. Record one normal clip instead.
+          phoneLog('short piece decode failed x' + ear.bad + ' (' + (blob ? (blob.type || 'no type') + ' ' + blob.size + ' B' : 'no blob') + ')');
+          if (auto) {
+            ear.active = false;
+            ear.run++;
+            Overlay.setInputLevel(0);
+            clearTimeout(rec.maxTimer);
+            rec.active = false;
+            if (appState === 'listening') setState('idle');
+            setHandsFree(false);
+            note('Hands-free cannot check the sound on this browser. Tap the orb and speak instead.');
+            showToast('Hands-free is off. Tap the orb to talk instead.', 8000, 'info');
+            return;
+          }
+          note('Recording one clip now. Tap the orb again when you finish talking.');
+          earStartLong(run, mode);
+          return;
+        }
       }
       if (peak > ear.peak) ear.peak = peak;
       if (rms > rec.peak) rec.peak = rms;
@@ -1216,7 +1357,7 @@
       Overlay.setInputLevel(auto ? lvl * 0.45 : lvl);
       if (ear.wantStop) { earFinish(ear.wantStop); return; }
       if (!ear.speech) ear.noise = ear.noise * 0.8 + rms * 0.2;
-      ear.thresh = Math.max(0.006, Math.min(0.04, ear.noise * 3 + 0.002));
+      ear.thresh = Math.max(0.004, Math.min(0.02, ear.noise * 2.5 + 0.001));
       const elapsed = now - ear.startedAt;
       if (!ear.speech) {
         if (rms > ear.thresh) {
@@ -1242,6 +1383,7 @@
   // Ask the ear loop to stop after the piece it is recording now (no word is cut).
   function earWantStop(reason) {
     if (!rec.active) return;
+    if (ear.fallback) { earLongStop(reason || 'manual', false); return; }
     if (ear.wantStop) return;
     ear.wantStop = reason || 'manual';
   }
@@ -1260,18 +1402,26 @@
     Overlay.setInputLevel(0);
 
     const parts = ear.parts;
-    const thresh = ear.thresh || 0.008;
+    const thresh = ear.thresh || 0.006;
     let from = 0;
     let to = parts.length;
     if (ear.speech && ear.speechIdx >= 0) {
       from = Math.max(0, ear.speechIdx - 1);
       let last = ear.speechIdx;
       for (let i = parts.length - 1; i >= ear.speechIdx; i--) { if (parts[i].rms > thresh * 0.4) { last = i; break; } }
-      to = Math.min(parts.length, last + (auto ? 1 : 1));
+      to = Math.min(parts.length, last + 1);
+    }
+    // Manual stop: if the check did not mark speech but the clip has clear sound,
+    // still send the whole clip. Better to let the server listen than to say "nothing".
+    let finalReason = reason;
+    if (!ear.speech) {
+      let sound = ear.peak > 0.05;
+      for (let i = 0; !sound && i < parts.length; i++) { if (parts[i].rms > thresh * 0.6) sound = true; }
+      if (mode === 'manual' && sound) { from = 0; to = parts.length; finalReason = 'manual'; }
+      else finalReason = 'nospeech';
     }
     const use = parts.slice(from, Math.max(from, to));
-    let finalReason = reason;
-    if (!ear.speech) finalReason = 'nospeech';
+    phoneLog('ear done mode=' + mode + ' reason=' + finalReason + ' speech=' + ear.speech + ' parts=' + parts.length + ' use=' + use.length + ' bad=' + ear.bad + ' peak=' + ear.peak.toFixed(3) + ' thresh=' + thresh.toFixed(3));
 
     if (!use.length || finalReason === 'nospeech') {
       onRecordStop({ mr: null, chunks: [], mime: 'audio/wav', mode, done: false, reason: finalReason, cancelled: false, autoResume: auto && settings.handsFree, stale: false, peak: ear.peak, voice: null });
@@ -1291,6 +1441,7 @@
 
   function stopListening(reason, cancelled = false) {
     if (!rec.active) return;
+    if (ear.fallback) { earLongStop(reason || (cancelled ? 'cancel' : 'manual'), cancelled); return; }
     if (cancelled) {
       const mode = rec.mode;
       rec.active = false;
@@ -1921,6 +2072,7 @@
     chatCtrl = new AbortController();
     let full = '';
     let pending = '';
+    const ackTimer = thinkingAck(turn, () => Boolean(full.trim()));
 
     try {
       const res = await fetch('/api/chat', {
@@ -1953,6 +2105,7 @@
       }
 
       if (turn !== activeTurn) return;
+      clearTimeout(ackTimer);
       pending += decoder.decode();
       const tail = pending.trim();
       const hadText = Boolean(full.trim());
@@ -1982,6 +2135,8 @@
       showFailure(e);
       if (full.trim()) pushMsg('assistant', full.trim());
       pushMsg('note', e.message);
+    } finally {
+      clearTimeout(ackTimer);
     }
   }
 
@@ -2700,8 +2855,10 @@
     }
 
     // "Play <song>", "put on <song>", "listen to <song>", "can you play <song>".
-    const m = t.match(/^(?:(?:can|could|would|will)\s+you\s+|i\s+(?:want|would\s+like|'d\s+like)\s+to\s+(?:hear|listen\s+to)\s+|i\s+want\s+to\s+hear\s+)(?:play\s+|put\s+on\s+)?(.+)$/i)
-      || t.match(/^(?:play|put\s+on|throw\s+on|turn\s+on|listen\s+to|start\s+playing|start)\s+(?:me\s+|us\s+)?(?:the\s+)?(?:song\s+|track\s+|tune\s+)?(.+)$/i);
+    // A "can you …" question is a song request only when a music verb follows it,
+    // so "Can you open it?" or "Can you hear me?" goes to the brain instead.
+    const m = t.match(/^(?:(?:can|could|would|will)\s+you\s+)?(?:play|put\s+on|throw\s+on|turn\s+on|listen\s+to|start\s+playing|start)\s+(?:me\s+|us\s+)?(?:the\s+)?(?:song\s+|track\s+|tune\s+)?(.+)$/i)
+      || t.match(/^i\s+(?:want|would\s+like|'d\s+like)\s+to\s+(?:hear|listen\s+to)\s+(?:play\s+|put\s+on\s+)?(.+)$/i);
     if (!m) return null;
     let query = m[1].trim().replace(/^["'“”‘’]|["'“”‘’]$/g, '');
     query = query.replace(/\s+(?:for\s+me|on\s+youtube|on\s+apple\s+music|on\s+the\s+(?:speaker|computer|tv)|right\s+now)$/i, '')
@@ -3563,18 +3720,21 @@
     }
     // Friendly words.
     if (re("(?:who are you|what are you|what(?:'s|s| is) your name|introduce yourself|what should i call you)").test(t)) {
-      return { kind: 'local', reply: `I am Jarvis, your assistant${addr()}. I can tell you the time, the date and the weather, play music, set timers and reminders, and much more.` };
+      return { kind: 'local', reply: `I am Jarvis${addr()}. Just A Rather Very Intelligent System, and entirely at your service. I can tell you the time, the date and the weather, play music, set timers and reminders, and much more.` };
     }
     if (re("(?:how are you(?: doing| today)?|how(?:'s| is) it going|how do you feel|you (?:ok|okay|alright)|how have you been)").test(t)) {
-      return { kind: 'local', reply: `All systems are running well${addr()}. Thank you for asking. How can I help you?` };
+      return { kind: 'local', reply: `All systems nominal${addr()}. Thank you for asking. How may I be of service?` };
+    }
+    if (re("(?:are you (?:there|awake|online|listening|with me)|you (?:there|awake|online|listening)|still (?:there|with me)|is anyone there|anyone home)").test(t)) {
+      return { kind: 'local', reply: jarvisLine('Always{a}.', 'At your service{a}.', 'Right here{a}.', 'Standing by{a}.') };
     }
     if (re("(?:thanks|thank you|thanks a lot|thank you very much|cheers|nice one|well done|good job)(?: jarvis)?").test(t)) {
-      return { kind: 'local', reply: `You are welcome${addr()}.` };
+      return { kind: 'local', reply: jarvisLine('A pleasure{a}, as always.', 'You are most welcome{a}.', 'At your service{a}.', 'My pleasure{a}.') };
     }
-    if (re("(?:hello|hi|hey|yo|greetings|good (?:morning|afternoon|evening))(?: jarvis)?").test(t)) {
+    if (re("(?:hello|hi|hey|yo|greetings|good (?:morning|afternoon|evening))(?:[ ,]+jarvis)?").test(t)) {
       const h = new Date().getHours();
       const part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-      return { kind: 'local', reply: `${part}${addr()}. How can I help you?` };
+      return { kind: 'local', reply: `${part}${addr()}. How may I assist you?` };
     }
     // Small games and random picks.
     if (re("(?:flip|toss|throw) (?:a |the )?coin").test(t)) {
@@ -3970,7 +4130,9 @@
   //   "open youtube"  "open youtube and github"  "open a new tab"
   //   "search for best pizza"  "google best pizza"  "search YouTube for lofi beats"
   function parseOpenSite(text) {
-    const t = text.trim().replace(/^(?:hey\s+|ok(?:ay)?\s+)?(?:jarvis[,\s]+)?(?:please\s+)?/i, '');
+    const t = text.trim().replace(/^(?:hey\s+|ok(?:ay)?\s+)?(?:jarvis[,\s]+)?(?:please\s+)?/i, '')
+      .replace(/^(?:can|could|would|will)\s+you\s+(?:please\s+)?/i, '')
+      .replace(/^please\s+/i, '');
     if (!t) return null;
     const clean = t.replace(/[.?!]+$/g, '').replace(/[\s,]+please$/i, '').trim();
     if (!clean || clean.length > 140) return null;
@@ -3978,6 +4140,13 @@
     // A new blank tab: "open a new tab", "new tab"
     if (/^(?:open\s+|give\s+me\s+|make\s+)?(?:a\s+|me\s+a\s+)?(?:new|blank|fresh|empty)\s+(?:tab|window)$/i.test(clean)) {
       return { kind: 'open', items: [{ url: 'about:blank', label: 'a new blank tab', blank: true }] };
+    }
+
+    // "Open it", "open that link", "open the map": open the last link Jarvis gave you.
+    if (/^(?:open|go\s+to|launch|visit|show\s+me|pull\s+up)\s+(?:it|that|this|(?:that|this|the)\s+(?:link|page|site|website|map|video|result|address))?(?:\s+(?:for\s+me|now|please))*$/i.test(clean)
+      && /(?:it|that|this|link|page|site|website|map|video|result|address)/i.test(clean)) {
+      if (lastLink) return { kind: 'open', items: [{ url: lastLink, label: 'the last link I gave you' }] };
+      return { kind: 'local', reply: `I have not given you a link yet${addr()}. Name a website to open, or ask me to search for something.` };
     }
 
     // Search on a named site: "search YouTube for lofi beats"
@@ -5750,7 +5919,9 @@
   async function handleWeatherIntent(intent, text) {
     const turn = activeTurn;
     setState('thinking');
+    const ackTimer = thinkingAck(turn, () => false, 900);
     const result = await weatherRun(intent && intent.city ? { city: intent.city } : null);
+    clearTimeout(ackTimer);
     if (turn !== activeTurn) return;
     if (!result.ok) { localSay(turn, text, result.error || `I could not get the weather right now${addr()}.`); return; }
     localSay(turn, text, weatherSpeech(result.data, { when: intent && intent.when, wantRain: Boolean(intent && intent.wantRain) }));

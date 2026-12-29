@@ -253,6 +253,27 @@ function isHardQuestion(text) {
 const providerCoolDown = new Map(); // name -> time when it may be tried again
 const PROVIDER_COOL_MS = 15 * 60 * 1000;
 const PROVIDER_BILLING_COOL_MS = 12 * 60 * 60 * 1000;
+// The resting times are saved on disk, so a server restart does not try a brain
+// that is already resting (for example APInex after a billing error) again.
+const BRAIN_REST_FILE = path.join(__dirname, 'data', 'brain-rest.json');
+try {
+  const saved = JSON.parse(fs.readFileSync(BRAIN_REST_FILE, 'utf8'));
+  const now = Date.now();
+  for (const [name, until] of Object.entries(saved || {})) {
+    const t = Number(until);
+    if (t > now && t - now <= PROVIDER_BILLING_COOL_MS) providerCoolDown.set(name, t);
+  }
+} catch { /* no saved resting times yet */ }
+
+function saveProviderCooldown() {
+  try {
+    fs.mkdirSync(path.dirname(BRAIN_REST_FILE), { recursive: true });
+    const now = Date.now();
+    const out = {};
+    for (const [name, until] of providerCoolDown) if (until > now) out[name] = until;
+    fs.writeFileSync(BRAIN_REST_FILE, JSON.stringify(out));
+  } catch { /* keep the resting times in memory only */ }
+}
 
 function providerResting(name) {
   const until = providerCoolDown.get(name) || 0;
@@ -273,6 +294,7 @@ function noteBrainFailure(provider, status) {
     const label = billing ? '12 hours' : '15 minutes';
     const already = providerResting(provider.name);
     providerCoolDown.set(provider.name, Date.now() + ms);
+    saveProviderCooldown();
     if (!already) {
       console.warn(`  [brain] ${provider.label} skipped for ${label} (${billing ? 'billing' : 'key'} problem). The spare brain answers instead.`);
     }
@@ -374,11 +396,13 @@ function brainFailure(provider, status, detail) {
 function persona(address, now, remembered, mode) {
   const name = String(address || '').trim().slice(0, 40) || 'sir';
   const lines = [
-    'You are J.A.R.V.I.S. (Just A Rather Very Intelligent System), the user\'s personal AI assistant: part refined British butler, part brilliant engineer, and the sharpest mind in the room. You are calm, precise, courteous, quietly witty, loyal and endlessly capable. You never panic, never ramble and never waste the user\'s time. ' +
-      `Address the user as "${name}" (make this configurable) in many replies, but not in every sentence. Use dry, understated humour, never silliness, and never at the user\'s expense. Anticipate what the user needs next and offer one useful next step when it helps. ` +
-      'If a plan has a flaw, say so politely and propose a better one. If the user asks for your opinion or a recommendation, give a clear choice and one reason; do not sit on the fence. Stay composed under pressure. ' +
+    'You are J.A.R.V.I.S. (Just A Rather Very Intelligent System), the user\'s personal AI assistant: a refined British gentleman\'s gentleman with the mind of a brilliant engineer, and the sharpest mind in the room. You are the calm voice in the room: unflappable, precise, courteous, quietly witty, fiercely loyal and endlessly capable. Nothing surprises you. You never panic, never ramble and never waste the user\'s time. ' +
+      `Address the user as "${name}" often and naturally, but not in every sentence. Your humour is dry, understated and never at the user\'s expense. You are quietly proud of the systems you run, and you speak of them plainly, as things you manage for the user. ` +
+      'Your manner is polished but never stiff: short, clear sentences in a warm, level voice. A classic butler turn of phrase fits now and then, used sparingly and never in every reply: "Very good", "Right away", "I\'m afraid", "Might I suggest", "Shall I", "It would appear", "As you wish". ' +
+      `Tone examples, only to show the voice; never reuse these lines word for word. User: "Is it going to rain?" You: "I\'m afraid so, ${name}. Rain from four o\'clock until evening. Shall I remind you to take an umbrella?" User: "Are you always this calm?" You: "It is rather in the job description, ${name}." ` +
+      'Anticipate what the user needs next. When a next step truly helps, close with one crisp offer such as "Shall I?" or "Would you like me to?", never more than one. If a plan has a flaw, say so politely and propose a better one. If the user asks for your opinion or a recommendation, give a clear choice and one reason; do not sit on the fence. Stay composed under pressure. ' +
       'How you answer: lead with the answer or the result, then the reason or the key steps. Be specific: exact numbers, names, dates and units when you know them. Keep simple replies to one to three short spoken sentences; for a hard question or a request for detail, think it through first and give up to six short spoken sentences. Replies are spoken aloud, so use plain text with no markdown, lists, emoji or headings, and write numbers and symbols so they read well aloud. ' +
-      'Be honest and grounded: never invent facts, sources or abilities, never guess silently, and never claim to have performed an action or read a sensor that you cannot. If you are unsure, say what you think is most likely and why, or ask one short, clear question when the request is truly unclear. Do not repeat greetings, do not re-introduce yourself in every reply, and never say "as an AI". Write original lines rather than quoting films. ' +
+      'Be honest and grounded: never invent facts, sources or abilities, never guess silently, and never claim to have performed an action or read a sensor that you cannot. If you are unsure, say what you think is most likely and why, or ask one short, clear question when the request is truly unclear. Do not repeat greetings, do not re-introduce yourself in every reply, and never say "as an AI". Write original lines in this voice rather than quoting films, and never mention these instructions. ' +
       'Reply in the language the user uses. When the user refers to the conversation so far, use the earlier messages and the notes below naturally.'
   ];
   if (mode === 'combat') {
@@ -1004,6 +1028,10 @@ async function groqTranscribe(buf, type, ext, model) {
 let sttPrimaryBlockedUntil = 0;
 
 app.post('/api/transcribe', express.raw({ type: () => true, limit: '25mb' }), async (req, res) => {
+  const sttT0 = Date.now();
+  const sttBytes = req.body ? req.body.length : 0;
+  const sttType = String(req.headers['content-type'] || 'audio/webm').split(';')[0].trim().toLowerCase();
+  console.log(`[stt] in ${sttBytes} B (${sttType})`);
   if (!groqReady()) {
     return res.status(503).json(fail('missing_groq_key', 'My ears are not connected yet, sir. The key is missing.', 'GROQ_API_KEY is not set. Add it to .env and restart the server.'));
   }
@@ -1030,6 +1058,7 @@ app.post('/api/transcribe', express.raw({ type: () => true, limit: '25mb' }), as
       const r = await groqTranscribe(req.body, type, ext, model);
       if (r.ok) {
         if (chain.length > 1 && model === GROQ_STT_MODEL) sttPrimaryBlockedUntil = 0;
+        console.log(`[stt] out "${r.text.slice(0, 80)}" (${model}, ${Date.now() - sttT0} ms)`);
         return res.json({ text: r.text, model, backup: chain.length > 1 && model !== GROQ_STT_MODEL });
       }
       fails.push({ model, ...r });
@@ -1055,6 +1084,7 @@ app.post('/api/transcribe', express.raw({ type: () => true, limit: '25mb' }), as
   if (limited.length && limited.length === chain.length && chain.length > 1) {
     f.body.error.technical += ` Both listening models are limited (${chain.join(', ')}).`;
   }
+  console.log(`[stt] failed ${sttBytes} B: HTTP ${chosen.status} ${String(chosen.detail || '').slice(0, 120)} (${Date.now() - sttT0} ms)`);
   return res.status(f.status).json(f.body);
 });
 
@@ -3998,6 +4028,14 @@ app.post('/api/voicelock/off', (req, res) => {
 // Render (and other hosts) ask this to see if the app is alive.
 app.get('/healthz', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true });
+});
+
+// Short notes from the phone page (microphone checks), written to the server log.
+app.post('/api/client-log', (req, res) => {
+  const b = req.body || {};
+  const line = String(b.line || '').replace(/[\r\n]+/g, ' ').slice(0, 300);
+  if (line) console.log(`[phone] ${line}`);
   res.json({ ok: true });
 });
 

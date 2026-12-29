@@ -343,6 +343,13 @@ body {
 }
 #assistant-caption::-webkit-scrollbar { display: none; }
 #assistant-caption.placeholder { color: rgba(200, 230, 244, 0.75); font-style: italic; }
+#assistant-caption a, #history-list a {
+  color: #7fe6ff;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  cursor: pointer;
+}
 
 /* ---------- Technical message ---------- */
 #tech-msg {
