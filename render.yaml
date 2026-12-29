@@ -1,0 +1,54 @@
+# Free Render blueprint for J.A.R.V.I.S.
+#
+# Render reads this file when you make a "Blueprint" from a Git repository that
+# contains this project. It makes one free web service that runs `npm start`.
+# Secrets are NOT in this file: Render asks for the values marked `sync: false`.
+# See README.md, "Put Jarvis on a free host (Render)".
+services:
+  - type: web
+    name: jarvis
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22.11.0"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_STT_MODEL
+        value: whisper-large-v3-turbo
+      - key: GROQ_CHAT_MODEL
+        value: openai/gpt-oss-120b
+      - key: VISION_MODEL
+        value: qwen/qwen3.8-27b
+      - key: APINEX_API_KEY
+        sync: false
+      - key: APINEX_BASE_URL
+        value: https://api.apinex.bond/v1
+      - key: APINEX_CHAT_MODEL
+        value: free/deepseek-v4.1-flash
+      - key: FISH_AUDIO_API_KEY
+        sync: false
+      - key: FISH_VOICE_ID
+        sync: false
+      - key: FISH_MODEL
+        value: s2.1-pro-free
+      - key: VOICE_MATCH_SCORE
+        value: "0.5"
+      - key: SPOTIFY_CLIENT_ID
+        sync: false
+      - key: SPOTIFY_CLIENT_SECRET
+        sync: false
+      # Morning briefing (optional): read-only Gmail + Google Calendar and GitHub.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GITHUB_REPOS
+        sync: false

@@ -1,0 +1,26 @@
+# Secrets: never commit your keys
+.env
+.env.*
+!.env.example
+
+# Personal notes Jarvis remembers and paired computer helpers (made at runtime)
+data/
+helper/.device.json
+
+# Dependencies and logs
+node_modules/
+npm-debug.log*
+*.log
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# keep-alive logs, pid files and the downloaded ngrok program
+logs/
+vendor/
+
+# Chat attachments and screenshots (not part of the app)
+files/

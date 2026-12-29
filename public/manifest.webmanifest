@@ -1,0 +1,18 @@
+{
+  "name": "J.A.R.V.I.S. — AI Assistant",
+  "short_name": "JARVIS",
+  "description": "Your own J.A.R.V.I.S.: voice assistant, command deck, weather, music, camera, holograms and computer control.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#01070d",
+  "theme_color": "#01070d",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

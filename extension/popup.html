@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jarvis Chromebook Helper</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <span class="orb" aria-hidden="true"></span>
+    <div>
+      <h1>J.A.R.V.I.S.</h1>
+      <p>Chromebook helper</p>
+    </div>
+  </header>
+
+  <main>
+    <section id="pair-view">
+      <p class="lead">Let Jarvis move a pointer, click, scroll and type inside web pages. He can also open sites and apps in new tabs.</p>
+      <label for="server">Jarvis server address</label>
+      <div class="field-row">
+        <input id="server" type="url" placeholder="https://your-jarvis-address" autocomplete="off" spellcheck="false">
+        <button id="test-addr" class="ghost small" type="button">Test</button>
+      </div>
+      <p id="addr-result" class="addr-result" role="status" hidden></p>
+      <label for="code">Pairing code</label>
+      <input id="code" type="text" inputmode="numeric" maxlength="7" placeholder="123 456" autocomplete="off">
+      <p class="hint">In Jarvis, open <b>Computer</b> and press <b>Get pairing code</b>. Press <b>Copy address</b> there and paste it here. Type the 6 digits. The code works once and lasts 10 minutes.</p>
+      <p class="hint"><b>Use an address that opens Jarvis on this Chromebook.</b> <b>localhost</b> points to the Chromebook itself. An address ending in <b>.freebuff.site</b> is a private chat preview and does not work from a Chromebook.</p>
+      <p id="form-error" class="error" role="alert" hidden></p>
+      <button id="connect" class="primary" type="button">Connect this Chromebook</button>
+      <div class="note">
+        <b>What Chrome allows:</b> Jarvis controls a pointer inside web pages and opens pages in tabs. Chrome does not let an extension move the real Chromebook pointer, click the launcher, or open system windows.
+      </div>
+    </section>
+
+    <section id="paired-view" hidden>
+      <div class="status"><span id="status-dot" class="dot wait"></span><span id="status-text">Starting the helper…</span></div>
+      <p id="device-line" class="device"></p>
+      <p id="snap-line" class="hint" role="status"></p>
+      <div class="actions">
+        <button id="open-jarvis" class="primary" type="button">Open Jarvis</button>
+        <button id="disconnect" class="ghost" type="button">Disconnect</button>
+      </div>
+      <div class="note">
+        <b>Try saying:</b> “Jarvis, move the mouse right”, “Jarvis, click”, “Jarvis, scroll down”, “Jarvis, type hello”, “Jarvis, press tab”, “Jarvis, open files”, “Jarvis, open settings” or “Jarvis, open spotify”.
+      </div>
+      <div class="note">
+        <b>Snapchat:</b> keep <b>web.snapchat.com</b> open and signed in in a Chrome tab. New text chats come to Jarvis for your OK before a reply is sent. Snapchat’s rules do not allow plugins, so your account could be locked. Use it only on your own account, at your own risk.
+      </div>
+      <p class="hint">Keep Jarvis open in a tab. Use another tab as the page Jarvis should control. Every action still asks for your OK in Jarvis first.</p>
+    </section>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,768 @@
+'use strict';
+
+/**
+ * Small app maker for J.A.R.V.I.S.
+ * Jarvis builds a working single-page app from a fixed list of templates and
+ * saves it under data/apps/. Nothing is downloaded and no code is written by
+ * a model, so every app is safe to open.
+ */
+
+const path = require('node:path');
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+
+const APP_DIR = path.join(__dirname, 'data', 'apps');
+const INDEX_FILE = path.join(APP_DIR, 'apps.json');
+const MAX_APPS = 60;
+
+const APP_KINDS = {
+  notes: {
+    title: 'Notes',
+    aliases: ['notes', 'note', 'notes app', 'notepad', 'note pad', 'memo', 'memopad', 'journal', 'diary', 'take notes', 'taking notes']
+  },
+  todo: {
+    title: 'To-Do List',
+    aliases: ['to do', 'to-do', 'todo', 'to do list', 'to-do list', 'todo list', 'task list', 'tasks', 'checklist', 'shopping list']
+  },
+  calculator: {
+    title: 'Calculator',
+    aliases: ['calculator', 'calc', 'adding machine']
+  },
+  stopwatch: {
+    title: 'Stopwatch',
+    aliases: ['stopwatch', 'stop watch', 'timer for laps']
+  },
+  timer: {
+    title: 'Countdown Timer',
+    aliases: ['timer', 'countdown', 'countdown timer', 'kitchen timer', 'egg timer', 'pomodoro', 'pomodoro timer', 'focus timer']
+  },
+  dice: {
+    title: 'Dice Roller',
+    aliases: ['dice', 'die', 'dice roller', 'dice roll', 'random dice']
+  },
+  coin: {
+    title: 'Coin Flip',
+    aliases: ['coin', 'coin flip', 'coin toss', 'heads or tails', 'heads and tails']
+  },
+  paint: {
+    title: 'Drawing Pad',
+    aliases: ['drawing pad', 'drawing app', 'drawing', 'draw', 'paint', 'paint app', 'sketch pad', 'sketch', 'whiteboard', 'doodle', 'doodle pad']
+  },
+  formulas: {
+    title: 'Formula Helper',
+    aliases: ['formula', 'formulas', 'formula sheet', 'formula helper', 'equation', 'equations', 'physics formulas', 'math formulas', 'formula book', 'formula card']
+  },
+  suit: {
+    title: 'Suit Build Plan',
+    aliases: ['suit', 'suit build', 'suit builder', 'suit build plan', 'suit plan', 'armor', 'armour', 'iron man suit', 'ironman suit', 'exosuit', 'exo suit', 'costume', 'suit project']
+  }
+};
+
+const BASE_CSS = `
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(1200px 700px at 50% -10%,#0e2338 0%,#050b14 55%,#03070d 100%);color:#e8f4ff;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 16px 40px}
+h1{font-size:20px;font-weight:600;letter-spacing:.04em;margin:0 0 4px;color:#bfeaff;text-align:center}
+.sub{font-size:12px;color:#7fa7c4;margin:0 0 18px;text-align:center}
+.card{width:100%;max-width:520px;background:rgba(8,20,34,.86);border:1px solid rgba(110,220,255,.22);border-radius:16px;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+button{font:inherit;color:#e8f4ff;background:rgba(110,220,255,.1);border:1px solid rgba(110,220,255,.28);border-radius:10px;padding:9px 14px;cursor:pointer}
+button:hover{background:rgba(110,220,255,.2)}
+button.primary{background:#63c8ff;border-color:#63c8ff;color:#03121f;font-weight:600}
+button.primary:hover{background:#8fdcff}
+input,textarea{font:inherit;color:#e8f4ff;background:rgba(3,10,20,.8);border:1px solid rgba(110,220,255,.25);border-radius:10px;padding:10px 12px;outline:none}
+input:focus,textarea:focus{border-color:#63c8ff}
+.foot{font-size:11px;color:#5d819c;margin-top:16px;text-align:center}
+`;
+
+function page(extraCss, body, script) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Made by Jarvis</title>
+<style>${BASE_CSS}${extraCss}</style>
+</head>
+<body>
+${body}
+<p class="foot">Made by Jarvis</p>
+<script>${script}</script>
+</body>
+</html>
+`;
+}
+
+const TEMPLATES = {
+  notes() {
+    return page(
+      `.notes{width:100%;min-height:300px;resize:vertical;line-height:1.5}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:12px}
+.status{font-size:12px;color:#7fa7c4}`,
+      `<h1>Notes</h1>
+<p class="sub">Your notes save in this browser by themselves.</p>
+<div class="card">
+  <textarea id="note" class="notes" placeholder="Write your notes here…" aria-label="Notes"></textarea>
+  <div class="row"><span id="status" class="status">Saved</span><button id="clear" type="button">Clear notes</button></div>
+</div>`,
+      `(function(){
+  var box=document.getElementById('note'),status=document.getElementById('status');
+  var key='jarvis-notes-v1';
+  try{box.value=localStorage.getItem(key)||'';}catch(e){}
+  var t=0;
+  box.addEventListener('input',function(){
+    status.textContent='Saving…';
+    clearTimeout(t);
+    t=setTimeout(function(){
+      try{localStorage.setItem(key,box.value);status.textContent='Saved';}catch(e){status.textContent='Cannot save in this browser.';}
+    },250);
+  });
+  document.getElementById('clear').addEventListener('click',function(){
+    if(!box.value||confirm('Clear all notes?')){box.value='';try{localStorage.removeItem(key);}catch(e){}status.textContent='Saved';box.focus();}
+  });
+})();`
+    );
+  },
+
+  todo() {
+    return page(
+      `.add{display:flex;gap:8px}
+.add input{flex:1;min-width:0}
+ul{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+li{display:flex;align-items:center;gap:10px;background:rgba(110,220,255,.07);border:1px solid rgba(110,220,255,.16);border-radius:10px;padding:9px 10px}
+li label{flex:1;min-width:0;word-break:break-word;cursor:pointer}
+li.done label{opacity:.5;text-decoration:line-through}
+li .del{padding:4px 9px;background:none;border-color:transparent;color:#ff9c9c}
+li .del:hover{background:rgba(255,120,120,.14)}
+.empty{font-size:13px;color:#7fa7c4;margin:14px 0 0;text-align:center}
+.count{font-size:12px;color:#7fa7c4;margin:12px 0 0}`,
+      `<h1>To-Do List</h1>
+<p class="sub">Tick a task when it is done. Your list saves in this browser.</p>
+<div class="card">
+  <div class="add"><input id="text" type="text" placeholder="Add a task…" aria-label="New task" maxlength="160"><button id="add" class="primary" type="button">Add</button></div>
+  <ul id="list"></ul>
+  <p id="empty" class="empty">No tasks yet.</p>
+  <p id="count" class="count"></p>
+</div>`,
+      `(function(){
+  var key='jarvis-todo-v1';
+  var items=[];
+  try{items=JSON.parse(localStorage.getItem(key)||'[]')||[];}catch(e){items=[];}
+  if(!Array.isArray(items))items=[];
+  var list=document.getElementById('list'),input=document.getElementById('text'),empty=document.getElementById('empty'),count=document.getElementById('count');
+  function save(){try{localStorage.setItem(key,JSON.stringify(items));}catch(e){}}
+  function draw(){
+    list.innerHTML='';
+    items.forEach(function(it,i){
+      var li=document.createElement('li');if(it.done)li.className='done';
+      var cb=document.createElement('input');cb.type='checkbox';cb.checked=!!it.done;cb.setAttribute('aria-label','Task done');
+      cb.addEventListener('change',function(){items[i].done=cb.checked;save();draw();});
+      var label=document.createElement('label');label.textContent=it.text;
+      var del=document.createElement('button');del.type='button';del.className='del';del.textContent='×';del.setAttribute('aria-label','Remove task');
+      del.addEventListener('click',function(){items.splice(i,1);save();draw();});
+      li.appendChild(cb);li.appendChild(label);li.appendChild(del);list.appendChild(li);
+    });
+    empty.hidden=items.length>0;
+    var left=items.filter(function(x){return !x.done;}).length;
+    count.textContent=items.length?left+' left · '+items.length+' total':'';
+  }
+  function add(){
+    var v=input.value.trim();if(!v)return;
+    items.push({text:v,done:false});input.value='';save();draw();input.focus();
+  }
+  document.getElementById('add').addEventListener('click',add);
+  input.addEventListener('keydown',function(e){if(e.key==='Enter')add();});
+  draw();
+})();`
+    );
+  },
+
+  calculator() {
+    const keys = [
+      ['C', 'clear'], ['⌫', 'back'], ['%', 'percent'], ['÷', 'op'],
+      ['7', 'num'], ['8', 'num'], ['9', 'num'], ['×', 'op'],
+      ['4', 'num'], ['5', 'num'], ['6', 'num'], ['−', 'op'],
+      ['1', 'num'], ['2', 'num'], ['3', 'num'], ['+', 'op'],
+      ['0', 'num'], ['.', 'num'], ['±', 'sign'], ['=', 'eq']
+    ];
+    const buttons = keys.map(([label, act]) => {
+      const cls = act === 'eq' ? 'primary eq' : act === 'op' ? 'op' : '';
+      return `<button type="button" class="${cls}" data-act="${act}" data-val="${label}">${label}</button>`;
+    }).join('\n    ');
+    return page(
+      `.calc{width:100%;max-width:340px}
+.screen{background:rgba(2,8,16,.9);border:1px solid rgba(110,220,255,.25);border-radius:12px;padding:14px;text-align:right;margin-bottom:12px;overflow:hidden}
+.small{font-size:12px;color:#7fa7c4;height:16px;white-space:nowrap;overflow:hidden}
+.out{font-size:34px;font-weight:600;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pad button{padding:14px 0;font-size:18px;border-radius:12px}
+.pad .op{background:rgba(110,220,255,.16)}
+.pad .eq{font-size:20px}`,
+      `<h1>Calculator</h1>
+<p class="sub">Tap the keys or use your keyboard.</p>
+<div class="card calc">
+  <div class="screen"><div id="small" class="small"></div><div id="out" class="out" aria-live="polite">0</div></div>
+  <div class="pad" id="pad">
+    ${buttons}
+  </div>
+</div>`,
+      `(function(){
+  var out=document.getElementById('out'),small=document.getElementById('small');
+  var cur='0',prev=null,op=null,fresh=true;
+  var ops={'+':function(a,b){return a+b;},'−':function(a,b){return a-b;},'×':function(a,b){return a*b;},'÷':function(a,b){return b===0?NaN:a/b;}};
+  function fmt(n){
+    if(!isFinite(n))return 'Error';
+    var r=Math.round(n*1e10)/1e10;
+    var s=String(r);
+    return s.length>14?String(Number(r.toPrecision(10))):s;
+  }
+  function show(){
+    out.textContent=cur==='Error'?cur:(cur.length>14?String(Number(Number(cur).toPrecision(10))):cur);
+    small.textContent=prev===null?'':fmt(prev)+' '+(op||'');
+  }
+  function digit(d){
+    if(cur==='Error'){cur='0';fresh=true;}
+    if(fresh){cur=d==='.'?'0.':d;fresh=false;}
+    else if(d==='.'){if(cur.indexOf('.')<0)cur+='.';}
+    else{cur=cur==='0'?d:cur+d;}
+    show();
+  }
+  function doOp(next){
+    if(cur==='Error')return;
+    var v=Number(cur);
+    if(op!==null&&prev!==null&&!fresh){
+      v=ops[op](prev,v);cur=fmt(v);prev=null;
+      if(cur==='Error'){op=null;small.textContent='';show();return;}
+    }
+    prev=op===null?Number(cur):(prev===null?Number(cur):prev);
+    if(op===null&&fresh===false)prev=Number(cur);
+    op=next;fresh=true;show();
+  }
+  function equals(){
+    if(op===null||prev===null||cur==='Error')return;
+    var v=ops[op](prev,Number(cur));
+    cur=fmt(v);prev=null;op=null;fresh=true;show();
+  }
+  function press(act,val){
+    if(act==='num')digit(val);
+    else if(act==='clear'){cur='0';prev=null;op=null;fresh=true;show();}
+    else if(act==='back'){if(cur!=='Error'){cur=cur.length>1?cur.slice(0,-1):'0';if(cur==='0')fresh=true;}show();}
+    else if(act==='sign'){if(cur!=='Error'&&cur!=='0'){cur=cur.charAt(0)==='-'?cur.slice(1):'-'+cur;show();}}
+    else if(act==='percent'){if(cur!=='Error'){cur=fmt(Number(cur)/100);fresh=true;show();}}
+    else if(act==='op'){doOp(val);}
+    else if(act==='eq'){equals();}
+  }
+  document.getElementById('pad').addEventListener('click',function(e){
+    var b=e.target.closest('button');if(!b)return;press(b.dataset.act,b.dataset.val);
+  });
+  document.addEventListener('keydown',function(e){
+    var k=e.key;
+    if(/^[0-9.]$/.test(k))press('num',k);
+    else if(k==='+'||k==='-')press('op',k==='-'?'−':'+');
+    else if(k==='*')press('op','×');
+    else if(k==='/'){e.preventDefault();press('op','÷');}
+    else if(k==='Enter'||k==='=')press('eq','=');
+    else if(k==='Backspace')press('back','');
+    else if(k==='Escape')press('clear','');
+    else if(k==='%')press('percent','%');
+  });
+  show();
+})();`
+    );
+  },
+
+  stopwatch() {
+    return page(
+      `.time{font-size:56px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;letter-spacing:.02em;margin:10px 0 18px;color:#eaf7ff}
+.controls{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.laps{list-style:none;margin:18px 0 0;padding:0;max-height:220px;overflow:auto;font-variant-numeric:tabular-nums}
+.laps li{display:flex;justify-content:space-between;padding:7px 4px;border-bottom:1px solid rgba(110,220,255,.12);font-size:14px}
+.laps li span:first-child{color:#7fa7c4}`,
+      `<h1>Stopwatch</h1>
+<p class="sub">Measures time up. Press Lap to record a split.</p>
+<div class="card">
+  <div id="time" class="time" aria-live="off">00:00.00</div>
+  <div class="controls">
+    <button id="start" class="primary" type="button">Start</button>
+    <button id="lap" type="button" disabled>Lap</button>
+    <button id="reset" type="button">Reset</button>
+  </div>
+  <ul id="laps" class="laps"></ul>
+</div>`,
+      `(function(){
+  var el=document.getElementById('time'),startBtn=document.getElementById('start'),lapBtn=document.getElementById('lap'),resetBtn=document.getElementById('reset'),lapsEl=document.getElementById('laps');
+  var running=false,startAt=0,elapsed=0,timer=0,laps=[],lastLap=0;
+  function now(){return Date.now();}
+  function fmt(ms){
+    ms=Math.max(0,ms);
+    var m=Math.floor(ms/60000),s=Math.floor(ms%60000/1000),cs=Math.floor(ms%1000/10);
+    return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+'.'+String(cs).padStart(2,'0');
+  }
+  function total(){return elapsed+(running?now()-startAt:0);}
+  function tick(){el.textContent=fmt(total());}
+  function drawLaps(){
+    lapsEl.innerHTML='';
+    laps.forEach(function(ms,i){
+      var li=document.createElement('li');
+      var a=document.createElement('span');a.textContent='Lap '+(laps.length-i);
+      var b=document.createElement('span');b.textContent=fmt(ms);
+      li.appendChild(a);li.appendChild(b);lapsEl.appendChild(li);
+    });
+  }
+  startBtn.addEventListener('click',function(){
+    if(running){elapsed=total();running=false;clearInterval(timer);startBtn.textContent='Start';lapBtn.disabled=true;}
+    else{startAt=now();running=true;timer=setInterval(tick,16);startBtn.textContent='Stop';lapBtn.disabled=false;}
+    tick();
+  });
+  lapBtn.addEventListener('click',function(){
+    if(!running)return;
+    var t=total();laps.unshift(t-lastLap);lastLap=t;drawLaps();
+  });
+  resetBtn.addEventListener('click',function(){
+    running=false;clearInterval(timer);elapsed=0;lastLap=0;laps=[];
+    startBtn.textContent='Start';lapBtn.disabled=true;drawLaps();el.textContent='00:00.00';
+  });
+})();`
+    );
+  },
+
+  timer() {
+    return page(
+      `.time{font-size:60px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;margin:8px 0 16px;color:#eaf7ff}
+.presets{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px}
+.row{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}
+.row input{width:88px;text-align:center}
+.hint{font-size:12px;color:#7fa7c4;text-align:center;margin:12px 0 0}
+.done .time{color:#ffcf7a}`,
+      `<h1>Countdown Timer</h1>
+<p class="sub">Pick a time. Jarvis will sound a beep when it reaches zero.</p>
+<div class="card" id="card">
+  <div id="time" class="time" aria-live="polite">05:00</div>
+  <div class="presets">
+    <button type="button" data-min="1">1 min</button>
+    <button type="button" data-min="5">5 min</button>
+    <button type="button" data-min="10">10 min</button>
+    <button type="button" data-min="25">25 min</button>
+  </div>
+  <div class="row">
+    <input id="mins" type="number" min="0" max="600" value="5" aria-label="Minutes"><span>min</span>
+    <input id="secs" type="number" min="0" max="59" value="0" aria-label="Seconds"><span>sec</span>
+    <button id="set" type="button">Set</button>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <button id="start" class="primary" type="button">Start</button>
+    <button id="reset" type="button">Reset</button>
+  </div>
+  <p id="hint" class="hint">Keep this tab open while the timer runs.</p>
+</div>`,
+      `(function(){
+  var el=document.getElementById('time'),card=document.getElementById('card'),mins=document.getElementById('mins'),secs=document.getElementById('secs');
+  var startBtn=document.getElementById('start'),resetBtn=document.getElementById('reset'),setBtn=document.getElementById('set');
+  var total=300,left=300,running=false,startAt=0,timer=0;
+  function fmt(ms){
+    var s=Math.max(0,Math.ceil(ms/1000));
+    return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  }
+  function draw(){el.textContent=fmt(left);}
+  function beep(){
+    try{
+      var C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+      var ctx=new C();
+      [0,0.28,0.56].forEach(function(t){
+        var o=ctx.createOscillator(),g=ctx.createGain();
+        o.type='sine';o.frequency.value=880;g.gain.value=0.18;
+        o.connect(g);g.connect(ctx.destination);o.start(ctx.currentTime+t);o.stop(ctx.currentTime+t+0.2);
+      });
+    }catch(e){}
+  }
+  function finish(){
+    running=false;clearInterval(timer);left=0;draw();card.classList.add('done');
+    startBtn.textContent='Start';document.getElementById('hint').textContent='Time is up!';beep();
+  }
+  function tick(){
+    left=Math.max(0,total-(Date.now()-startAt));draw();
+    if(left<=0)finish();
+  }
+  function readInputs(){
+    var m=Math.max(0,Math.min(600,parseInt(mins.value,10)||0));
+    var s=Math.max(0,Math.min(59,parseInt(secs.value,10)||0));
+    total=m*60+s;
+    if(total<=0){total=60;m=1;s=0;}
+    left=total*1000;card.classList.remove('done');document.getElementById('hint').textContent='Keep this tab open while the timer runs.';
+    draw();
+  }
+  startBtn.addEventListener('click',function(){
+    if(running){total=left;running=false;clearInterval(timer);startBtn.textContent='Start';return;}
+    if(left<=0)readInputs();
+    startAt=Date.now();running=true;startBtn.textContent='Pause';card.classList.remove('done');timer=setInterval(tick,250);
+  });
+  resetBtn.addEventListener('click',function(){running=false;clearInterval(timer);readInputs();startBtn.textContent='Start';});
+  setBtn.addEventListener('click',function(){running=false;clearInterval(timer);readInputs();startBtn.textContent='Start';});
+  document.querySelectorAll('.presets button').forEach(function(b){
+    b.addEventListener('click',function(){mins.value=b.dataset.min;secs.value=0;running=false;clearInterval(timer);readInputs();startBtn.textContent='Start';});
+  });
+  draw();
+})();`
+    );
+  },
+
+  dice() {
+    return page(
+      `.dice{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin:22px 0;min-height:100px;align-items:center}
+.die{font-size:86px;line-height:1;color:#8fdcff;text-shadow:0 0 26px rgba(99,200,255,.55);user-select:none}
+.row{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap}
+.total{text-align:center;font-size:14px;color:#7fa7c4;min-height:20px}
+select{font:inherit;color:#e8f4ff;background:rgba(3,10,20,.8);border:1px solid rgba(110,220,255,.25);border-radius:10px;padding:9px 10px}`,
+      `<h1>Dice Roller</h1>
+<p class="sub">Roll one to three dice.</p>
+<div class="card">
+  <div id="dice" class="dice" aria-live="polite"></div>
+  <div class="row">
+    <select id="count" aria-label="Number of dice"><option value="1">1 die</option><option value="2" selected>2 dice</option><option value="3">3 dice</option></select>
+    <button id="roll" class="primary" type="button">Roll</button>
+  </div>
+  <p id="total" class="total"></p>
+</div>`,
+      `(function(){
+  var faces=['⚀','⚁','⚂','⚃','⚄','⚅'];
+  var box=document.getElementById('dice'),totalEl=document.getElementById('total'),count=document.getElementById('count');
+  function roll(){
+    var n=parseInt(count.value,10)||1,sum=0;box.innerHTML='';
+    for(var i=0;i<n;i++){
+      var v=1+Math.floor(Math.random()*6);sum+=v;
+      var d=document.createElement('span');d.className='die';d.textContent=faces[v-1];d.setAttribute('aria-label',v);box.appendChild(d);
+    }
+    totalEl.textContent=n>1?('Total: '+sum):('You rolled '+sum);
+  }
+  document.getElementById('roll').addEventListener('click',roll);
+  roll();
+})();`
+    );
+  },
+
+  coin() {
+    return page(
+      `.coin{width:150px;height:150px;border-radius:50%;margin:16px auto 18px;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;letter-spacing:.06em;color:#04131f;background:radial-gradient(circle at 35% 30%,#ffe9a8,#f0b53c 60%,#b97a12);box-shadow:0 0 34px rgba(240,181,60,.35);transition:transform .25s}
+.coin.flip{animation:spin .55s ease-in-out}
+@keyframes spin{0%{transform:rotateY(0)}50%{transform:rotateY(180deg) scale(1.06)}100%{transform:rotateY(360deg)}}
+.row{display:flex;gap:10px;justify-content:center}
+.count{text-align:center;font-size:13px;color:#7fa7c4;margin:14px 0 0;min-height:18px}`,
+      `<h1>Coin Flip</h1>
+<p class="sub">Heads or tails? Let the coin decide.</p>
+<div class="card">
+  <div id="coin" class="coin" aria-live="polite">HEADS</div>
+  <div class="row"><button id="flip" class="primary" type="button">Flip the coin</button></div>
+  <p id="count" class="count"></p>
+</div>`,
+      `(function(){
+  var coin=document.getElementById('coin'),btn=document.getElementById('flip'),countEl=document.getElementById('count');
+  var h=0,t=0,busy=false;
+  function flip(){
+    if(busy)return;busy=true;
+    coin.classList.remove('flip');void coin.offsetWidth;coin.classList.add('flip');
+    setTimeout(function(){
+      var heads=Math.random()<0.5;
+      if(heads)h++;else t++;
+      coin.textContent=heads?'HEADS':'TAILS';
+      countEl.textContent='Heads: '+h+' · Tails: '+t;
+      busy=false;
+    },280);
+  }
+  btn.addEventListener('click',flip);
+})();`
+    );
+  },
+
+  paint() {
+    return page(
+      `body{padding:16px 12px 24px}
+.wrap{width:100%;max-width:900px}
+.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;justify-content:center}
+.tools label{font-size:13px;color:#9fc4dd;display:flex;align-items:center;gap:6px}
+input[type=color]{padding:2px;width:44px;height:36px;background:none}
+input[type=range]{padding:0;width:110px}
+canvas{display:block;width:100%;height:auto;aspect-ratio:16/10;background:#f7fbff;border-radius:12px;border:1px solid rgba(110,220,255,.25);touch-action:none;cursor:crosshair}`,
+      `<div class="wrap">
+  <h1>Drawing Pad</h1>
+  <p class="sub">Draw with the mouse, finger or stylus.</p>
+  <div class="tools">
+    <label>Colour <input id="color" type="color" value="#63c8ff" aria-label="Colour"></label>
+    <label>Size <input id="size" type="range" min="1" max="40" value="6" aria-label="Brush size"></label>
+    <button id="eraser" type="button">Eraser</button>
+    <button id="clear" type="button">Clear</button>
+    <button id="save" class="primary" type="button">Save picture</button>
+  </div>
+  <canvas id="pad" width="1280" height="800" aria-label="Drawing area"></canvas>
+</div>`,
+      `(function(){
+  var c=document.getElementById('pad'),g=c.getContext('2d');
+  var color=document.getElementById('color'),size=document.getElementById('size'),eraser=document.getElementById('eraser');
+  g.fillStyle='#f7fbff';g.fillRect(0,0,c.width,c.height);
+  g.lineCap='round';g.lineJoin='round';
+  var drawing=false,last=null,erase=false;
+  function pos(e){
+    var r=c.getBoundingClientRect();
+    return {x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height};
+  }
+  function strokeStyle(){g.strokeStyle=erase?'#f7fbff':color.value;g.lineWidth=parseInt(size.value,10)*(erase?2:1);}
+  c.addEventListener('pointerdown',function(e){
+    drawing=true;last=pos(e);c.setPointerCapture(e.pointerId);
+    strokeStyle();g.beginPath();g.arc(last.x,last.y,g.lineWidth/2,0,Math.PI*2);g.fillStyle=g.strokeStyle;g.fill();
+  });
+  c.addEventListener('pointermove',function(e){
+    if(!drawing)return;var p=pos(e);strokeStyle();
+    g.beginPath();g.moveTo(last.x,last.y);g.lineTo(p.x,p.y);g.stroke();last=p;
+  });
+  function stop(){drawing=false;last=null;}
+  c.addEventListener('pointerup',stop);c.addEventListener('pointercancel',stop);c.addEventListener('pointerleave',stop);
+  eraser.addEventListener('click',function(){erase=!erase;eraser.textContent=erase?'Pen':'Eraser';eraser.classList.toggle('primary',erase);});
+  document.getElementById('clear').addEventListener('click',function(){
+    if(!confirm('Clear the whole drawing?'))return;
+    g.fillStyle='#f7fbff';g.fillRect(0,0,c.width,c.height);
+  });
+  document.getElementById('save').addEventListener('click',function(){
+    var a=document.createElement('a');a.download='jarvis-drawing.png';a.href=c.toDataURL('image/png');a.click();
+  });
+})();`
+    );
+  },
+
+  formulas() {
+    return page(
+      `select{width:100%;font:inherit;color:#e8f4ff;background:rgba(3,10,20,.8);border:1px solid rgba(110,220,255,.25);border-radius:10px;padding:10px 12px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9fc4dd}
+.fld input{width:100%;min-width:0}
+.res{margin-top:16px;text-align:center}
+.big{font-size:30px;font-weight:600;color:#eaf7ff;word-break:break-word;min-height:38px}
+.eq{font-size:13px;color:#7fa7c4;margin-top:6px}`,
+      `<h1>Formula Helper</h1>
+<p class="sub">Pick a formula, type your numbers, and read the answer.</p>
+<div class="card">
+  <select id="pick" aria-label="Choose a formula"></select>
+  <div id="fields" class="fields"></div>
+  <div class="res"><div id="out" class="big" aria-live="polite">Enter the numbers</div><div id="formula" class="eq"></div></div>
+</div>`,
+      `(function(){
+  var F=[
+    {g:'Mechanics',n:'Force (F = m × a)',f:'F = m × a',v:[['Mass (kg)'],['Acceleration (m/s²)']],u:'N',c:function(a){return a[0]*a[1];}},
+    {g:'Mechanics',n:'Mass from force (m = F ÷ a)',f:'m = F ÷ a',v:[['Force (N)'],['Acceleration (m/s²)']],u:'kg',c:function(a){return a[0]/a[1];}},
+    {g:'Mechanics',n:'Weight (W = m × g)',f:'W = m × g, g = 9.81',v:[['Mass (kg)']],u:'N',c:function(a){return a[0]*9.81;}},
+    {g:'Mechanics',n:'Speed (v = d ÷ t)',f:'v = d ÷ t',v:[['Distance (m)'],['Time (s)']],u:'m/s',c:function(a){return a[0]/a[1];}},
+    {g:'Mechanics',n:'Distance (d = v × t)',f:'d = v × t',v:[['Speed (m/s)'],['Time (s)']],u:'m',c:function(a){return a[0]*a[1];}},
+    {g:'Mechanics',n:'Acceleration (a = (v − u) ÷ t)',f:'a = (v − u) ÷ t',v:[['Final speed (m/s)'],['Start speed (m/s)'],['Time (s)']],u:'m/s²',c:function(a){return (a[0]-a[1])/a[2];}},
+    {g:'Mechanics',n:'Kinetic energy (KE = ½ × m × v²)',f:'KE = ½ × m × v²',v:[['Mass (kg)'],['Speed (m/s)']],u:'J',c:function(a){return 0.5*a[0]*a[1]*a[1];}},
+    {g:'Mechanics',n:'Potential energy (PE = m × g × h)',f:'PE = m × g × h, g = 9.81',v:[['Mass (kg)'],['Height (m)']],u:'J',c:function(a){return a[0]*9.81*a[1];}},
+    {g:'Mechanics',n:'Work (W = F × d)',f:'W = F × d',v:[['Force (N)'],['Distance (m)']],u:'J',c:function(a){return a[0]*a[1];}},
+    {g:'Mechanics',n:'Power (P = W ÷ t)',f:'P = W ÷ t',v:[['Work (J)'],['Time (s)']],u:'W',c:function(a){return a[0]/a[1];}},
+    {g:'Mechanics',n:'Torque (τ = F × r)',f:'τ = F × r',v:[['Force (N)'],['Lever arm (m)']],u:'N·m',c:function(a){return a[0]*a[1];}},
+    {g:'Mechanics',n:'Pressure (P = F ÷ A)',f:'P = F ÷ A',v:[['Force (N)'],['Area (m²)']],u:'Pa',c:function(a){return a[0]/a[1];}},
+    {g:'Mechanics',n:'Density (ρ = m ÷ V)',f:'ρ = m ÷ V',v:[['Mass (kg)'],['Volume (m³)']],u:'kg/m³',c:function(a){return a[0]/a[1];}},
+    {g:'Mechanics',n:'Stress (σ = F ÷ A)',f:'σ = F ÷ A',v:[['Force (N)'],['Area (mm²)']],u:'N/mm²',c:function(a){return a[0]/a[1];}},
+    {g:'Mechanics',n:'Momentum (p = m × v)',f:'p = m × v',v:[['Mass (kg)'],['Speed (m/s)']],u:'kg·m/s',c:function(a){return a[0]*a[1];}},
+    {g:'Electricity',n:"Ohm's law: voltage (V = I × R)",f:'V = I × R',v:[['Current (A)'],['Resistance (Ω)']],u:'V',c:function(a){return a[0]*a[1];}},
+    {g:'Electricity',n:"Ohm's law: current (I = V ÷ R)",f:'I = V ÷ R',v:[['Voltage (V)'],['Resistance (Ω)']],u:'A',c:function(a){return a[0]/a[1];}},
+    {g:'Electricity',n:"Ohm's law: resistance (R = V ÷ I)",f:'R = V ÷ I',v:[['Voltage (V)'],['Current (A)']],u:'Ω',c:function(a){return a[0]/a[1];}},
+    {g:'Electricity',n:'Power (P = V × I)',f:'P = V × I',v:[['Voltage (V)'],['Current (A)']],u:'W',c:function(a){return a[0]*a[1];}},
+    {g:'Electricity',n:'Energy used (E = P × t)',f:'E = P × t',v:[['Power (W)'],['Time (hours)']],u:'Wh',c:function(a){return a[0]*a[1];}},
+    {g:'Electricity',n:'Battery life (t = E ÷ P)',f:'t = E ÷ P',v:[['Battery energy (Wh)'],['Load (W)']],u:'hours',c:function(a){return a[0]/a[1];}},
+    {g:'Electricity',n:'Resistors in series (R = R1 + R2)',f:'R = R1 + R2',v:[['R1 (Ω)'],['R2 (Ω)']],u:'Ω',c:function(a){return a[0]+a[1];}},
+    {g:'Electricity',n:'Resistors in parallel',f:'R = R1 × R2 ÷ (R1 + R2)',v:[['R1 (Ω)'],['R2 (Ω)']],u:'Ω',c:function(a){return a[0]*a[1]/(a[0]+a[1]);}},
+    {g:'Electricity',n:'Voltage divider (Vout = Vin × R2 ÷ (R1 + R2))',f:'Vout = Vin × R2 ÷ (R1 + R2)',v:[['Vin (V)'],['R1 (Ω)'],['R2 (Ω)']],u:'V',c:function(a){return a[0]*a[2]/(a[1]+a[2]);}}
+  ];
+  var sel=document.getElementById('pick'),fields=document.getElementById('fields'),out=document.getElementById('out'),fl=document.getElementById('formula');
+  var groups=[];
+  F.forEach(function(it){if(groups.indexOf(it.g)<0)groups.push(it.g);});
+  groups.forEach(function(g){
+    var og=document.createElement('optgroup');og.label=g;
+    F.forEach(function(it,i){
+      if(it.g!==g)return;
+      var o=document.createElement('option');o.value=String(i);o.textContent=it.n;og.appendChild(o);
+    });
+    sel.appendChild(og);
+  });
+  function fmt(r){
+    if(!isFinite(r))return 'Check the numbers';
+    var x=Math.abs(r);
+    if(x!==0&&(x>=1e9||x<1e-4))return r.toExponential(4);
+    return String(Math.round(r*1e6)/1e6);
+  }
+  function calc(){
+    var it=F[Number(sel.value)||0];
+    var ins=fields.querySelectorAll('input');
+    if(ins.length!==it.v.length)return;
+    var vals=[];
+    for(var k=0;k<ins.length;k++){
+      var raw=ins[k].value.trim();
+      if(raw===''){out.textContent='Enter the numbers';return;}
+      var num=Number(raw);
+      if(!isFinite(num)){out.textContent='Enter the numbers';return;}
+      vals.push(num);
+    }
+    var r=it.c(vals);
+    out.textContent=isFinite(r)?fmt(r)+' '+it.u:'Check the numbers';
+  }
+  function build(){
+    var it=F[Number(sel.value)||0];
+    fields.innerHTML='';fl.textContent=it.f;
+    it.v.forEach(function(vv){
+      var wrap=document.createElement('label');wrap.className='fld';
+      var s=document.createElement('span');s.textContent=vv[0];
+      var inp=document.createElement('input');inp.type='number';inp.step='any';inp.inputMode='decimal';
+      wrap.appendChild(s);wrap.appendChild(inp);fields.appendChild(wrap);
+    });
+    calc();
+  }
+  sel.addEventListener('change',build);
+  fields.addEventListener('input',calc);
+  build();
+})();`
+    );
+  },
+
+  suit() {
+    return page(
+      `.h2{font-size:16px;margin:22px 0 2px}
+.prog{height:10px;border-radius:99px;background:rgba(110,220,255,.12);overflow:hidden;margin-bottom:8px}
+.bar{height:100%;width:0;background:linear-gradient(90deg,#2b8fd6,#8fdcff);transition:width .25s}
+.cnt{font-size:12px;color:#7fa7c4;margin:0 0 4px}
+.steps{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.steps li{display:flex;align-items:center;gap:10px;background:rgba(110,220,255,.07);border:1px solid rgba(110,220,255,.16);border-radius:10px;padding:8px 10px}
+.steps label{flex:1;min-width:0;word-break:break-word;cursor:pointer;font-size:14px}
+.steps li.done label{opacity:.5;text-decoration:line-through}
+.steps .del{padding:3px 9px;background:none;border-color:transparent;color:#ff9c9c}
+.steps .del:hover{background:rgba(255,120,120,.14)}
+.add{display:flex;gap:8px;flex-wrap:wrap}
+.add #pname{flex:1;min-width:120px}
+.add #pcost{width:96px}
+.safe{font-size:12px;color:#e8c07a;margin:16px 0 0;max-width:520px;text-align:center;line-height:1.5}`,
+      `<h1>Suit Build Plan</h1>
+<p class="sub">Tick each step as you finish it. Your progress saves in this browser.</p>
+<div class="card">
+  <div class="prog"><div id="bar" class="bar"></div></div>
+  <p id="count" class="cnt"></p>
+  <ul id="steps" class="steps"></ul>
+</div>
+<h1 class="h2">Parts and costs</h1>
+<div class="card">
+  <div class="add">
+    <input id="pname" type="text" placeholder="Part name…" aria-label="Part name" maxlength="80">
+    <input id="pcost" type="number" min="0" step="0.01" placeholder="Cost" aria-label="Cost">
+    <button id="padd" class="primary" type="button">Add</button>
+  </div>
+  <ul id="parts" class="steps"></ul>
+  <p id="total" class="cnt" style="margin-top:10px"></p>
+</div>
+<p class="safe">A real flying or powered suit is science fiction. This plan is for a costume or a learning project. Keep to low voltage. Ask a trained person about cutting tools, batteries, welding and mains power.</p>`,
+      `(function(){
+  var STEPS=['Plan and sketch the suit','Write the parts list and budget','Choose safe materials','Make the helmet and visor','Build the chest and back piece','Build the arms and hands','Build the legs and boots','Fit the frame and straps','Add low-voltage lights and screen','Add sounds and voice lines','Test fit, movement and range','Do a safety check and paint'];
+  var key='jarvis-suit-v1';
+  var state={done:[],parts:[]};
+  try{
+    var raw=JSON.parse(localStorage.getItem(key)||'null');
+    if(raw&&Array.isArray(raw.done))state.done=raw.done;
+    if(raw&&Array.isArray(raw.parts))state.parts=raw.parts;
+  }catch(e){}
+  while(state.done.length<STEPS.length)state.done.push(false);
+  var stepsEl=document.getElementById('steps'),bar=document.getElementById('bar'),count=document.getElementById('count');
+  var partsEl=document.getElementById('parts'),total=document.getElementById('total'),pname=document.getElementById('pname'),pcost=document.getElementById('pcost');
+  function save(){try{localStorage.setItem(key,JSON.stringify(state));}catch(e){}}
+  function drawSteps(){
+    stepsEl.innerHTML='';
+    var n=0;
+    STEPS.forEach(function(txt,i){
+      var li=document.createElement('li');if(state.done[i]){li.className='done';n++;}
+      var cb=document.createElement('input');cb.type='checkbox';cb.checked=!!state.done[i];cb.setAttribute('aria-label','Step done');
+      cb.addEventListener('change',function(){state.done[i]=cb.checked;save();drawSteps();});
+      var lab=document.createElement('label');lab.textContent=(i+1)+'. '+txt;
+      li.appendChild(cb);li.appendChild(lab);stepsEl.appendChild(li);
+    });
+    count.textContent=n+' of '+STEPS.length+' steps done';
+    bar.style.width=Math.round(n/STEPS.length*100)+'%';
+  }
+  function drawParts(){
+    partsEl.innerHTML='';
+    var sum=0;
+    state.parts.forEach(function(p,i){
+      sum+=Number(p.c)||0;
+      var li=document.createElement('li');
+      var lab=document.createElement('label');lab.textContent=p.n;
+      var c=document.createElement('span');c.textContent=(Number(p.c)||0).toFixed(2);
+      var del=document.createElement('button');del.type='button';del.className='del';del.textContent='×';del.setAttribute('aria-label','Remove part');
+      del.addEventListener('click',function(){state.parts.splice(i,1);save();drawParts();});
+      li.appendChild(lab);li.appendChild(c);li.appendChild(del);partsEl.appendChild(li);
+    });
+    total.textContent=state.parts.length?('Total: '+sum.toFixed(2)):'No parts yet.';
+  }
+  function addPart(){
+    var n=pname.value.trim();if(!n)return;
+    var c=Number(pcost.value);
+    state.parts.push({n:n.slice(0,80),c:isFinite(c)&&c>0?c:0});
+    pname.value='';pcost.value='';save();drawParts();pname.focus();
+  }
+  document.getElementById('padd').addEventListener('click',addPart);
+  pname.addEventListener('keydown',function(e){if(e.key==='Enter')addPart();});
+  pcost.addEventListener('keydown',function(e){if(e.key==='Enter')addPart();});
+  drawSteps();drawParts();
+})();`
+    );
+  }
+};
+
+function listKinds() {
+  return Object.keys(APP_KINDS).map((k) => ({ kind: k, title: APP_KINDS[k].title }));
+}
+
+function readIndex() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8'));
+    return Array.isArray(parsed) ? parsed.filter((a) => a && typeof a.id === 'string' && TEMPLATES[a.kind]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeIndex(list) {
+  fs.mkdirSync(APP_DIR, { recursive: true });
+  fs.writeFileSync(INDEX_FILE, JSON.stringify(list.slice(-MAX_APPS), null, 2));
+}
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function cleanTitle(title) {
+  const t = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return t || '';
+}
+
+function makeApp(kind, title) {
+  const key = String(kind || '').toLowerCase().trim();
+  if (!TEMPLATES[key]) return null;
+  const text = cleanTitle(title) || APP_KINDS[key].title;
+  const id = crypto.randomBytes(6).toString('hex');
+  const app = { id, kind: key, title: text, createdAt: Date.now() };
+  const html = TEMPLATES[key]().replace(/<title>[\s\S]*?<\/title>/, () => '<title>' + escapeHtml(text) + ' — made by Jarvis</title>');
+  fs.mkdirSync(APP_DIR, { recursive: true });
+  fs.writeFileSync(path.join(APP_DIR, id + '.html'), html);
+  const list = readIndex();
+  list.push(app);
+  writeIndex(list);
+  return app;
+}
+
+function getApp(id) {
+  const clean = String(id || '').toLowerCase();
+  if (!/^[a-f0-9]{12}$/.test(clean)) return null;
+  const meta = readIndex().find((a) => a.id === clean);
+  if (!meta) return null;
+  const file = path.join(APP_DIR, clean + '.html');
+  if (!fs.existsSync(file)) return null;
+  return { meta, file };
+}
+
+function listApps() {
+  return readIndex().slice().reverse();
+}
+
+module.exports = { APP_KINDS, TEMPLATES, listKinds, makeApp, getApp, listApps, escapeHtml, cleanTitle };

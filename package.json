@@ -1,0 +1,22 @@
+{
+  "name": "jarvis-voice-assistant",
+  "version": "2.0.0",
+  "private": true,
+  "description": "J.A.R.V.I.S. voice assistant: Groq (speech to text + brain) and Fish Audio (voice), served by a small Express backend.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "helper": "node helper/jarvis-helper.js",
+    "app": "node scripts/jarvis-app.js",
+    "pc": "node scripts/jarvis-pc.js",
+    "keepalive": "bash keepalive.sh"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}

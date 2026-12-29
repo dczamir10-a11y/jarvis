@@ -1,0 +1,3602 @@
+/*
+ * J.A.R.V.I.S. hologram viewer.
+ * Say "Jarvis, pull up everything you have on Spider-Man" (or Iron Man, Black Panther,
+ * Flash, Reverse Flash, Doctor Doom).
+ * A 3D hologram of the character is drawn with canvas 2D.
+ * Drag to turn it, pinch or scroll to zoom, tap a part to look at it.
+ * The REAL RECORD panel shows built-in facts and live text and a picture from Wikipedia
+ * (/api/hero). "Download ... .stl" saves a simple stand-in 3D-print file for that part.
+ */
+(function () {
+  'use strict';
+
+  // Real facts per character. Built in, so every file works with no internet.
+  // The live Wikipedia text and picture come from /api/hero when online.
+  const HEROES = [
+    {
+      id: 'spider-man', name: 'Spider-Man', file: 'spider-man', subject: 'PETER PARKER', wiki: 'Spider-Man',
+      fact: 'Peter Parker first appeared in Amazing Fantasy #15 in 1962, made by Stan Lee and Steve Ditko.',
+      brief: 'Spider-Man is Peter Parker, a New York science student who got spider powers from a radioactive spider bite.',
+      records: [
+        ['Real name', 'Peter Parker'],
+        ['First appearance', 'Amazing Fantasy #15 (August 1962)'],
+        ['Created by', 'Stan Lee (writer) and Steve Ditko (artist)'],
+        ['Publisher', 'Marvel Comics'],
+        ['Home', 'Queens, New York City'],
+        ['Powers', 'Climbs walls, spider-sense warns him of danger, strong and fast with quick reflexes'],
+        ['Suit', 'Brand New Day suit: bright red and blue, raised black webbing, long-legged black spider on the chest, red belt'],
+        ['Gear', 'Mechanical web-shooters on the outside of the forearms, web fluid that dissolves after about an hour, belt with spare cartridges'],
+        ['Team', 'Avengers']
+      ],
+      parts: [
+        { id: 'mask', name: 'Mask', file: 'mask', note: 'Red mask with raised web lines and large white eye lenses in dark frames.' },
+        { id: 'suit', name: 'Suit', file: 'suit', note: 'Brand New Day suit: red chest, shoulders, gloves and boots, blue sides, arms and legs, and the long-legged spider emblem.' },
+        { id: 'shooter', name: 'Web shooters', file: 'web-shooter', note: 'Silver web-shooters on the outside of the forearms.' },
+        { id: 'belt', name: 'Red belt', file: 'belt', note: 'Red belt at the waist, like the Brand New Day suit.' }
+      ],
+      colors: {
+        dim: '#c23a46', mid: '#ff5563', hot: '#ffd6da', glow: '#ff5663', floor: '#ff6b78', pool: [255, 90, 108],
+        tones: {
+          red: { dim: '#c23a46', mid: '#ff5563', hot: '#ffd6da' },
+          blue: { dim: '#2b76c9', mid: '#48a9ff', hot: '#cfeaff' },
+          web: { dim: '#ff9aa3', mid: '#ffc4c9', hot: '#fff2f3' },
+          back: { dim: '#b23a44', mid: '#ff7f88', hot: '#ffe0e3' },
+          belt: { dim: '#a82431', mid: '#ff3344', hot: '#ff4050' },
+          lens: { dim: '#b8c8d8', mid: '#eaf3ff', hot: '#ffffff' },
+          ink: { dim: '#c4d2df', mid: '#f2f8ff', hot: '#ffffff' },
+          metal: { dim: '#aebdca', mid: '#e2ecf5', hot: '#ffffff' }
+        }
+      },
+      build: buildSpiderMan
+    },
+    {
+      id: 'iron-man', name: 'Iron Man', file: 'iron-man', subject: 'TONY STARK', wiki: 'Iron Man',
+      fact: 'Tony Stark built his first armor in Tales of Suspense #39 in 1963, made by Stan Lee, Larry Lieber, Don Heck and Jack Kirby.',
+      brief: 'Iron Man is Tony Stark, a weapons inventor who built a powered armor suit to escape a prison camp and then used it to fight crime.',
+      records: [
+        ['Real name', 'Anthony "Tony" Stark'],
+        ['First appearance', 'Tales of Suspense #39 (March 1963)'],
+        ['Created by', 'Stan Lee, Larry Lieber, Don Heck and Jack Kirby'],
+        ['Publisher', 'Marvel Comics'],
+        ['Powers', 'None of his own. His powered armor gives him strength, flight and weapons'],
+        ['Gear', 'Powered armor: repulsor rays in the palms, a chest beam, boot jets and a magnetic chest plate (the "arc reactor" in the films)'],
+        ['Company', 'Stark Industries'],
+        ['Team', 'Avengers (founding member)']
+      ],
+      parts: [
+        { id: 'helmet', name: 'Helmet', file: 'helmet', note: 'Red and gold helmet with a faceplate, eye slits and a mouth slot.' },
+        { id: 'armor', name: 'Armor', file: 'armor', note: 'Powered suit: chest plate, shoulder plates, arms and legs.' },
+        { id: 'reactor', name: 'Arc reactor', file: 'arc-reactor', note: 'The round power source in the chest plate. It powers the armor.' },
+        { id: 'repulsors', name: 'Repulsors', file: 'repulsors', note: 'Repulsor rays in the palms of the gauntlets.' },
+        { id: 'thrusters', name: 'Boot thrusters', file: 'boot-thrusters', note: 'Boot jets that let the armor fly.' }
+      ],
+      colors: { dim: '#e08a63', mid: '#ffb07a', hot: '#fff0c8', glow: '#ff8a4a', floor: '#ff9a5a' },
+      build: buildIronMan
+    },
+    {
+      id: 'black-panther', name: 'Black Panther', file: 'black-panther', subject: "T'CHALLA", wiki: 'Black Panther (character)',
+      fact: "T'Challa first appeared in Fantastic Four #52 in 1966, made by Stan Lee and Jack Kirby. He was the first Black superhero in mainstream American comics.",
+      brief: "Black Panther is T'Challa, the king of Wakanda. He protects his country with a vibranium suit and the powers of the heart-shaped herb.",
+      records: [
+        ['Real name', "T'Challa"],
+        ['First appearance', 'Fantastic Four #52 (July 1966)'],
+        ['Created by', 'Stan Lee and Jack Kirby'],
+        ['Publisher', 'Marvel Comics'],
+        ['Home', 'Wakanda'],
+        ['Powers', 'The heart-shaped herb gives him sharp senses, speed, strength and agility'],
+        ['Gear', 'Vibranium suit and vibranium claws. In the comics the claws are a necklace; in the films the claws come out of the gloves'],
+        ['Role', 'King of Wakanda. Team: Avengers']
+      ],
+      parts: [
+        { id: 'mask', name: 'Mask', file: 'mask', note: 'Mask with the two pointed cat ears and silver eye lenses.' },
+        { id: 'suit', name: 'Suit', file: 'suit', note: 'Vibranium suit. In the films it stores the force of each hit.' },
+        { id: 'claws', name: 'Vibranium claws', file: 'claws', note: 'A necklace of vibranium claws in the comics; claws in the gloves in the films.' }
+      ],
+      colors: { dim: '#8a7bd8', mid: '#b79cff', hot: '#ede4ff', glow: '#a07bff', floor: '#b08cff' },
+      build: buildBlackPanther
+    },
+    {
+      id: 'flash', name: 'Flash', file: 'flash', subject: 'BARRY ALLEN', wiki: 'Flash (Barry Allen)',
+      fact: 'Barry Allen first ran as the Flash in Showcase #4 in 1956, made by Robert Kanigher, John Broome and Carmine Infantino.',
+      brief: 'The Flash is Barry Allen, a police scientist in Central City who got super speed from the Speed Force.',
+      records: [
+        ['Real name', 'Bartholomew Henry "Barry" Allen'],
+        ['First appearance', 'Showcase #4 (October 1956)'],
+        ['Created by', 'Robert Kanigher, John Broome and Carmine Infantino'],
+        ['Publisher', 'DC Comics'],
+        ['Job', 'Police scientist in Central City'],
+        ['Powers', 'Super speed from the Speed Force, fast healing, can pass through walls and travel in time'],
+        ['Gear', 'Red suit with a gold lightning-bolt emblem, and a ring that held his costume in the Silver Age comics'],
+        ['Team', 'Justice League'],
+        ['Note', 'Jay Garrick was the first Flash (Flash Comics #1, 1940). Barry Allen is the second']
+      ],
+      parts: [
+        { id: 'cowl', name: 'Cowl', file: 'cowl', note: 'Red cowl with the gold lightning bolts on the ears.' },
+        { id: 'suit', name: 'Suit', file: 'suit', note: 'Red suit with gold belt lines and boot rings.' },
+        { id: 'emblem', name: 'Emblem', file: 'emblem', note: 'Gold lightning bolt inside a white disc on the chest.' },
+        { id: 'ring', name: 'Ring', file: 'ring', note: 'Small ring on the hand. In the Silver Age comics it held his costume.' }
+      ],
+      colors: { dim: '#e0786a', mid: '#ff9a88', hot: '#ffe6de', glow: '#ff5a45', floor: '#ff7a66' },
+      build: function () { buildSpeedster({ reverse: false }); }
+    },
+    {
+      id: 'reverse-flash', name: 'Reverse Flash', file: 'reverse-flash', subject: 'EOBARD THAWNE', wiki: 'Reverse-Flash',
+      fact: 'Eobard Thawne first appeared in The Flash #139 in 1963, made by John Broome and Carmine Infantino. He is the Reverse-Flash, also called Professor Zoom.',
+      brief: 'The Reverse-Flash is Eobard Thawne, a speedster from the future and the enemy of Barry Allen, the Flash.',
+      records: [
+        ['Real name', 'Eobard Thawne (also called Professor Zoom)'],
+        ['First appearance', 'The Flash #139 (September 1963)'],
+        ['Created by', 'John Broome and Carmine Infantino'],
+        ['Publisher', 'DC Comics'],
+        ['Home', 'The 25th century (in the Silver Age stories)'],
+        ['Powers', 'Super speed like the Flash, time travel, fast healing'],
+        ['Gear', 'A yellow copy of the Flash suit with a red lightning-bolt emblem'],
+        ['Enemy of', 'Barry Allen (the Flash)']
+      ],
+      parts: [
+        { id: 'cowl', name: 'Cowl', file: 'cowl', note: 'Yellow cowl with swept-back lightning bolts on the ears.' },
+        { id: 'suit', name: 'Suit', file: 'suit', note: 'Yellow suit with belt lines and boot rings.' },
+        { id: 'emblem', name: 'Emblem', file: 'emblem', note: 'Red lightning bolt on the chest, the mirror of the Flash emblem.' },
+        { id: 'ring', name: 'Ring', file: 'ring', note: 'Small ring on the hand.' }
+      ],
+      colors: { dim: '#d9b24a', mid: '#ffe07a', hot: '#fff7d2', glow: '#ffd23a', floor: '#ffdd66' },
+      build: function () { buildSpeedster({ reverse: true }); }
+    },
+    {
+      id: 'doctor-doom', name: 'Doctor Doom', file: 'doctor-doom', subject: 'VICTOR VON DOOM', wiki: 'Doctor Doom',
+      fact: 'Victor von Doom first appeared in Fantastic Four #5 in 1962, made by Stan Lee and Jack Kirby. He rules the country of Latveria.',
+      brief: 'Doctor Doom is Victor von Doom, a genius inventor and sorcerer who rules Latveria and wears a metal mask, armor and a green cloak.',
+      records: [
+        ['Real name', 'Victor von Doom'],
+        ['First appearance', 'Fantastic Four #5 (July 1962)'],
+        ['Created by', 'Stan Lee and Jack Kirby'],
+        ['Publisher', 'Marvel Comics'],
+        ['Home', 'Latveria (he rules it)'],
+        ['Powers', 'Genius inventor and sorcerer, with powered armor and a metal mask'],
+        ['Gear', 'Metal mask, green hood and cloak, titanium armor, gauntlets that fire energy blasts'],
+        ['Enemy of', 'Reed Richards and the Fantastic Four']
+      ],
+      parts: [
+        { id: 'mask', name: 'Mask', file: 'mask', note: 'Metal mask with eye holes, a mouth grille and rivets.' },
+        { id: 'hood', name: 'Hood', file: 'hood', note: 'Green cloth hood with a pointed top.' },
+        { id: 'cloak', name: 'Cloak', file: 'cloak', note: 'Long green cloak over the armor.' },
+        { id: 'armor', name: 'Armor', file: 'armor', note: 'Metal armor with shoulder plates, tunic skirt and belt.' },
+        { id: 'gauntlets', name: 'Gauntlets', file: 'gauntlets', note: 'Metal gauntlets (bracers) on the forearms.' }
+      ],
+      colors: { dim: '#5fbf86', mid: '#8df0a8', hot: '#e0ffe8', glow: '#5cff9a', floor: '#68ffa0' },
+      build: buildDoom
+    }
+  ];
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function findHero(id) {
+    return HEROES.find((h) => h.id === id) || DESIGNS.find((d) => d.id === id) || HEROES[0];
+  }
+
+  // ---------------------------------------------------------------------------
+  // Wireframe geometry. Units: about 1.86 tall (head to foot).
+  // Each segment is a polyline of 3D points that belongs to one part.
+  // ---------------------------------------------------------------------------
+  let SEGS = null;
+  let TONE = null;
+  const OUT = [];
+  const MODELS = {};
+
+  function addSeg(part, pts, closed, bright, tone) {
+    OUT.push({ part: part, pts: pts, closed: Boolean(closed), bright: Boolean(bright), tone: tone || TONE || null });
+  }
+
+  // Run fn with a default colour tone (red, blue, web, ink, metal) for its segments.
+  function inTone(tone, fn) {
+    const prev = TONE;
+    TONE = tone;
+    try { fn(); } finally { TONE = prev; }
+  }
+
+  function addEllipsoid(part, c, r, latN, lonN, tone) {
+    for (let i = 0; i <= latN; i++) {
+      const lat = -Math.PI / 2 + (Math.PI * i) / latN;
+      const ring = [];
+      for (let j = 0; j < lonN; j++) {
+        const lon = (Math.PI * 2 * j) / lonN;
+        ring.push([c[0] + r[0] * Math.cos(lat) * Math.cos(lon), c[1] + r[1] * Math.sin(lat), c[2] + r[2] * Math.cos(lat) * Math.sin(lon)]);
+      }
+      addSeg(part, ring, true, false, tone);
+    }
+    for (let j = 0; j < lonN; j += 2) {
+      const line = [];
+      for (let i = 0; i <= latN; i++) {
+        const lat = -Math.PI / 2 + (Math.PI * i) / latN;
+        const lon = (Math.PI * 2 * j) / lonN;
+        line.push([c[0] + r[0] * Math.cos(lat) * Math.cos(lon), c[1] + r[1] * Math.sin(lat), c[2] + r[2] * Math.cos(lat) * Math.sin(lon)]);
+      }
+      addSeg(part, line, false, false, tone);
+    }
+  }
+
+  // Stack of horizontal ellipses joined by meridian lines (torso, hips, skirt).
+  function addLoft(part, sections, meridians) {
+    for (const s of sections) {
+      const ring = [];
+      for (let j = 0; j < 28; j++) {
+        const a = (Math.PI * 2 * j) / 28;
+        ring.push([(s.x || 0) + s.rx * Math.cos(a), s.y, (s.z || 0) + s.rz * Math.sin(a)]);
+      }
+      addSeg(part, ring, true, false);
+    }
+    for (let m = 0; m < meridians; m++) {
+      const a = (Math.PI * 2 * m) / meridians;
+      const line = sections.map((s) => [(s.x || 0) + s.rx * Math.cos(a), s.y, (s.z || 0) + s.rz * Math.sin(a)]);
+      addSeg(part, line, false, false);
+    }
+  }
+
+  // Tube along a chain of points ({ x, y, z, r }), used for arms, legs, bands, ears.
+  function addTube(part, nodes, radial, bright, tone) {
+    const rings = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      const prev = nodes[Math.max(0, i - 1)];
+      const next = nodes[Math.min(nodes.length - 1, i + 1)];
+      let tx = next.x - prev.x, ty = next.y - prev.y, tz = next.z - prev.z;
+      const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      let hx = 0, hy = 1, hz = 0;
+      if (Math.abs(ty) > 0.9) { hx = 1; hy = 0; }
+      let ux = ty * hz - tz * hy, uy = tz * hx - tx * hz, uz = tx * hy - ty * hx;
+      const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+      const vx = ty * uz - tz * uy, vy = tz * ux - tx * uz, vz = tx * uy - ty * ux;
+      const ring = [];
+      const rr = Math.max(0.004, n.r);
+      for (let j = 0; j < radial; j++) {
+        const a = (Math.PI * 2 * j) / radial;
+        const ca = Math.cos(a) * rr, sa = Math.sin(a) * rr;
+        ring.push([n.x + ux * ca + vx * sa, n.y + uy * ca + vy * sa, n.z + uz * ca + vz * sa]);
+      }
+      rings.push(ring);
+      addSeg(part, ring, true, bright, tone);
+    }
+    for (let j = 0; j < radial; j += 2) {
+      addSeg(part, rings.map((r) => r[j]), false, bright, tone);
+    }
+  }
+
+  // Flat ellipse in the X-Y plane (facing +z), used for lenses, rims and plates.
+  function addFlatEllipse(part, cx, cy, cz, ax, ay, bx, by, n, bright) {
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (Math.PI * 2 * i) / n;
+      pts.push([cx + ax * Math.cos(a) + bx * Math.sin(a), cy + ay * Math.cos(a) + by * Math.sin(a), cz]);
+    }
+    addSeg(part, pts, true, bright);
+  }
+
+  // Circle in the X-Y plane ('z'), the X-Z plane ('xz', flat on the floor) or Y-Z ('yz').
+  function addCircle(part, cx, cy, cz, r, n, bright, plane) {
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (Math.PI * 2 * i) / n;
+      if (plane === 'xz') pts.push([cx + r * Math.cos(a), cy, cz + r * Math.sin(a)]);
+      else if (plane === 'yz') pts.push([cx, cy + r * Math.cos(a), cz + r * Math.sin(a)]);
+      else pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a), cz]);
+    }
+    addSeg(part, pts, true, bright);
+  }
+
+  // Lightning-bolt outline (a = across, b = up), used for the speedster emblems and ear bolts.
+  const BOLT = [[0.28, 1.0], [-0.45, 0.08], [-0.04, 0.08], [-0.28, -1.0], [0.45, -0.12], [0.04, -0.12]];
+  function addBolt(part, x0, y0, z0, s, bright, flip) {
+    const d = flip ? -1 : 1;
+    addSeg(part, BOLT.map((p) => [x0 + p[0] * s * d, y0 + p[1] * s, z0]), true, bright);
+  }
+  function addBoltSide(part, x0, y0, z0, s, bright, side) {
+    addSeg(part, BOLT.map((p) => [x0, y0 + p[1] * s, z0 + p[0] * s * (side || 1)]), true, bright);
+  }
+
+  // Grid of 3D points (rows of equal length): used for the cloak.
+  function addGrid(part, rows, bright) {
+    for (const row of rows) addSeg(part, row, false, bright);
+    for (let c = 0; c < rows[0].length; c++) addSeg(part, rows.map((r) => r[c]), false, bright);
+  }
+
+  // Open-fronted hood: longitude runs from 55 to 305 degrees so the face stays open.
+  function addHood(part, c, r, latN, lonN) {
+    const lon0 = (55 * Math.PI) / 180, lon1 = (305 * Math.PI) / 180;
+    const lat0 = -0.75, lat1 = Math.PI / 2;
+    const P = (lat, lon) => [
+      c[0] + r[0] * Math.cos(lat) * Math.sin(lon),
+      c[1] + r[1] * Math.sin(lat),
+      c[2] + r[2] * Math.cos(lat) * Math.cos(lon)
+    ];
+    for (let i = 0; i <= latN; i++) {
+      const lat = lat0 + (lat1 - lat0) * (i / latN);
+      const ring = [];
+      for (let j = 0; j <= lonN; j++) ring.push(P(lat, lon0 + (lon1 - lon0) * (j / lonN)));
+      addSeg(part, ring, false, false);
+    }
+    for (let j = 0; j <= lonN; j += 2) {
+      const lon = lon0 + (lon1 - lon0) * (j / lonN);
+      const line = [];
+      for (let i = 0; i <= latN; i++) line.push(P(lat0 + (lat1 - lat0) * (i / latN), lon));
+      addSeg(part, line, false, false);
+    }
+    // Pointed top.
+    addSeg(part, [[c[0], c[1] + r[1] - 0.02, c[2] - 0.02], [c[0], c[1] + r[1] + 0.05, c[2] - 0.10]], false, true);
+  }
+
+  function mirrorX(nodes) { return nodes.map((n) => ({ x: -n.x, y: n.y, z: n.z, r: n.r })); }
+
+  function ringPts(rx, y, rz) {
+    const pts = [];
+    for (let j = 0; j < 32; j++) {
+      const a = (Math.PI * 2 * j) / 32;
+      pts.push([rx * Math.cos(a), y, rz * Math.sin(a)]);
+    }
+    return pts;
+  }
+
+  // Shared body parts.
+  const ARM_R = [
+    { x: -0.30, y: 1.37, z: 0, r: 0.085 },
+    { x: -0.375, y: 1.245, z: 0, r: 0.075 },
+    { x: -0.425, y: 1.09, z: 0.005, r: 0.067 },
+    { x: -0.465, y: 0.935, z: 0.02, r: 0.057 },
+    { x: -0.495, y: 0.80, z: 0.045, r: 0.049 }
+  ];
+  const LEG_R = [
+    { x: -0.10, y: 0.82, z: 0, r: 0.105 },
+    { x: -0.115, y: 0.62, z: 0.02, r: 0.09 },
+    { x: -0.125, y: 0.44, z: 0.02, r: 0.078 },
+    { x: -0.135, y: 0.24, z: 0, r: 0.062 },
+    { x: -0.14, y: 0.09, z: 0, r: 0.055 }
+  ];
+  const TORSO = [
+    { y: 1.41, rx: 0.16, rz: 0.10 },
+    { y: 1.35, rx: 0.265, rz: 0.15 },
+    { y: 1.22, rx: 0.24, rz: 0.15 },
+    { y: 1.05, rx: 0.195, rz: 0.128 },
+    { y: 0.90, rx: 0.168, rz: 0.118 },
+    { y: 0.80, rx: 0.192, rz: 0.128 }
+  ];
+
+  function addTorso(part, torso) {
+    addTube(part, [{ x: 0, y: 1.41, z: 0, r: 0.078 }, { x: 0, y: 1.50, z: 0, r: 0.070 }], 12, false);
+    addLoft(part, torso || TORSO, 16);
+  }
+
+  function addArms(part, k) {
+    const kk = k || 1;
+    const armR = ARM_R.map((n) => ({ x: n.x, y: n.y, z: n.z, r: n.r * kk }));
+    for (const arm of [armR, mirrorX(armR)]) {
+      addTube(part, arm, 12, false);
+      addEllipsoid(part, [arm[4].x * 1.045, 0.715, 0.06], [0.048 * kk, 0.072 * kk, 0.042 * kk], 5, 12);
+    }
+  }
+
+  function addLegs(part, k) {
+    const kk = k || 1;
+    const legR = LEG_R.map((n) => ({ x: n.x, y: n.y, z: n.z, r: n.r * kk }));
+    for (const leg of [legR, mirrorX(legR)]) {
+      addTube(part, leg, 12, false);
+      addEllipsoid(part, [leg[4].x, 0.04, 0.065], [0.070 * kk, 0.045 * kk, 0.14 * kk], 4, 12);
+    }
+  }
+
+  // ----- Spider-Man (Brand New Day suit) -------------------------------------
+  // Bright red mask, chest, shoulders, gloves and boots. Deep blue sides, arms and legs.
+  // Raised pale web lines on the red parts, a big long-legged spider on the chest, a red belt
+  // and silver web-shooters on the outside of the forearms.
+  function torsoAt(y) {
+    for (let i = 0; i < TORSO.length - 1; i++) {
+      const a = TORSO[i], b = TORSO[i + 1];
+      if (y <= a.y && y >= b.y) {
+        const t = (a.y - y) / (a.y - b.y || 1);
+        return { rx: a.rx + (b.rx - a.rx) * t, rz: a.rz + (b.rz - a.rz) * t };
+      }
+    }
+    const e = y > TORSO[0].y ? TORSO[0] : TORSO[TORSO.length - 1];
+    return { rx: e.rx, rz: e.rz };
+  }
+  function torsoZ(x, y, front, pad) {
+    const s = torsoAt(y);
+    const k = Math.max(0, 1 - Math.pow(x / s.rx, 2));
+    return (front ? 1 : -1) * (s.rz * Math.sqrt(k) + (pad || 0));
+  }
+  // Half-width of the blue side panel (as an angle from the side of the torso).
+  function blueSpan(y) {
+    if (y >= 1.325) return 0;
+    if (y <= 1.25) return 0.80;
+    return (0.80 * (1.325 - y)) / 0.075;
+  }
+  function sideDist(a) { return Math.acos(Math.min(1, Math.abs(Math.cos(a)))); }
+
+  // Split one polyline into runs of the same tone, so each run is one stroke.
+  function addSplitLine(part, pts, toneAt, closed, bright) {
+    const n = pts.length, lim = closed ? n : n - 1;
+    let cur = null, line = [];
+    for (let i = 0; i < lim; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const tone = toneAt(i, a, b);
+      if (tone !== cur) {
+        if (line.length > 1) addSeg(part, line, false, Boolean(bright), cur);
+        line = [a]; cur = tone;
+      }
+      line.push(b);
+    }
+    if (line.length > 1) addSeg(part, line, false, Boolean(bright), cur);
+  }
+
+  function headPt(u, v, front, pad) {
+    return [
+      0.155 * Math.cos(v) * Math.sin(u),
+      1.62 + 0.20 * Math.sin(v),
+      (front ? 1 : -1) * (0.175 * Math.cos(v) * Math.cos(u) + (pad || 0))
+    ];
+  }
+  function headZ(x, y, pad) {
+    const k = Math.max(0.02, 1 - Math.pow(x / 0.155, 2) - Math.pow((y - 1.62) / 0.20, 2));
+    return 0.175 * Math.sqrt(k) + (pad || 0);
+  }
+
+  // Big white eye lens with a pointed outer corner, wrapped on the front of the mask.
+  function lensLoop(side, scale, pad) {
+    const cx = 0.068, cy = 1.638, hw = 0.055, h = 0.040, tilt = 0.022, N = 14, pts = [];
+    for (let i = 0; i <= N; i++) {
+      const t = -1 + (2 * i) / N, x = side * (cx + t * hw * scale);
+      const y = cy + (h * Math.pow(Math.max(0, 1 - t * t), 0.62) + tilt * t) * scale;
+      pts.push([x, y, headZ(x, y, pad)]);
+    }
+    for (let i = N - 1; i >= 1; i--) {
+      const t = -1 + (2 * i) / N, x = side * (cx + t * hw * scale);
+      const y = cy + (-h * Math.pow(Math.max(0, 1 - t * t), 0.62) + tilt * t) * scale;
+      pts.push([x, y, headZ(x, y, pad)]);
+    }
+    return pts;
+  }
+
+  function addSpiderEyes() {
+    for (const side of [-1, 1]) {
+      addSeg('mask', lensLoop(side, 1.16, 0.012), true, true, 'ink');
+      addSeg('mask', lensLoop(side, 0.96, 0.011), true, true, 'lens');
+      for (const t of [-0.55, -0.2, 0.2, 0.55]) {
+        const half = 0.040 * Math.pow(1 - t * t, 0.62);
+        const x = side * (0.068 + t * 0.055);
+        const y0 = 1.638 - half + 0.022 * t, y1 = 1.638 + half + 0.022 * t;
+        addSeg('mask', [[x, y0, headZ(x, y0, 0.010)], [x, y1, headZ(x, y1, 0.010)]], false, false, 'lens');
+      }
+    }
+  }
+
+  function addSpiderMask() {
+    addEllipsoid('mask', [0, 1.62, 0], [0.155, 0.20, 0.175], 6, 16, 'red');
+    // Web arcs across the front of the mask.
+    for (const deg of [66, 46, 26, -12, -36, -56]) {
+      const v = (deg * Math.PI) / 180, pts = [];
+      for (let i = 0; i <= 10; i++) pts.push(headPt(-1.05 + (2.1 * i) / 10, v, true, 0.006));
+      addSeg('mask', pts, false, false, 'web');
+    }
+    // Web spokes that fan out from the bridge of the nose.
+    const ends = [[-62, 74], [-30, 84], [0, 88], [30, 84], [62, 74], [-68, 34], [68, 34], [-60, -48], [-32, -64], [0, -70], [32, -64], [60, -48]];
+    for (const e of ends) {
+      const pts = [];
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8, u = (-4 + (e[0] + 4) * t) * Math.PI / 180, v = (-3 + (e[1] + 3) * t) * Math.PI / 180;
+        pts.push(headPt(u, v, true, 0.006));
+      }
+      addSeg('mask', pts, false, false, 'web');
+    }
+    // Web on the back of the mask, seen when the figure turns.
+    for (const deg of [56, 26, -8, -38]) {
+      const v = (deg * Math.PI) / 180, pts = [];
+      for (let i = 0; i <= 8; i++) pts.push(headPt(-1.0 + (2.0 * i) / 8, v, false, 0.006));
+      addSeg('mask', pts, false, false, 'web');
+    }
+    for (const e of [[-52, 66], [-20, 80], [20, 80], [52, 66], [-48, -50], [0, -66], [48, -50]]) {
+      const pts = [];
+      for (let i = 0; i <= 7; i++) { const t = i / 7; pts.push(headPt((e[0] * t * Math.PI) / 180, (e[1] * t * Math.PI) / 180, false, 0.006)); }
+      addSeg('mask', pts, false, false, 'web');
+    }
+    addSpiderEyes();
+  }
+
+  // The long-legged chest spider. The back gets the same shape in soft red.
+  function addSpiderEmblem(front) {
+    const P = (x, y) => [x, y, torsoZ(x, y, front, front ? 0.014 : 0.010)];
+    const tone = front ? 'ink' : 'back';
+    const line = (pts, closed) => addSeg('suit', pts.map((p) => P(p[0], p[1])), Boolean(closed), Boolean(front), tone);
+    const body = [[0, 1.318], [0.017, 1.297], [0.015, 1.262], [0.008, 1.238], [0, 1.226], [-0.008, 1.238], [-0.015, 1.262], [-0.017, 1.297]];
+    line(body, true);
+    addSeg('suit', [P(0, 1.318), P(0, 1.226)], false, Boolean(front), tone);
+    const legs = [
+      [[0.010, 1.306], [0.050, 1.338], [0.086, 1.350], [0.122, 1.344], [0.146, 1.322]],
+      [[0.015, 1.291], [0.058, 1.306], [0.099, 1.300], [0.132, 1.278], [0.150, 1.250]],
+      [[0.015, 1.267], [0.056, 1.251], [0.096, 1.241], [0.128, 1.216], [0.143, 1.186]],
+      [[0.010, 1.247], [0.044, 1.216], [0.076, 1.190], [0.098, 1.156], [0.108, 1.118]]
+    ];
+    for (const leg of legs) {
+      line(leg, false);
+      line(leg.map((p) => [-p[0], p[1]]), false);
+    }
+  }
+
+  function addSpiderTorso() {
+    addTube('suit', [{ x: 0, y: 1.41, z: 0, r: 0.078 }, { x: 0, y: 1.50, z: 0, r: 0.070 }], 12, false, 'red');
+    const RING_N = 28, MER = 20;
+    // Rings: red front and back, blue side panels under the arms.
+    for (const s of TORSO) {
+      const pts = [];
+      for (let j = 0; j < RING_N; j++) {
+        const a = (Math.PI * 2 * j) / RING_N;
+        pts.push([s.rx * Math.cos(a), s.y, s.rz * Math.sin(a)]);
+      }
+      addSplitLine('suit', pts, (i) => (sideDist((Math.PI * 2 * (i + 0.5)) / RING_N) < blueSpan(s.y) ? 'blue' : 'red'), true, false);
+    }
+    // Body seams, blue where they pass through the side panel.
+    for (let m = 0; m < MER; m++) {
+      const a = (Math.PI * 2 * m) / MER, pts = [];
+      for (let i = 0; i <= 18; i++) {
+        const y = 1.41 - (0.61 * i) / 18, s = torsoAt(y);
+        pts.push([s.rx * Math.cos(a), y, s.rz * Math.sin(a)]);
+      }
+      addSplitLine('suit', pts, (i, p, q) => (sideDist(a) < blueSpan((p[1] + q[1]) / 2) ? 'blue' : 'red'), false, false);
+    }
+    // Web lines on the red chest: spokes from the collar to the belt.
+    for (const xe of [-0.145, -0.08, 0, 0.08, 0.145]) {
+      const pts = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12, x = xe * t, y = 1.375 - 0.53 * t;
+        pts.push([x, y, torsoZ(x, y, true, 0.006)]);
+      }
+      addSeg('suit', pts, false, false, 'web');
+    }
+    // Web arcs across the chest. They stop at the blue side panels.
+    for (const y0 of [1.335, 1.29, 1.225, 1.16, 1.09, 1.015, 0.94, 0.875]) {
+      const s = torsoAt(y0), edge = s.rx * Math.cos(blueSpan(y0)) * 0.97, pts = [];
+      for (let i = 0; i <= 12; i++) {
+        const x = -edge + (2 * edge * i) / 12, y = y0 - 0.018 * (1 - Math.pow(x / edge, 2));
+        pts.push([x, y, torsoZ(x, y, true, 0.006)]);
+      }
+      addSeg('suit', pts, false, false, 'web');
+    }
+    // Web on the back too.
+    for (const xe of [-0.13, -0.065, 0, 0.065, 0.13]) {
+      const pts = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10, x = xe * t, y = 1.375 - 0.53 * t;
+        pts.push([x, y, torsoZ(x, y, false, 0.006)]);
+      }
+      addSeg('suit', pts, false, false, 'web');
+    }
+    for (const y0 of [1.33, 1.25, 1.16, 1.07, 0.98, 0.895]) {
+      const s = torsoAt(y0), edge = s.rx * Math.cos(blueSpan(y0)) * 0.97, pts = [];
+      for (let i = 0; i <= 10; i++) {
+        const x = -edge + (2 * edge * i) / 10, y = y0 - 0.014 * (1 - Math.pow(x / edge, 2));
+        pts.push([x, y, torsoZ(x, y, false, 0.006)]);
+      }
+      addSeg('suit', pts, false, false, 'web');
+    }
+    addSpiderEmblem(true);
+    addSpiderEmblem(false);
+  }
+
+  function addSpiderArms() {
+    for (const s of [-1, 1]) {
+      const M = (arr) => arr.map((n) => ({ x: s * n.x, y: n.y, z: n.z, r: n.r }));
+      // Red shoulder cap.
+      addEllipsoid('suit', [s * 0.293, 1.37, 0], [0.098, 0.080, 0.102], 4, 12, 'red');
+      addTube('suit', M([{ x: 0.297, y: 1.365, z: 0, r: 0.088 }, { x: 0.33, y: 1.30, z: 0, r: 0.084 }, { x: 0.358, y: 1.252, z: 0, r: 0.079 }]), 12, false, 'red');
+      // Blue arm from the shoulder cap to the wrist.
+      addTube('suit', M([{ x: 0.357, y: 1.258, z: 0, r: 0.079 }, { x: 0.38, y: 1.235, z: 0, r: 0.074 }, { x: 0.425, y: 1.09, z: 0.005, r: 0.067 }, { x: 0.465, y: 0.935, z: 0.02, r: 0.057 }, { x: 0.482, y: 0.875, z: 0.033, r: 0.053 }]), 12, false, 'blue');
+      // Short red glove.
+      addTube('suit', M([{ x: 0.481, y: 0.892, z: 0.032, r: 0.055 }, { x: 0.49, y: 0.85, z: 0.038, r: 0.051 }, { x: 0.497, y: 0.80, z: 0.045, r: 0.049 }]), 12, false, 'red');
+      addEllipsoid('suit', [s * 0.517, 0.715, 0.06], [0.050, 0.074, 0.043], 5, 12, 'red');
+      // Web on the glove and the shoulder cap.
+      addSeg('suit', [[s * 0.451, 0.862, 0.070], [s * 0.482, 0.855, 0.091], [s * 0.518, 0.862, 0.076]], false, false, 'web');
+      addSeg('suit', [[s * 0.472, 0.895, 0.060], [s * 0.478, 0.80, 0.085], [s * 0.512, 0.745, 0.088]], false, false, 'web');
+      addSeg('suit', [[s * 0.25, 1.39, 0.060], [s * 0.295, 1.405, 0.098], [s * 0.345, 1.385, 0.066]], false, false, 'web');
+    }
+  }
+
+  function addSpiderShooters() {
+    for (const s of [-1, 1]) {
+      const M = (arr) => arr.map((n) => ({ x: s * n.x, y: n.y, z: n.z, r: n.r }));
+      // Silver band on the outside of the forearm.
+      addTube('shooter', M([{ x: 0.456, y: 0.948, z: 0.017, r: 0.064 }, { x: 0.468, y: 0.915, z: 0.025, r: 0.062 }, { x: 0.481, y: 0.882, z: 0.032, r: 0.059 }]), 12, true, 'metal');
+      // Shooter box on the outer side of the arm.
+      addTube('shooter', M([{ x: 0.526, y: 0.942, z: 0.028, r: 0.020 }, { x: 0.538, y: 0.912, z: 0.033, r: 0.026 }, { x: 0.549, y: 0.878, z: 0.039, r: 0.020 }]), 8, true, 'metal');
+      // Short nozzle that points toward the fingers.
+      addTube('shooter', M([{ x: 0.55, y: 0.878, z: 0.045, r: 0.016 }, { x: 0.553, y: 0.845, z: 0.07, r: 0.013 }, { x: 0.556, y: 0.818, z: 0.095, r: 0.017 }]), 8, true, 'metal');
+    }
+  }
+
+  function addSpiderLegs() {
+    for (const s of [-1, 1]) {
+      const M = (arr) => arr.map((n) => ({ x: s * n.x, y: n.y, z: n.z, r: n.r }));
+      // Blue pants from the belt down to the top of the boot.
+      addTube('suit', M([{ x: 0.10, y: 0.82, z: 0, r: 0.106 }, { x: 0.115, y: 0.62, z: 0.02, r: 0.09 }, { x: 0.125, y: 0.46, z: 0.02, r: 0.078 }, { x: 0.133, y: 0.36, z: 0.008, r: 0.068 }, { x: 0.135, y: 0.30, z: 0.004, r: 0.062 }]), 12, false, 'blue');
+      // Red boot.
+      addTube('suit', M([{ x: 0.135, y: 0.31, z: 0.004, r: 0.064 }, { x: 0.136, y: 0.24, z: 0, r: 0.062 }, { x: 0.14, y: 0.15, z: 0, r: 0.057 }, { x: 0.14, y: 0.09, z: 0, r: 0.055 }]), 12, false, 'red');
+      addEllipsoid('suit', [s * 0.14, 0.045, 0.065], [0.072, 0.050, 0.145], 4, 12, 'red');
+      // Web lines on the red boots.
+      for (const y of [0.285, 0.235, 0.18, 0.125]) {
+        const r = y > 0.26 ? 0.062 : y > 0.2 ? 0.060 : 0.056, pts = [];
+        for (let i = 0; i <= 8; i++) {
+          const a = 0.12 * Math.PI + (0.76 * Math.PI * i) / 8;
+          pts.push([s * 0.137 + r * 1.02 * Math.cos(a), y, 0.004 + r * 1.02 * Math.sin(a)]);
+        }
+        addSeg('suit', pts, false, false, 'web');
+      }
+      addSeg('suit', [[s * 0.137, 0.30, 0.069], [s * 0.137, 0.20, 0.063], [s * 0.14, 0.10, 0.068], [s * 0.14, 0.055, 0.14]], false, false, 'web');
+    }
+  }
+
+  function addSpiderBelt() {
+    for (const y of [0.908, 0.874, 0.842]) {
+      const s = torsoAt(y);
+      addSeg('belt', ringPts(s.rx + 0.006, y, s.rz + 0.006), true, true, 'belt');
+    }
+    // Front dip of the belt.
+    const pts = [];
+    for (let i = 0; i <= 12; i++) {
+      const x = -0.16 + (0.32 * i) / 12, y = 0.858 - 0.018 * (1 - Math.pow(x / 0.16, 2));
+      pts.push([x, y, torsoZ(x, y, true, 0.012)]);
+    }
+    addSeg('belt', pts, false, true, 'belt');
+  }
+
+  function buildSpiderMan() {
+    addSpiderMask();
+    addSpiderTorso();
+    addSpiderArms();
+    addSpiderShooters();
+    addSpiderLegs();
+    addSpiderBelt();
+  }
+
+  // ----- Iron Man ------------------------------------------------------------
+  function buildIronMan() {
+    const A = 'armor';
+    // Helmet with a faceplate, eye slits, mouth slot and crest.
+    addEllipsoid('helmet', [0, 1.62, 0], [0.152, 0.198, 0.172], 8, 20);
+    addFlatEllipse('helmet', 0, 1.60, 0.150, 0.102, 0.150, 0, 0, 22, true);
+    addFlatEllipse('helmet', 0, 1.60, 0.166, 0.086, 0.132, 0, 0, 20, false);
+    for (const s of [-1, 1]) {
+      addFlatEllipse('helmet', s * 0.055, 1.655, 0.170, s * 0.034, 0.011, 0, 0, 16, true);
+      addSeg('helmet', [[s * 0.115, 1.60, 0.12], [s * 0.060, 1.47, 0.142]], false, false);
+    }
+    addSeg('helmet', [[-0.032, 1.525, 0.166], [0.032, 1.525, 0.166]], false, true);
+    addSeg('helmet', [[-0.020, 1.505, 0.168], [0.020, 1.505, 0.168]], false, false);
+    addSeg('helmet', [[0, 1.80, 0.06], [0, 1.83, -0.02], [0, 1.78, -0.10]], false, false);
+
+    // Bulkier armor body.
+    addTorso(A, [
+      { y: 1.41, rx: 0.175, rz: 0.11 },
+      { y: 1.35, rx: 0.29, rz: 0.165 },
+      { y: 1.22, rx: 0.265, rz: 0.165 },
+      { y: 1.05, rx: 0.21, rz: 0.14 },
+      { y: 0.90, rx: 0.185, rz: 0.13 },
+      { y: 0.80, rx: 0.205, rz: 0.14 }
+    ]);
+    addArms(A, 1.15);
+    addLegs(A, 1.12);
+    for (const s of [-1, 1]) addEllipsoid(A, [s * 0.31, 1.37, 0], [0.105, 0.078, 0.105], 4, 12);
+    addFlatEllipse(A, 0, 1.26, 0.163, 0.16, 0.13, 0, 0, 22, false);
+    addFlatEllipse(A, 0, 1.10, 0.142, 0.115, 0.035, 0, 0, 16, false);
+
+    // Arc reactor in the chest plate.
+    addCircle('reactor', 0, 1.26, 0.176, 0.056, 20, true);
+    addCircle('reactor', 0, 1.26, 0.176, 0.032, 16, true);
+    addSeg('reactor', [[-0.050, 1.26, 0.176], [0.050, 1.26, 0.176]], false, true);
+    addSeg('reactor', [[0, 1.21, 0.176], [0, 1.31, 0.176]], false, true);
+
+    // Repulsors in the palms.
+    for (const s of [-1, 1]) {
+      const hx = s * 0.516;
+      addCircle('repulsors', hx, 0.715, 0.105, 0.030, 14, true);
+      addCircle('repulsors', hx, 0.715, 0.105, 0.015, 10, true);
+    }
+
+    // Boot thrusters.
+    for (const s of [-1, 1]) {
+      const fx = s * 0.14;
+      addCircle('thrusters', fx, 0.085, 0.01, 0.072, 16, true, 'xz');
+      addSeg('thrusters', [[fx - 0.03, 0.0, 0.0], [fx, -0.07, 0.0], [fx + 0.03, 0.0, 0.0]], false, true);
+      addSeg('thrusters', [[fx, 0.0, -0.02], [fx, -0.09, 0.0], [fx, 0.0, 0.02]], false, false);
+    }
+  }
+
+  // ----- Black Panther -------------------------------------------------------
+  function buildBlackPanther() {
+    // Mask with cat ears and eye lenses.
+    addEllipsoid('mask', [0, 1.62, 0], [0.150, 0.192, 0.170], 8, 20);
+    for (const s of [-1, 1]) {
+      addTube('mask', [
+        { x: s * 0.085, y: 1.77, z: -0.01, r: 0.038 },
+        { x: s * 0.112, y: 1.845, z: -0.02, r: 0.024 },
+        { x: s * 0.122, y: 1.885, z: -0.03, r: 0.006 }
+      ], 10, true);
+      addFlatEllipse('mask', s * 0.062, 1.645, 0.160, s * 0.046, 0.014, s * 0.012, 0.020, 18, true);
+    }
+    addSeg('mask', [[-0.03, 1.545, 0.174], [0, 1.535, 0.178], [0.03, 1.545, 0.174]], false, true);
+
+    // Suit.
+    addTorso('suit');
+    addArms('suit', 1.03);
+    addLegs('suit', 1.03);
+
+    // Vibranium claws: a necklace of claws plus claws on the gloves.
+    for (let i = -3; i <= 3; i++) {
+      const a = i * 0.30;
+      const x = Math.sin(a) * 0.155, z = Math.cos(a) * 0.115 + 0.012;
+      const y = 1.405 - Math.abs(i) * 0.004;
+      addTube('claws', [
+        { x: x, y: y, z: z, r: 0.013 },
+        { x: x * 1.05, y: y - 0.055, z: z + 0.02, r: 0.012 },
+        { x: x * 1.08, y: y - 0.105, z: z + 0.03, r: 0.003 }
+      ], 8, true);
+    }
+    for (const s of [-1, 1]) {
+      for (let k = -1; k <= 1; k++) {
+        const hx = s * 0.516 + k * 0.018;
+        addSeg('claws', [[hx, 0.765, 0.085], [hx + k * 0.004, 0.70, 0.105], [hx + k * 0.004, 0.66, 0.112]], false, true);
+      }
+    }
+  }
+
+  // ----- Flash and Reverse Flash --------------------------------------------
+  function buildSpeedster(opts) {
+    const rev = Boolean(opts && opts.reverse);
+    // Cowl, neck cover, ear bolts and eye lenses.
+    addEllipsoid('cowl', [0, 1.62, 0], [0.148, 0.192, 0.168], 8, 20);
+    addTube('cowl', [{ x: 0, y: 1.43, z: 0, r: 0.080 }, { x: 0, y: 1.51, z: 0, r: 0.072 }], 12, false);
+    for (const s of [-1, 1]) {
+      addFlatEllipse('cowl', s * 0.060, 1.650, 0.158, s * 0.042, 0.016, s * 0.008, 0.016, 18, true);
+      addBoltSide('cowl', s * 0.150, 1.64, rev ? -0.03 : 0, rev ? 0.060 : 0.075, true, rev ? -s : s);
+    }
+    // Suit with belt lines and boot rings.
+    addTorso('suit');
+    addArms('suit');
+    addLegs('suit');
+    for (const y of [0.852, 0.888]) addSeg('suit', ringPts(0.205, y, 0.147), true, false);
+    for (const s of [-1, 1]) addCircle('suit', s * 0.136, 0.25, 0.0, 0.070, 16, false, 'xz');
+    // Chest emblem.
+    if (!rev) {
+      addCircle('emblem', 0, 1.255, 0.158, 0.102, 22, false);
+      addBolt('emblem', 0, 1.255, 0.160, 0.082, true, false);
+    } else {
+      addBolt('emblem', 0, 1.255, 0.160, 0.088, true, true);
+      addSeg('emblem', [[-0.17, 1.30, 0.150], [-0.085, 1.292, 0.156]], false, true);
+      addSeg('emblem', [[0.085, 1.215, 0.156], [0.17, 1.205, 0.150]], false, true);
+    }
+    // Costume ring on the hand.
+    addCircle('ring', 0.516, 0.755, 0.060, 0.026, 16, true, 'xz');
+    addCircle('ring', 0.516, 0.715, 0.105, 0.016, 12, true);
+  }
+
+  // ----- Doctor Doom ---------------------------------------------------------
+  function buildDoom() {
+    // Metal mask with eye holes, mouth grille and rivets.
+    addEllipsoid('mask', [0, 1.62, 0.01], [0.138, 0.185, 0.158], 8, 18);
+    for (const s of [-1, 1]) {
+      addFlatEllipse('mask', s * 0.055, 1.665, 0.148, s * 0.030, 0.014, 0, 0, 14, true);
+      addFlatEllipse('mask', s * 0.055, 1.665, 0.150, s * 0.020, 0.008, 0, 0, 10, false);
+    }
+    for (let i = 0; i < 4; i++) {
+      const y = 1.555 - i * 0.012;
+      addSeg('mask', [[-0.045 + i * 0.004, y, 0.166 - i * 0.004], [0.045 - i * 0.004, y, 0.166 - i * 0.004]], false, i === 0);
+    }
+    addSeg('mask', [[0, 1.735, 0.155], [0, 1.70, 0.172]], false, false);
+    for (let i = 0; i < 10; i++) {
+      const a = (Math.PI * 2 * i) / 10;
+      const px = Math.cos(a) * 0.095, py = 1.62 + Math.sin(a) * 0.135;
+      const pz = 0.150 - Math.abs(Math.cos(a)) * 0.060;
+      addCircle('mask', px, py, pz, 0.007, 6, false);
+    }
+
+    // Hood.
+    addHood('hood', [0, 1.64, -0.03], [0.205, 0.232, 0.215], 7, 16);
+
+    // Armor: torso, arms, legs, shoulder plates, chest plate, tunic skirt, belt.
+    addTorso('armor', [
+      { y: 1.41, rx: 0.175, rz: 0.11 },
+      { y: 1.35, rx: 0.285, rz: 0.160 },
+      { y: 1.22, rx: 0.260, rz: 0.160 },
+      { y: 1.05, rx: 0.208, rz: 0.138 },
+      { y: 0.90, rx: 0.184, rz: 0.128 },
+      { y: 0.80, rx: 0.204, rz: 0.138 }
+    ]);
+    addArms('armor', 1.18);
+    addLegs('armor', 1.15);
+    for (const s of [-1, 1]) addEllipsoid('armor', [s * 0.315, 1.38, 0], [0.115, 0.085, 0.11], 4, 12);
+    addFlatEllipse('armor', 0, 1.27, 0.166, 0.150, 0.120, 0, 0, 20, false);
+    addLoft('armor', [
+      { y: 0.84, rx: 0.195, rz: 0.140 },
+      { y: 0.70, rx: 0.245, rz: 0.172 },
+      { y: 0.56, rx: 0.285, rz: 0.195 }
+    ], 14);
+    addSeg('armor', ringPts(0.212, 0.860, 0.152), true, false);
+    addSeg('armor', ringPts(0.212, 0.895, 0.152), true, false);
+    addCircle('armor', 0, 0.878, 0.158, 0.036, 14, true);
+
+    // Long cloak: a curved grid behind the body with a wavy bottom edge.
+    const prof = [
+      { y: 1.455, w: 0.27, zb: -0.05, zf: 0.00 },
+      { y: 1.360, w: 0.35, zb: -0.12, zf: 0.02 },
+      { y: 1.150, w: 0.44, zb: -0.17, zf: 0.05 },
+      { y: 0.850, w: 0.52, zb: -0.18, zf: 0.08 },
+      { y: 0.520, w: 0.58, zb: -0.16, zf: 0.10 },
+      { y: 0.200, w: 0.64, zb: -0.12, zf: 0.12 }
+    ];
+    const rows = [];
+    for (const pr of prof) {
+      const row = [];
+      for (let j = 0; j <= 6; j++) {
+        const t = (j / 6) * 2 - 1;
+        row.push([t * pr.w, pr.y + (pr.y < 0.3 ? -0.02 * Math.abs(Math.sin(t * Math.PI * 2)) : 0), pr.zb + (pr.zf - pr.zb) * t * t]);
+      }
+      rows.push(row);
+    }
+    addGrid('cloak', rows, false);
+    for (const s of [-1, 1]) {
+      addSeg('cloak', [
+        [s * 0.13, 1.50, 0.02], [s * 0.25, 1.47, 0.02], [s * 0.33, 1.40, 0.03], [s * 0.30, 1.44, -0.08]
+      ], false, true);
+    }
+
+    // Gauntlets (bracers) on the forearms.
+    for (const s of [-1, 1]) {
+      addTube('gauntlets', [
+        { x: s * 0.428, y: 1.04, z: 0.008, r: 0.084 },
+        { x: s * 0.442, y: 0.98, z: 0.013, r: 0.080 },
+        { x: s * 0.468, y: 0.90, z: 0.028, r: 0.074 },
+        { x: s * 0.492, y: 0.815, z: 0.044, r: 0.070 }
+      ], 12, true);
+      addCircle('gauntlets', s * 0.428, 1.04, 0.008, 0.092, 16, true, 'xz');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // New designs made by Jarvis: "design a new suit", "design a new weapon".
+  // Each one is a new 3D model with its own name, colours and parts. It opens
+  // in the same viewer, so "Project on camera" and "project it on my hand"
+  // work with it like the hero holograms. Designs live in this browser tab.
+  // ---------------------------------------------------------------------------
+  const DESIGN_THEMES = [
+    { name: 'Crimson', primary: [178, 22, 28], secondary: [208, 146, 28], accent: [80, 220, 255] },
+    { name: 'Obsidian', primary: [30, 32, 46], secondary: [92, 62, 176], accent: [176, 126, 255] },
+    { name: 'Azure', primary: [22, 62, 152], secondary: [176, 198, 220], accent: [92, 220, 255] },
+    { name: 'Verdant', primary: [24, 112, 60], secondary: [44, 52, 62], accent: [124, 255, 172] },
+    { name: 'Solar', primary: [230, 170, 24], secondary: [32, 30, 32], accent: [255, 120, 40] },
+    { name: 'Frost', primary: [206, 224, 240], secondary: [40, 110, 180], accent: [110, 230, 255] },
+    { name: 'Ember', primary: [190, 70, 20], secondary: [62, 32, 24], accent: [255, 190, 80] }
+  ];
+  const DESIGN_PREFIX = ['Vanguard', 'Aegis', 'Talon', 'Nova', 'Titan', 'Wraith', 'Onyx', 'Halo', 'Riptide', 'Solstice', 'Ember', 'Volt', 'Sentinel', 'Tempest', 'Cipher', 'Apex'];
+  const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+  const DESIGN_MATS = ['titanium', 'carbon weave', 'ceramic alloy', 'graphene', 'steel'];
+
+  function designPick(list) { return list[Math.floor(Math.random() * list.length)]; }
+  function designRgb(rgb, k, white) {
+    const r = rgb[0] * k + (255 - rgb[0] * k) * white;
+    const g = rgb[1] * k + (255 - rgb[1] * k) * white;
+    const b = rgb[2] * k + (255 - rgb[2] * k) * white;
+    return 'rgb(' + Math.max(0, Math.min(255, Math.round(r))) + ',' + Math.max(0, Math.min(255, Math.round(g))) + ',' + Math.max(0, Math.min(255, Math.round(b))) + ')';
+  }
+  function designTone(rgb) {
+    return { dim: designRgb(rgb, 0.58, 0), mid: designRgb(rgb, 1, 0), hot: designRgb(rgb, 1, 0.72) };
+  }
+  function designColors(theme) {
+    const main = designTone(theme.primary), second = designTone(theme.secondary), accent = designTone(theme.accent);
+    return {
+      dim: main.dim, mid: main.mid, hot: main.hot,
+      glow: accent.mid, floor: accent.mid, pool: theme.accent,
+      tones: {
+        main: main, second: second, accent: accent,
+        lens: { dim: '#7fb6d8', mid: '#eaf6ff', hot: '#ffffff' },
+        metal: designTone([160, 170, 184]),
+        ink: { dim: '#5c6a78', mid: '#c8d6e4', hot: '#ffffff' }
+      }
+    };
+  }
+
+  // Star outline in the X-Y plane, used for the star chest emblem.
+  function starPts(cx, cy, cz, r1, r2, points) {
+    const pts = [];
+    for (let i = 0; i < points * 2; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / points;
+      const r = i % 2 ? r2 : r1;
+      pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a), cz]);
+    }
+    return pts;
+  }
+
+  // A new full-body suit: helmet or hood, chest core, optional gauntlets,
+  // boot thrusters and cloak. Colours come from the design theme.
+  function buildNewSuit(f) {
+    const bulk = f.bulk;
+    // Helmet.
+    addEllipsoid('helmet', [0, 1.62, 0], [0.150, 0.196, 0.170], 8, 20, 'main');
+    if (f.helmet === 'hood') {
+      inTone('second', () => addHood('helmet', [0, 1.64, -0.03], [0.205, 0.232, 0.215], 7, 16));
+      inTone('lens', () => {
+        for (const s of [-1, 1]) addFlatEllipse('helmet', s * 0.058, 1.645, 0.166, s * 0.036, 0.015, 0, 0.010, 16, true);
+      });
+    } else if (f.helmet === 'cowl') {
+      inTone('accent', () => {
+        for (const s of [-1, 1]) addBoltSide('helmet', s * 0.150, 1.64, 0, 0.072, true, s);
+      });
+      inTone('lens', () => {
+        for (const s of [-1, 1]) addFlatEllipse('helmet', s * 0.060, 1.650, 0.161, s * 0.042, 0.016, s * 0.008, 0.016, 18, true);
+      });
+    } else {
+      inTone('second', () => {
+        addFlatEllipse('helmet', 0, 1.60, 0.164, 0.146, 0.100, 0, 0, 22, true);
+        addFlatEllipse('helmet', 0, 1.60, 0.171, 0.090, 0.062, 0, 0, 18, false);
+      });
+      inTone('lens', () => {
+        for (const s of [-1, 1]) addFlatEllipse('helmet', s * 0.056, 1.648, 0.173, s * 0.040, 0.014, 0.006, 0.012, 14, true);
+      });
+    }
+    inTone('accent', () => {
+      addSeg('helmet', [[0, 1.775, 0.10], [0, 1.805, 0], [0, 1.755, -0.09]], false, true);
+      addSeg('helmet', [[-0.034, 1.520, 0.168], [0.034, 1.520, 0.168]], false, true);
+      for (const s of [-1, 1]) addSeg('helmet', [[s * 0.122, 1.60, 0.095], [s * 0.062, 1.475, 0.136]], false, false);
+    });
+
+    // Torso, arms and legs.
+    inTone('main', () => {
+      addTorso('suit');
+      addArms('suit', bulk);
+      addLegs('suit', bulk);
+    });
+
+    // Secondary panels: shoulders, gloves, belt, boot rings and side trim.
+    inTone('second', () => {
+      for (const s of [-1, 1]) {
+        addEllipsoid('suit', [s * 0.302, 1.378, 0], [0.108, 0.082, 0.106], 4, 12);
+        addEllipsoid('suit', [s * 0.517, 0.715, 0.06], [0.048 * bulk, 0.072 * bulk, 0.042 * bulk], 5, 12);
+        addCircle('suit', s * 0.133, 0.30, 0.004, 0.070 * bulk, 18, false, 'xz');
+        addCircle('suit', s * 0.137, 0.20, 0.002, 0.064 * bulk, 16, false, 'xz');
+        addSeg('suit', [[s * 0.155, 1.335, 0.118], [s * 0.120, 1.20, 0.145], [s * 0.085, 1.07, 0.135]], false, false);
+      }
+      addSeg('suit', ringPts(0.176, 1.15, 0.124), true, false);
+      addSeg('suit', ringPts(0.188, 0.885, 0.132), true, true);
+      addSeg('suit', ringPts(0.194, 0.860, 0.136), true, false);
+    });
+
+    // Chest core or emblem.
+    if (f.core === 'emblem') {
+      inTone('accent', () => addBolt('core', 0, 1.262, torsoZ(0, 1.262, true, 0.014), 0.088, true, f.flipEmblem));
+    } else if (f.core === 'star') {
+      inTone('accent', () => addSeg('core', starPts(0, 1.262, torsoZ(0, 1.262, true, 0.014), 0.098, 0.040, 5), true, true));
+      inTone('lens', () => addCircle('core', 0, 1.262, torsoZ(0, 1.262, true, 0.016), 0.022, 12, true));
+    } else {
+      inTone('accent', () => {
+        const z = torsoZ(0, 1.262, true, 0.014);
+        addCircle('core', 0, 1.262, z, 0.062, 22, true);
+        addCircle('core', 0, 1.262, z + 0.004, 0.038, 16, true);
+        addSeg('core', [[-0.052, 1.262, z + 0.006], [0.052, 1.262, z + 0.006]], false, true);
+        addSeg('core', [[0, 1.210, z + 0.006], [0, 1.314, z + 0.006]], false, true);
+      });
+    }
+
+    // Gauntlets with a palm repulsor.
+    if (f.gauntlets) {
+      inTone('metal', () => {
+        for (const s of [-1, 1]) {
+          addTube('gauntlets', [
+            { x: s * 0.428, y: 1.04, z: 0.008, r: 0.072 * bulk },
+            { x: s * 0.442, y: 0.98, z: 0.013, r: 0.070 * bulk },
+            { x: s * 0.468, y: 0.90, z: 0.028, r: 0.066 * bulk },
+            { x: s * 0.492, y: 0.815, z: 0.044, r: 0.062 * bulk }
+          ], 12, true);
+          addCircle('gauntlets', s * 0.428, 1.04, 0.008, 0.082 * bulk, 16, true, 'xz');
+        }
+      });
+      inTone('accent', () => {
+        for (const s of [-1, 1]) {
+          addCircle('gauntlets', s * 0.517, 0.715, 0.108, 0.032, 14, true);
+          addCircle('gauntlets', s * 0.517, 0.715, 0.110, 0.016, 10, true);
+        }
+      });
+    }
+
+    // Boot thrusters.
+    if (f.thrusters) {
+      inTone('accent', () => {
+        for (const s of [-1, 1]) {
+          const fx = s * 0.14;
+          addCircle('thrusters', fx, 0.085, 0, 0.072, 16, true, 'xz');
+          addSeg('thrusters', [[fx - 0.035, 0, 0], [fx, -0.075, 0], [fx + 0.035, 0, 0]], false, true);
+          addSeg('thrusters', [[fx, 0, -0.03], [fx, -0.095, 0], [fx, 0, 0.03]], false, false);
+        }
+      });
+    }
+
+    // Long cloak.
+    if (f.cloak) {
+      inTone('second', () => {
+        const prof = [
+          { y: 1.455, w: 0.27, zb: -0.05, zf: 0.00 },
+          { y: 1.360, w: 0.35, zb: -0.12, zf: 0.02 },
+          { y: 1.150, w: 0.44, zb: -0.17, zf: 0.05 },
+          { y: 0.850, w: 0.52, zb: -0.18, zf: 0.08 },
+          { y: 0.520, w: 0.58, zb: -0.16, zf: 0.10 },
+          { y: 0.200, w: 0.64, zb: -0.12, zf: 0.12 }
+        ];
+        const rows = [];
+        for (const pr of prof) {
+          const row = [];
+          for (let j = 0; j <= 6; j++) {
+            const t = (j / 6) * 2 - 1;
+            row.push([t * pr.w, pr.y + (pr.y < 0.3 ? -0.02 * Math.abs(Math.sin(t * Math.PI * 2)) : 0), pr.zb + (pr.zf - pr.zb) * t * t]);
+          }
+          rows.push(row);
+        }
+        addGrid('cloak', rows, false);
+      });
+    }
+  }
+
+  // New weapon designs. Each one fills the same space as a figure (about 1.86 tall),
+  // so the viewer, the projection and the sizes work the same way.
+  function buildArcBlade() {
+    inTone('main', () => {
+      addSeg('blade', [[0, 1.82, 0.02], [0.13, 1.30, 0.02], [0.15, 0.74, 0.02], [-0.15, 0.74, 0.02], [-0.13, 1.30, 0.02]], true, true);
+    });
+    inTone('accent', () => {
+      addSeg('blade', [[0, 1.70, 0.055], [0.078, 1.28, 0.055], [0.090, 0.76, 0.055], [-0.090, 0.76, 0.055], [-0.078, 1.28, 0.055]], true, true);
+      addSeg('blade', [[0, 1.72, 0.04], [0, 0.76, 0.045]], false, true);
+    });
+    inTone('second', () => {
+      for (const y of [1.35, 1.15, 0.95]) addSeg('blade', [[-0.10, y, 0.03], [0.10, y, 0.03]], false, false);
+    });
+    // Crossguard, grip and pommel.
+    inTone('metal', () => {
+      addSeg('hilt', [[-0.29, 0.70, 0.02], [0.29, 0.70, 0.02], [0.24, 0.635, 0.05], [-0.24, 0.635, 0.05]], true, true);
+      addSeg('hilt', [[-0.20, 0.70, -0.03], [0.20, 0.70, -0.03]], false, false);
+      for (const y of [0.56, 0.48, 0.40, 0.32]) addCircle('hilt', 0, y, 0.02, 0.056, 14, false, 'xz');
+      addEllipsoid('hilt', [0, 0.185, 0.02], [0.075, 0.070, 0.075], 5, 12, 'metal');
+    });
+    addTube('hilt', [
+      { x: 0, y: 0.64, z: 0.02, r: 0.052 },
+      { x: 0, y: 0.50, z: 0.02, r: 0.045 },
+      { x: 0, y: 0.34, z: 0.02, r: 0.045 },
+      { x: 0, y: 0.22, z: 0.02, r: 0.052 }
+    ], 12, false, 'second');
+    inTone('accent', () => {
+      addCircle('core', 0, 0.185, 0.098, 0.044, 16, true);
+      addCircle('core', 0, 0.185, 0.100, 0.022, 10, true);
+      addSeg('core', [[-0.036, 0.185, 0.102], [0.036, 0.185, 0.102]], false, true);
+      addSeg('core', [[0, 0.150, 0.102], [0, 0.220, 0.102]], false, true);
+    });
+  }
+
+  function buildPulseGauntlet() {
+    // Armoured forearm and elbow cap.
+    addTube('gauntlet', [
+      { x: 0, y: 1.56, z: 0, r: 0.20 },
+      { x: 0, y: 1.28, z: 0, r: 0.235 },
+      { x: 0, y: 1.00, z: 0.01, r: 0.185 },
+      { x: 0, y: 0.84, z: 0.02, r: 0.165 }
+    ], 14, false, 'main');
+    inTone('second', () => {
+      addEllipsoid('gauntlet', [0, 1.57, -0.02], [0.205, 0.105, 0.19], 5, 14);
+      for (const y of [1.46, 1.12, 0.88]) addCircle('gauntlet', 0, y, 0.008, y > 1.4 ? 0.215 : y > 1.05 ? 0.215 : 0.176, 22, false, 'xz');
+      for (const s of [-1, 1]) addSeg('gauntlet', [[s * 0.08, 1.50, 0.17], [s * 0.10, 1.20, 0.205], [s * 0.075, 0.90, 0.16]], false, false);
+      for (const x of [-0.075, 0, 0.075]) addSeg('gauntlet', [[x, 0.80, 0.125], [x * 0.9, 0.62, 0.14]], false, false);
+    });
+    // Fist.
+    addEllipsoid('gauntlet', [0, 0.68, 0.03], [0.155, 0.140, 0.130], 6, 14, 'main');
+    // Palm repulsor.
+    inTone('accent', () => {
+      addCircle('repulsor', 0, 0.68, 0.165, 0.075, 20, true);
+      addCircle('repulsor', 0, 0.68, 0.168, 0.048, 16, true);
+      addCircle('repulsor', 0, 0.68, 0.170, 0.022, 12, true);
+      addSeg('repulsor', [[-0.060, 0.68, 0.170], [0.060, 0.68, 0.170]], false, true);
+      addSeg('repulsor', [[0, 0.62, 0.170], [0, 0.74, 0.170]], false, true);
+    });
+    // Side cannon.
+    addTube('cannon', [
+      { x: 0.20, y: 1.30, z: 0.03, r: 0.075 },
+      { x: 0.245, y: 1.02, z: 0.07, r: 0.060 },
+      { x: 0.255, y: 0.80, z: 0.11, r: 0.070 },
+      { x: 0.255, y: 0.72, z: 0.12, r: 0.085 }
+    ], 12, true, 'metal');
+    inTone('accent', () => {
+      addCircle('cannon', 0.255, 0.705, 0.12, 0.060, 18, true, 'xz');
+      addCircle('core', 0, 1.28, 0.238, 0.062, 18, true);
+      addCircle('core', 0, 1.28, 0.240, 0.034, 12, true);
+    });
+  }
+
+  function buildStarCannon() {
+    // Barrel with muzzle glow.
+    addTube('barrel', [
+      { x: 0, y: 1.82, z: 0.02, r: 0.060 },
+      { x: 0, y: 1.60, z: 0.02, r: 0.052 },
+      { x: 0, y: 1.30, z: 0.02, r: 0.070 },
+      { x: 0, y: 1.12, z: 0.02, r: 0.095 }
+    ], 12, false, 'metal');
+    inTone('second', () => {
+      for (const y of [1.80, 1.74, 1.56, 1.42]) addCircle('barrel', 0, y, 0.02, y > 1.7 ? 0.066 : 0.063, 18, false, 'xz');
+    });
+    inTone('accent', () => {
+      addCircle('core', 0, 1.83, 0.02, 0.045, 16, true, 'xz');
+      addSeg('core', [[0, 1.86, 0.02], [0, 1.93, 0.02]], false, true);
+    });
+    // Receiver body.
+    addTube('body', [
+      { x: 0, y: 1.14, z: 0.02, r: 0.125 },
+      { x: 0, y: 0.96, z: 0.02, r: 0.150 },
+      { x: 0, y: 0.80, z: 0.02, r: 0.110 }
+    ], 12, false, 'main');
+    // Scope.
+    addTube('scope', [
+      { x: 0.16, y: 1.58, z: 0.02, r: 0.045 },
+      { x: 0.16, y: 1.36, z: 0.02, r: 0.045 }
+    ], 10, true, 'second');
+    inTone('lens', () => {
+      addCircle('scope', 0.16, 1.58, 0.02, 0.036, 14, true, 'xz');
+      addCircle('scope', 0.16, 1.36, 0.02, 0.028, 12, false, 'xz');
+    });
+    // Energy cell and vents.
+    inTone('accent', () => {
+      addCircle('core', 0, 0.96, 0.165, 0.080, 20, true);
+      addCircle('core', 0, 0.96, 0.168, 0.050, 16, true);
+      addCircle('core', 0, 0.96, 0.170, 0.020, 10, true);
+      for (let i = 0; i < 4; i++) addSeg('core', [[-0.045, 1.10 + i * 0.035, 0.155], [0.045, 1.10 + i * 0.035, 0.155]], false, false);
+    });
+    // Stock.
+    addTube('stock', [
+      { x: 0, y: 0.80, z: 0.02, r: 0.090 },
+      { x: 0, y: 0.56, z: 0, r: 0.062 },
+      { x: 0, y: 0.30, z: -0.02, r: 0.085 },
+      { x: 0, y: 0.24, z: -0.02, r: 0.060 }
+    ], 12, false, 'second');
+    inTone('metal', () => addSeg('stock', [[-0.10, 0.25, -0.02], [0.10, 0.25, -0.02]], false, true));
+  }
+
+  const DESIGN_WEAPONS = [
+    {
+      label: 'Arc Blade', build: buildArcBlade,
+      brief: 'An energy sword with a glowing blade and a metal hilt that holds the power core.',
+      parts: [
+        { id: 'blade', name: 'Blade', file: 'blade', note: 'Glowing energy edge with a bright inner line.' },
+        { id: 'hilt', name: 'Hilt', file: 'hilt', note: 'Crossguard, wrapped grip and metal pommel.' },
+        { id: 'core', name: 'Power core', file: 'core', note: 'Round power core in the pommel that feeds the blade.' }
+      ]
+    },
+    {
+      label: 'Pulse Gauntlet', build: buildPulseGauntlet,
+      brief: 'An armoured arm cannon with a palm repulsor, a side barrel and a power cell.',
+      parts: [
+        { id: 'gauntlet', name: 'Gauntlet', file: 'gauntlet', note: 'Armoured forearm and fist.' },
+        { id: 'repulsor', name: 'Palm repulsor', file: 'repulsor', note: 'Glowing repulsor in the palm of the fist.' },
+        { id: 'cannon', name: 'Side cannon', file: 'cannon', note: 'Short barrel on the outside of the arm with a glowing muzzle.' },
+        { id: 'core', name: 'Power cell', file: 'core', note: 'Round power cell on the front of the forearm.' }
+      ]
+    },
+    {
+      label: 'Star Cannon', build: buildStarCannon,
+      brief: 'A long energy cannon with a glowing core, a scope, a vented barrel and a stock.',
+      parts: [
+        { id: 'barrel', name: 'Barrel', file: 'barrel', note: 'Long vented barrel with a bright muzzle.' },
+        { id: 'body', name: 'Body', file: 'body', note: 'Main body of the cannon.' },
+        { id: 'scope', name: 'Scope', file: 'scope', note: 'Short scope on the side of the barrel.' },
+        { id: 'core', name: 'Energy core', file: 'core', note: 'Round energy core on the body that powers each shot.' },
+        { id: 'stock', name: 'Stock', file: 'stock', note: 'Stock at the back to hold the cannon steady.' }
+      ]
+    }
+  ];
+
+  const DESIGNS = [];
+  let designCount = 0;
+
+  function newSuitDesign(prefix, theme) {
+    const f = {
+      helmet: designPick(['visor', 'visor', 'cowl', 'hood']),
+      core: designPick(['reactor', 'reactor', 'star', 'emblem']),
+      gauntlets: Math.random() < 0.6,
+      thrusters: Math.random() < 0.5,
+      cloak: Math.random() < 0.3,
+      flipEmblem: Math.random() < 0.5,
+      bulk: 1.03 + Math.random() * 0.09
+    };
+    designCount++;
+    const id = 'design-' + designCount;
+    const name = prefix + ' Mark ' + ROMAN[(designCount - 1) % ROMAN.length];
+    const helmetLabel = f.helmet === 'hood' ? 'Hood' : f.helmet === 'cowl' ? 'Cowl' : 'Helmet';
+    const helmetNote = f.helmet === 'hood' ? 'Open hood with a pointed top and glowing eye lenses.' : f.helmet === 'cowl' ? 'Cowl with swept-back ear bolts and white eye lenses.' : 'Helmet with a faceplate, glowing eye slits and a crest line.';
+    const coreNote = f.core === 'star' ? 'Five-point star emblem that glows.' : f.core === 'emblem' ? 'Lightning-bolt emblem that glows.' : 'Round power core in the chest with a bright cross.';
+    const parts = [
+      { id: 'helmet', name: helmetLabel, file: 'helmet', note: helmetNote },
+      { id: 'suit', name: 'Suit', file: 'suit', note: 'Body of the suit: torso, arms and legs in the main colour, with shoulder caps, gloves, boots and belt in the second colour.' },
+      { id: 'core', name: 'Chest core', file: 'core', note: coreNote }
+    ];
+    if (f.gauntlets) parts.push({ id: 'gauntlets', name: 'Gauntlets', file: 'gauntlets', note: 'Armoured gauntlets with a glowing repulsor in each palm.' });
+    if (f.thrusters) parts.push({ id: 'thrusters', name: 'Boot thrusters', file: 'thrusters', note: 'Boot jets that let the suit fly.' });
+    if (f.cloak) parts.push({ id: 'cloak', name: 'Cloak', file: 'cloak', note: 'Long cloak that hangs from the shoulders.' });
+    const extras = [f.gauntlets ? 'gauntlets' : '', f.thrusters ? 'boot thrusters' : '', f.cloak ? 'cloak' : ''].filter(Boolean);
+    return {
+      id: id, name: name, file: id, subject: 'J.A.R.V.I.S. DESIGN', custom: true, kind: 'suit',
+      fact: 'New suit design made by Jarvis on ' + new Date().toLocaleDateString('en-GB') + '.',
+      brief: 'A new suit design made by Jarvis: ' + theme.name.toLowerCase() + ' colours, a ' + helmetLabel.toLowerCase() + ', a glowing chest core' + (extras.length ? ', and ' + extras.join(', ') : '') + '.',
+      records: [
+        ['Design', name],
+        ['Type', 'Suit (new design by Jarvis)'],
+        ['Colour', theme.name + ' finish'],
+        ['Helmet', helmetNote],
+        ['Chest', coreNote],
+        ['Extras', extras.length ? extras.join(', ') : 'None'],
+        ['Note', 'Made on this device. It is a drawing, not a real product.']
+      ],
+      parts: parts,
+      colors: designColors(theme),
+      build: function () { buildNewSuit(f); }
+    };
+  }
+
+  function newWeaponDesign(prefix, theme) {
+    const wk = designPick(DESIGN_WEAPONS);
+    designCount++;
+    const id = 'design-' + designCount;
+    const name = prefix + ' ' + wk.label;
+    return {
+      id: id, name: name, file: id, subject: 'J.A.R.V.I.S. DESIGN', custom: true, kind: 'weapon',
+      fact: 'New weapon design made by Jarvis on ' + new Date().toLocaleDateString('en-GB') + '.',
+      brief: 'A new weapon design made by Jarvis: ' + theme.name.toLowerCase() + ' colours. ' + wk.brief,
+      records: [
+        ['Design', name],
+        ['Type', 'Weapon (new design by Jarvis)'],
+        ['Colour', theme.name + ' finish'],
+        ['Parts', wk.parts.map((p) => p.name).join(', ')],
+        ['Note', 'Made on this device. It is a drawing, not a real product.']
+      ],
+      parts: wk.parts,
+      colors: designColors(theme),
+      build: wk.build
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Solid, shaded Spider-Man (Brand New Day suit)
+  // A 3D triangle mesh: every face has a real suit colour and a light shade.
+  // Faces and web lines are sorted back to front, so the body hides its far side.
+  // This makes the suit look like cloth and muscle, not wire.
+  // ---------------------------------------------------------------------------
+  const SPIDEY_MAT = {
+    red:    { base: [186, 24, 34],   spec: 0.38, shin: 26, ambient: 0.36, rim: [255, 96, 96],   rimK: 0.42 },
+    blue:   { base: [18, 56, 148],   spec: 0.34, shin: 22, ambient: 0.36, rim: [86, 150, 255],  rimK: 0.42 },
+    belt:   { base: [214, 24, 34],   spec: 0.58, shin: 36, ambient: 0.36, rim: [255, 110, 110], rimK: 0.36 },
+    web:    { base: [16, 12, 16],    spec: 0.30, shin: 24, ambient: 0.30, rim: [130, 60, 70],   rimK: 0.30 },
+    frame:  { base: [9, 10, 14],     spec: 0.35, shin: 34, ambient: 0.25, rim: [110, 125, 150], rimK: 0.40 },
+    lens:   { base: [226, 236, 250], spec: 0.85, shin: 50, ambient: 0.62, rim: [150, 215, 255], rimK: 0.30 },
+    silver: { base: [156, 166, 180], spec: 0.95, shin: 60, ambient: 0.38, rim: [190, 225, 255], rimK: 0.40 }
+  };
+  // Line widths are fractions of the figure scale (pixels = width * scale).
+  const SPIDEY_LINE = {
+    web:        { core: '#0a0a0d', hl: 'rgba(255,150,150,0.42)', w: 0.0062, hw: 0.0022 },
+    backWeb:    { core: '#340a0e', hl: 'rgba(255,120,120,0.35)', w: 0.0062, hw: 0.0020 },
+    emblem:     { core: '#07090e', hl: 'rgba(208,228,250,0.72)', w: 0.0150, hw: 0.0050, glow: 7, layer: 2 },
+    emblemFill: { core: '#07090e', hl: 'rgba(208,228,250,0.72)', w: 0.0150, hw: 0.0044, glow: 7, fill: true, layer: 2 },
+    backEmblem: { core: '#420a10', hl: 'rgba(255,120,120,0.45)', w: 0.0120, hw: 0.0042, layer: 2 },
+    backEmblemFill: { core: '#420a10', hl: 'rgba(255,120,120,0.45)', w: 0.0120, hw: 0.0036, fill: true, layer: 2 },
+    seam:       { core: 'rgba(22,10,14,0.8)', hl: null, w: 0.0042, hw: 0 }
+  };
+  let SPIDEY_MESH = null;
+
+  function buildSpiderSolid() {
+    const V = [], faces = [], lines = [];
+
+    function vert(p) { V.push(p); return V.length - 1; }
+
+    function addFaceIdx(ia, ib, ic, mat, part, ref, bias) {
+      const a = V[ia], b = V[ib], c = V[ic];
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l; ny /= l; nz /= l;
+      let b2 = ib, c2 = ic;
+      if (ref && nx * ref[0] + ny * ref[1] + nz * ref[2] < 0) {
+        b2 = ic; c2 = ib; nx = -nx; ny = -ny; nz = -nz;
+      }
+      faces.push({ a: ia, b: b2, c: c2, nx: nx, ny: ny, nz: nz, mat: mat, part: part, bias: bias || 0 });
+    }
+
+    function addQuad(ia, ib, ic, id, mat, part, refAt, bias) {
+      const cx = (V[ia][0] + V[ib][0] + V[ic][0] + V[id][0]) / 4;
+      const cy = (V[ia][1] + V[ib][1] + V[ic][1] + V[id][1]) / 4;
+      const cz = (V[ia][2] + V[ib][2] + V[ic][2] + V[id][2]) / 4;
+      const ref = typeof refAt === 'function' ? refAt(cx, cy, cz) : refAt;
+      addFaceIdx(ia, ib, ic, mat, part, ref, bias);
+      addFaceIdx(ia, ic, id, mat, part, ref, bias);
+    }
+
+    function addLine(pts, normalSrc, mat, part, opt) {
+      const normals = pts.map((p, i) => {
+        const n = typeof normalSrc === 'function' ? normalSrc(p, i) : normalSrc[i];
+        const l = Math.hypot(n[0], n[1], n[2]) || 1;
+        return [n[0] / l, n[1] / l, n[2] / l];
+      });
+      lines.push({ idx: pts.map(vert), normals: normals, mat: mat, part: part, closed: Boolean(opt && opt.closed) });
+    }
+
+    function addEllipsoid(c, r, latN, lonN, mat, part) {
+      const rows = [];
+      for (let i = 1; i < latN; i++) {
+        const lat = -Math.PI / 2 + (Math.PI * i) / latN, row = [];
+        for (let j = 0; j < lonN; j++) {
+          const lon = (2 * Math.PI * j) / lonN;
+          row.push(vert([c[0] + r[0] * Math.cos(lat) * Math.cos(lon), c[1] + r[1] * Math.sin(lat), c[2] + r[2] * Math.cos(lat) * Math.sin(lon)]));
+        }
+        rows.push(row);
+      }
+      const bot = vert([c[0], c[1] - r[1], c[2]]), top = vert([c[0], c[1] + r[1], c[2]]);
+      for (let j = 0; j < lonN; j++) {
+        const j2 = (j + 1) % lonN;
+        addFaceIdx(bot, rows[0][j], rows[0][j2], mat, part, [V[rows[0][j]][0] - c[0], -r[1], V[rows[0][j]][2] - c[2]]);
+        addFaceIdx(top, rows[rows.length - 1][j2], rows[rows.length - 1][j], mat, part, [V[rows[rows.length - 1][j]][0] - c[0], r[1], V[rows[rows.length - 1][j]][2] - c[2]]);
+      }
+      for (let i = 0; i < rows.length - 1; i++) {
+        for (let j = 0; j < lonN; j++) {
+          const j2 = (j + 1) % lonN;
+          addQuad(rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j], mat, part, (cx, cy, cz) => [cx - c[0], (cy - c[1]) * 0.6, cz - c[2]]);
+        }
+      }
+    }
+
+    // Tube along a chain of nodes { x, y, z, r }, with rings turned to follow the chain.
+    function addTube(nodes, radial, matFn, part, opt) {
+      const rings = [], centers = [], tangents = [];
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[Math.max(0, i - 1)], b = nodes[Math.min(nodes.length - 1, i + 1)];
+        let tx = b.x - a.x, ty = b.y - a.y, tz = b.z - a.z;
+        const tl = Math.hypot(tx, ty, tz) || 1;
+        tangents.push([tx / tl, ty / tl, tz / tl]);
+      }
+      let u = null;
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i], t = tangents[i];
+        if (!u) {
+          let ux = t[1], uy = -t[0], uz = 0;
+          const ul = Math.hypot(ux, uy, uz);
+          if (ul < 0.05) { ux = 1; uy = 0; uz = 0; } else { ux /= ul; uy /= ul; }
+          u = [ux, uy, uz];
+        } else {
+          const d = u[0] * t[0] + u[1] * t[1] + u[2] * t[2];
+          let ux = u[0] - t[0] * d, uy = u[1] - t[1] * d, uz = u[2] - t[2] * d;
+          const ul = Math.hypot(ux, uy, uz) || 1;
+          u = [ux / ul, uy / ul, uz / ul];
+        }
+        const v = [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]];
+        const row = [];
+        for (let j = 0; j < radial; j++) {
+          const a = (2 * Math.PI * j) / radial, ca = Math.cos(a) * n.r, sa = Math.sin(a) * n.r;
+          row.push(vert([n.x + u[0] * ca + v[0] * sa, n.y + u[1] * ca + v[1] * sa, n.z + u[2] * ca + v[2] * sa]));
+        }
+        rings.push(row);
+        centers.push([n.x, n.y, n.z]);
+      }
+      for (let i = 0; i < nodes.length - 1; i++) {
+        const midY = (nodes[i].y + nodes[i + 1].y) / 2;
+        const mat = typeof matFn === 'function' ? matFn(midY, i) : matFn;
+        const cx = (centers[i][0] + centers[i + 1][0]) / 2, cyy = (centers[i][1] + centers[i + 1][1]) / 2, cz = (centers[i][2] + centers[i + 1][2]) / 2;
+        for (let j = 0; j < radial; j++) {
+          const j2 = (j + 1) % radial;
+          addQuad(rings[i][j], rings[i][j2], rings[i + 1][j2], rings[i + 1][j], mat, part, (px, py, pz) => [px - cx, py - cyy, pz - cz]);
+        }
+      }
+      if (opt && opt.capStart) {
+        const c0 = vert(centers[0]), t0 = tangents[0], mat0 = typeof matFn === 'function' ? matFn(nodes[0].y, 0) : matFn;
+        for (let j = 0; j < radial; j++) addFaceIdx(c0, rings[0][j], rings[0][(j + 1) % radial], mat0, part, [-t0[0], -t0[1], -t0[2]]);
+      }
+      if (opt && opt.capEnd) {
+        const last = nodes.length - 1, c1 = vert(centers[last]), t1 = tangents[last], mat1 = typeof matFn === 'function' ? matFn(nodes[last].y, last - 1) : matFn;
+        const r1 = rings[rings.length - 1];
+        for (let j = 0; j < radial; j++) addFaceIdx(c1, r1[j], r1[(j + 1) % radial], mat1, part, [t1[0], t1[1], t1[2]]);
+      }
+    }
+
+    // Vertical loft of ellipses (sections go from bottom to top), used for the torso and belt.
+    function addLoft(sections, lonN, matFn, part) {
+      const rows = sections.map((s) => {
+        const row = [];
+        for (let j = 0; j < lonN; j++) {
+          const a = (2 * Math.PI * j) / lonN;
+          row.push(vert([(s.x || 0) + s.rx * Math.cos(a), s.y, (s.z || 0) + s.rz * Math.sin(a)]));
+        }
+        return row;
+      });
+      for (let i = 0; i < sections.length - 1; i++) {
+        for (let j = 0; j < lonN; j++) {
+          const j2 = (j + 1) % lonN, ym = (sections[i].y + sections[i + 1].y) / 2, am = (2 * Math.PI * (j + 0.5)) / lonN;
+          addQuad(rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j], matFn(ym, am), part, (cx, cy, cz) => [cx, 0, cz]);
+        }
+      }
+      return rows;
+    }
+
+    function addRingCap(row, y, up, mat, part) {
+      const c0 = vert([0, y, 0]);
+      for (let j = 0; j < row.length; j++) {
+        addFaceIdx(c0, row[j], row[(j + 1) % row.length], mat, part, [V[row[j]][0], up ? 1 : -1, V[row[j]][2]]);
+      }
+    }
+
+    // Body profile: y, half-width (x), half-depth (z).
+    const BODY = [
+      { y: 0.800, rx: 0.186, rz: 0.122 },
+      { y: 0.850, rx: 0.190, rz: 0.125 },
+      { y: 0.900, rx: 0.178, rz: 0.118 },
+      { y: 0.950, rx: 0.170, rz: 0.113 },
+      { y: 1.010, rx: 0.176, rz: 0.118 },
+      { y: 1.070, rx: 0.191, rz: 0.127 },
+      { y: 1.130, rx: 0.211, rz: 0.137 },
+      { y: 1.160, rx: 0.222, rz: 0.142 },
+      { y: 1.190, rx: 0.231, rz: 0.146 },
+      { y: 1.220, rx: 0.241, rz: 0.150 },
+      { y: 1.250, rx: 0.250, rz: 0.154 },
+      { y: 1.280, rx: 0.257, rz: 0.156 },
+      { y: 1.310, rx: 0.261, rz: 0.157 },
+      { y: 1.335, rx: 0.259, rz: 0.153 },
+      { y: 1.355, rx: 0.255, rz: 0.149 },
+      { y: 1.372, rx: 0.246, rz: 0.142 },
+      { y: 1.388, rx: 0.231, rz: 0.131 },
+      { y: 1.404, rx: 0.207, rz: 0.119 },
+      { y: 1.422, rx: 0.171, rz: 0.104 },
+      { y: 1.442, rx: 0.124, rz: 0.090 },
+      { y: 1.458, rx: 0.092, rz: 0.078 }
+    ];
+    function bodyAt(y) {
+      if (y <= BODY[0].y) return BODY[0];
+      for (let i = 0; i < BODY.length - 1; i++) {
+        const a = BODY[i], b = BODY[i + 1];
+        if (y >= a.y && y <= b.y) {
+          const t = (y - a.y) / (b.y - a.y || 1);
+          return { rx: a.rx + (b.rx - a.rx) * t, rz: a.rz + (b.rz - a.rz) * t };
+        }
+      }
+      return BODY[BODY.length - 1];
+    }
+    function bodyZ(x, y, front, pad) {
+      const s = bodyAt(y), k = Math.max(0, 1 - Math.pow(x / s.rx, 2));
+      return (front ? 1 : -1) * (s.rz * Math.sqrt(k) + (pad || 0));
+    }
+    // Half-width of the blue side panel, as an angle from the side of the torso.
+    function bSpan(y) {
+      if (y >= 1.325) return 0;
+      if (y <= 1.235) return 0.86;
+      return (0.86 * (1.325 - y)) / 0.09;
+    }
+    function sDist(a) { return Math.acos(Math.min(1, Math.abs(Math.cos(a)))); }
+
+    // Head: egg shape, narrower at the jaw.
+    const HC = [0, 1.652, 0], HRX = 0.128, HRY = 0.168, HRZ = 0.150;
+    function headZ(x, y, pad) {
+      const k = Math.max(0.02, 1 - Math.pow(x / HRX, 2) - Math.pow((y - HC[1]) / HRY, 2));
+      return HRZ * Math.sqrt(k) + (pad || 0);
+    }
+    function headPt(u, v, front, pad) {
+      const tj = Math.max(0, (-v - 0.22) / 1.05);
+      const rx = HRX * (1 - 0.20 * tj * tj), rz = HRZ * (1 - 0.06 * tj * tj);
+      return [rx * Math.cos(v) * Math.sin(u), HC[1] + HRY * Math.sin(v), (front ? 1 : -1) * (rz * Math.cos(v) * Math.cos(u) + (pad || 0))];
+    }
+    function headLine(pts, mat) {
+      addLine(pts, (p) => [p[0] / (HRX * HRX), (p[1] - HC[1]) / (HRY * HRY), p[2] / (HRZ * HRZ)], mat, 'mask', {});
+    }
+
+    function nodeAt(nodes, y) {
+      if (y >= nodes[0].y) return nodes[0];
+      for (let i = 0; i < nodes.length - 1; i++) {
+        const a = nodes[i], b = nodes[i + 1];
+        if (y <= a.y && y >= b.y) {
+          const t = (a.y - y) / (a.y - b.y || 1);
+          return { x: a.x + (b.x - a.x) * t, y: y, z: a.z + (b.z - a.z) * t, r: a.r + (b.r - a.r) * t };
+        }
+      }
+      return nodes[nodes.length - 1];
+    }
+    // Web ring around an arm or leg (positive-x base nodes, side folds the x value).
+    function addLimbRing(nodes, y, side, mat, part, grow, n) {
+      const q = nodeAt(nodes, y), r = q.r * (grow || 1.006), N = n || 18, pts = [], normals = [];
+      for (let j = 0; j < N; j++) {
+        const a = (2 * Math.PI * j) / N, c = Math.cos(a), s = Math.sin(a);
+        pts.push([side * q.x + r * c, y, q.z + r * s]);
+        normals.push([c, 0, s]);
+      }
+      addLine(pts, normals, mat, part, { closed: true });
+    }
+    function addLimbStripe(nodes, side, ang, y0, y1, mat, part, steps) {
+      const pts = [], normals = [], N = steps || 10, c = Math.cos(ang), s = Math.sin(ang);
+      for (let i = 0; i <= N; i++) {
+        const y = y0 + ((y1 - y0) * i) / N, q = nodeAt(nodes, y), r = q.r * 1.007;
+        pts.push([side * q.x + r * c, y, q.z + r * s]);
+        normals.push([c, 0, s]);
+      }
+      addLine(pts, normals, mat, part, {});
+    }
+
+    // ---- Torso: red chest and back, blue sides under the arms, blue hips below the belt ----
+    const torsoRows = addLoft(BODY, 32, (y, a) => {
+      if (y < 0.855) return 'blue';
+      return sDist(a) < bSpan(y) ? 'blue' : 'red';
+    }, 'suit');
+    addRingCap(torsoRows[0], BODY[0].y, false, 'blue', 'suit');
+    addRingCap(torsoRows[torsoRows.length - 1], BODY[BODY.length - 1].y, true, 'red', 'suit');
+
+    // Raised red belt with a soft bevel.
+    const beltRows = addLoft([
+      { y: 0.842, rx: bodyAt(0.842).rx + 0.002, rz: bodyAt(0.842).rz + 0.002 },
+      { y: 0.848, rx: bodyAt(0.848).rx + 0.012, rz: bodyAt(0.848).rz + 0.012 },
+      { y: 0.874, rx: bodyAt(0.874).rx + 0.012, rz: bodyAt(0.874).rz + 0.012 },
+      { y: 0.902, rx: bodyAt(0.902).rx + 0.012, rz: bodyAt(0.902).rz + 0.012 },
+      { y: 0.908, rx: bodyAt(0.908).rx + 0.002, rz: bodyAt(0.908).rz + 0.002 }
+    ], 28, () => 'belt', 'belt');
+    void beltRows;
+
+    // Neck.
+    addTube([{ x: 0, y: 1.43, z: 0, r: 0.086 }, { x: 0, y: 1.50, z: 0, r: 0.078 }, { x: 0, y: 1.57, z: 0, r: 0.072 }], 16, 'red', 'suit', {});
+
+    // ---- Head (red mask) ----
+    const HLON = 28, HLAT = 12, headRows = [], latMin = (-74 * Math.PI) / 180, latMax = (87 * Math.PI) / 180;
+    for (let i = 0; i <= HLAT; i++) {
+      const lat = latMin + ((latMax - latMin) * i) / HLAT, cl = Math.cos(lat), sl = Math.sin(lat);
+      const tj = Math.max(0, (-lat - 0.22) / 1.05);
+      const rx = HRX * cl * (1 - 0.20 * tj * tj), rz = HRZ * cl * (1 - 0.06 * tj * tj), row = [];
+      for (let j = 0; j < HLON; j++) {
+        const a = (2 * Math.PI * j) / HLON;
+        row.push(vert([rx * Math.cos(a), HC[1] + HRY * sl, rz * Math.sin(a)]));
+      }
+      headRows.push(row);
+    }
+    for (let i = 0; i < headRows.length - 1; i++) {
+      for (let j = 0; j < HLON; j++) {
+        const j2 = (j + 1) % HLON;
+        addQuad(headRows[i][j], headRows[i][j2], headRows[i + 1][j2], headRows[i + 1][j], 'red', 'mask', (cx, cy, cz) => [cx, (cy - HC[1]) * 0.6, cz]);
+      }
+    }
+    const hBot = vert([0, HC[1] - HRY, 0]), hTop = vert([0, HC[1] + HRY, 0]);
+    for (let j = 0; j < HLON; j++) {
+      const j2 = (j + 1) % HLON;
+      addFaceIdx(hBot, headRows[0][j], headRows[0][j2], 'red', 'mask', [V[headRows[0][j]][0], -1, V[headRows[0][j]][2]]);
+      addFaceIdx(hTop, headRows[headRows.length - 1][j2], headRows[headRows.length - 1][j], 'red', 'mask', [V[headRows[headRows.length - 1][j]][0], 1, V[headRows[headRows.length - 1][j]][2]]);
+    }
+
+    // ---- Big white eye lenses with black frames ----
+    function eyeLoop(side, scale, pad) {
+      const cx = 0.056, cy = 1.668, hw = 0.050, h = 0.037, tilt = 0.022, N = 16, pts = [];
+      for (let i = 0; i <= N; i++) {
+        const t = -1 + (2 * i) / N, ax = side * (cx + t * hw * scale);
+        const y = cy + (h * Math.pow(Math.max(0, 1 - t * t), 0.62) + tilt * t) * scale;
+        pts.push([ax, y, headZ(ax, y, pad)]);
+      }
+      for (let i = N - 1; i >= 1; i--) {
+        const t = -1 + (2 * i) / N, ax = side * (cx + t * hw * scale);
+        const y = cy + (-h * Math.pow(Math.max(0, 1 - t * t), 0.62) + tilt * t) * scale;
+        pts.push([ax, y, headZ(ax, y, pad)]);
+      }
+      return pts;
+    }
+    function addFan(poly, mat, part) {
+      let cx = 0, cy = 0, cz = 0;
+      for (const p of poly) { cx += p[0]; cy += p[1]; cz += p[2]; }
+      cx /= poly.length; cy /= poly.length; cz = cz / poly.length + 0.001;
+      const ci = vert([cx, cy, cz]);
+      const idx = poly.map(vert);
+      for (let i = 0; i < idx.length; i++) addFaceIdx(ci, idx[i], idx[(i + 1) % idx.length], mat, part, [0, 0, 1], 0.05);
+    }
+    for (const side of [-1, 1]) {
+      addFan(eyeLoop(side, 1.0, 0.010), 'frame', 'mask');
+      addFan(eyeLoop(side, 0.82, 0.0135), 'lens', 'mask');
+    }
+
+    // ---- Arms: red shoulder cap, blue arm, short red glove, red hand ----
+    const armNodes = [
+      { x: 0.264, y: 1.360, z: 0.000, r: 0.078 },
+      { x: 0.288, y: 1.337, z: 0.000, r: 0.094 },
+      { x: 0.316, y: 1.305, z: 0.000, r: 0.095 },
+      { x: 0.338, y: 1.270, z: 0.000, r: 0.086 },
+      { x: 0.354, y: 1.232, z: 0.002, r: 0.080 },
+      { x: 0.368, y: 1.170, z: 0.005, r: 0.078 },
+      { x: 0.382, y: 1.110, z: 0.009, r: 0.073 },
+      { x: 0.392, y: 1.070, z: 0.013, r: 0.067 },
+      { x: 0.404, y: 1.012, z: 0.021, r: 0.070 },
+      { x: 0.418, y: 0.955, z: 0.031, r: 0.065 },
+      { x: 0.432, y: 0.900, z: 0.042, r: 0.058 },
+      { x: 0.443, y: 0.850, z: 0.053, r: 0.051 },
+      { x: 0.453, y: 0.815, z: 0.062, r: 0.047 }
+    ];
+    // ---- Legs: blue pants, red boots, red feet ----
+    const legNodes = [
+      { x: 0.096, y: 0.830, z: 0.000, r: 0.108 },
+      { x: 0.102, y: 0.760, z: 0.003, r: 0.108 },
+      { x: 0.108, y: 0.680, z: 0.008, r: 0.102 },
+      { x: 0.113, y: 0.600, z: 0.012, r: 0.092 },
+      { x: 0.117, y: 0.530, z: 0.014, r: 0.082 },
+      { x: 0.120, y: 0.465, z: 0.015, r: 0.073 },
+      { x: 0.122, y: 0.420, z: 0.015, r: 0.067 },
+      { x: 0.125, y: 0.370, z: 0.011, r: 0.068 },
+      { x: 0.128, y: 0.325, z: 0.007, r: 0.070 },
+      { x: 0.131, y: 0.280, z: 0.004, r: 0.068 },
+      { x: 0.132, y: 0.235, z: 0.002, r: 0.064 },
+      { x: 0.133, y: 0.190, z: 0.001, r: 0.060 },
+      { x: 0.134, y: 0.150, z: 0.000, r: 0.057 },
+      { x: 0.134, y: 0.110, z: 0.000, r: 0.054 },
+      { x: 0.135, y: 0.070, z: 0.000, r: 0.054 }
+    ];
+    for (const s of [-1, 1]) {
+      const arm = armNodes.map((n) => ({ x: s * n.x, y: n.y, z: n.z, r: n.r }));
+      addTube(arm, 14, (y) => (y > 1.272 ? 'red' : (y > 0.838 ? 'blue' : 'red')), 'suit', {});
+      addEllipsoid([s * 0.468, 0.765, 0.072], [0.044, 0.088, 0.036], 6, 14, 'red', 'suit');
+      addEllipsoid([s * 0.432, 0.797, 0.096], [0.021, 0.041, 0.023], 5, 10, 'red', 'suit');
+      const leg = legNodes.map((n) => ({ x: s * n.x, y: n.y, z: n.z, r: n.r }));
+      addTube(leg, 14, (y) => (y > 0.30 ? 'blue' : 'red'), 'suit', {});
+      addEllipsoid([s * 0.136, 0.048, 0.072], [0.072, 0.050, 0.146], 7, 16, 'red', 'suit');
+    }
+
+    // ---- Silver web-shooters on the outside of the forearms ----
+    for (const s of [-1, 1]) {
+      const M = (arr) => arr.map((n) => ({ x: s * n.x, y: n.y, z: n.z, r: n.r }));
+      addTube(M([{ x: 0.416, y: 0.948, z: 0.031, r: 0.068 }, { x: 0.430, y: 0.908, z: 0.042, r: 0.062 }, { x: 0.439, y: 0.878, z: 0.049, r: 0.058 }]), 12, 'silver', 'shooter', {});
+      addTube(M([{ x: 0.497, y: 0.942, z: 0.034, r: 0.016 }, { x: 0.508, y: 0.912, z: 0.040, r: 0.026 }, { x: 0.519, y: 0.879, z: 0.047, r: 0.023 }]), 10, 'silver', 'shooter', { capStart: true, capEnd: true });
+      addTube(M([{ x: 0.521, y: 0.880, z: 0.052, r: 0.014 }, { x: 0.528, y: 0.855, z: 0.072, r: 0.011 }, { x: 0.534, y: 0.832, z: 0.093, r: 0.015 }]), 10, 'silver', 'shooter', { capStart: true, capEnd: true });
+    }
+
+    // ---- Black webbing on the red mask (front and back) ----
+    for (const deg of [66, 48, 30, -18, -36, -54, -68]) {
+      const v = (deg * Math.PI) / 180, pts = [];
+      for (let i = 0; i <= 14; i++) pts.push(headPt(-1.26 + (2.52 * i) / 14, v, true, 0.004));
+      headLine(pts, 'web');
+    }
+    const fEnds = [[-66, 72], [-34, 82], [0, 86], [34, 82], [66, 72], [-72, 40], [72, 40], [-66, -40], [-36, -56], [0, -62], [36, -56], [66, -40]];
+    for (const e of fEnds) {
+      const pts = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        pts.push(headPt(((-3 + (e[0] + 3) * t) * Math.PI) / 180, ((-2 + (e[1] + 2) * t) * Math.PI) / 180, true, 0.004));
+      }
+      headLine(pts, 'web');
+    }
+    for (const deg of [56, 28, 0, -28, -56]) {
+      const v = (deg * Math.PI) / 180, pts = [];
+      for (let i = 0; i <= 10; i++) pts.push(headPt(-1.05 + (2.1 * i) / 10, v, false, 0.004));
+      headLine(pts, 'backWeb');
+    }
+    for (const e of [[-52, 62], [-20, 78], [20, 78], [52, 62], [-47, -48], [0, -62], [47, -48]]) {
+      const pts = [];
+      for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(headPt((e[0] * t * Math.PI) / 180, (e[1] * t * Math.PI) / 180, false, 0.004)); }
+      headLine(pts, 'backWeb');
+    }
+
+    // ---- Web lines on the red chest and back ----
+    function chestLine(xy, front, mat, pad) {
+      const pts = xy.map((p) => [p[0], p[1], bodyZ(p[0], p[1], front, pad || 0.004)]);
+      addLine(pts, (p) => { const s = bodyAt(p[1]); return [p[0] / (s.rx * s.rx), 0, p[2] / (s.rz * s.rz)]; }, mat, 'suit', {});
+    }
+    for (const xe of [-0.110, -0.066, -0.022, 0.022, 0.066, 0.110]) {
+      const pts = [];
+      for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push([xe * t, 1.398 - 0.492 * t]); }
+      chestLine(pts, true, 'web');
+    }
+    for (const y0 of [1.34, 1.27, 1.195, 1.12, 1.05, 0.985]) {
+      const s = bodyAt(y0), edge = s.rx * Math.cos(bSpan(y0)) * 0.97, pts = [];
+      for (let i = 0; i <= 14; i++) { const x = -edge + (2 * edge * i) / 14; pts.push([x, y0 - 0.018 * (1 - Math.pow(x / edge, 2))]); }
+      chestLine(pts, true, 'web');
+    }
+    for (const xe of [-0.105, -0.063, -0.021, 0.021, 0.063, 0.105]) {
+      const pts = [];
+      for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push([xe * t, 1.398 - 0.492 * t]); }
+      chestLine(pts, false, 'backWeb');
+    }
+    for (const y0 of [1.335, 1.25, 1.16, 1.07, 0.98, 0.915]) {
+      const s = bodyAt(y0), edge = s.rx * Math.cos(bSpan(y0)) * 0.97, pts = [];
+      for (let i = 0; i <= 12; i++) { const x = -edge + (2 * edge * i) / 12; pts.push([x, y0 - 0.014 * (1 - Math.pow(x / edge, 2))]); }
+      chestLine(pts, false, 'backWeb');
+    }
+
+    // ---- The long-legged spider on the chest (and a soft red one on the back) ----
+    const spiderBody = [[0, 1.370], [0.026, 1.340], [0.024, 1.300], [0.012, 1.265], [0, 1.248], [-0.012, 1.265], [-0.024, 1.300], [-0.026, 1.340]];
+    const spiderLegs = [
+      [[0.014, 1.352], [0.060, 1.390], [0.102, 1.405], [0.140, 1.398], [0.166, 1.378]],
+      [[0.018, 1.326], [0.068, 1.346], [0.114, 1.340], [0.150, 1.316], [0.170, 1.284]],
+      [[0.018, 1.296], [0.065, 1.278], [0.106, 1.262], [0.134, 1.238], [0.146, 1.205]],
+      [[0.014, 1.272], [0.050, 1.240], [0.083, 1.208], [0.106, 1.172], [0.116, 1.128]]
+    ];
+    function addSpiderMark(front) {
+      const mat = front ? 'emblem' : 'backEmblem', pad = front ? 0.008 : 0.006;
+      chestLine(spiderBody.concat([spiderBody[0]]), front, front ? 'emblemFill' : 'backEmblemFill', pad);
+      for (const leg of spiderLegs) {
+        chestLine(leg, front, mat, pad);
+        chestLine(leg.map((p) => [-p[0], p[1]]), front, mat, pad);
+      }
+    }
+    addSpiderMark(true);
+    addSpiderMark(false);
+
+    // ---- Black webbing on the red shoulders, gloves and boots; dark seams ----
+    for (const s of [-1, 1]) {
+      for (const y of [1.352, 1.312]) addLimbRing(armNodes, y, s, 'web', 'suit', 1.008, 24);
+      addLimbStripe(armNodes, s, 0, 1.362, 1.282, 'web', 'suit', 6);
+      addLimbStripe(armNodes, s, Math.PI, 1.362, 1.282, 'web', 'suit', 6);
+      addLimbRing(armNodes, 0.849, s, 'seam', 'suit', 1.008, 18);
+      for (const y of [0.836, 0.821]) addLimbRing(armNodes, y, s, 'web', 'suit', 1.010, 18);
+      for (const y of [0.812, 0.762]) {
+        const t = (y - 0.765) / 0.088, k = Math.sqrt(Math.max(0.06, 1 - t * t));
+        const rx = 0.044 * k * 1.02, rz = 0.036 * k * 1.02, pts = [], normals = [];
+        for (let j = 0; j < 16; j++) {
+          const a = (2 * Math.PI * j) / 16, c = Math.cos(a), s2 = Math.sin(a);
+          pts.push([s * 0.468 + rx * c, y, 0.072 + rz * s2]);
+          normals.push([c, 0, s2]);
+        }
+        addLine(pts, normals, 'web', 'suit', { closed: true });
+      }
+      for (const dir of [1, -1]) {
+        const pts = [], normals = [];
+        for (let i = 0; i <= 8; i++) {
+          const y = 0.838 - (0.15 * i) / 8, t = (y - 0.765) / 0.088, k = Math.sqrt(Math.max(0.05, 1 - t * t));
+          pts.push([s * 0.468, y, 0.072 + dir * 0.036 * k * 1.018]);
+          normals.push([0, 0, dir]);
+        }
+        addLine(pts, normals, 'web', 'suit', {});
+      }
+      // Boots.
+      for (const y of [0.287, 0.238, 0.185, 0.13, 0.078]) addLimbRing(legNodes, y, s, 'web', 'suit', 1.012, 20);
+      for (const ang of [Math.PI / 2, -Math.PI / 2, 0, Math.PI]) addLimbStripe(legNodes, s, ang, 0.295, 0.072, 'web', 'suit', 10);
+      addLimbRing(legNodes, 0.303, s, 'seam', 'suit', 1.008, 20);
+    }
+
+    return { verts: V, faces: faces, lines: lines };
+  }
+
+  function spiderSolid() {
+    if (!SPIDEY_MESH) SPIDEY_MESH = buildSpiderSolid();
+    return SPIDEY_MESH;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Solid, shaded figures for Iron Man, Black Panther, Flash, Reverse Flash and
+  // Doctor Doom. Same method as Spider-Man: a triangle mesh with real suit
+  // colours and light, plus detail lines that sit on the surface.
+  // ---------------------------------------------------------------------------
+  const HERO_MAT = {
+    'iron-man': {
+      red:    { base: [178, 22, 28],   spec: 0.68, shin: 40, ambient: 0.36, rim: [255, 112, 96],  rimK: 0.44 },
+      gold:   { base: [208, 146, 28],  spec: 0.90, shin: 48, ambient: 0.42, rim: [255, 224, 140], rimK: 0.46 },
+      dark:   { base: [40, 44, 54],    spec: 0.50, shin: 32, ambient: 0.30, rim: [120, 140, 170], rimK: 0.35 },
+      silver: { base: [148, 156, 170], spec: 0.85, shin: 52, ambient: 0.38, rim: [200, 230, 255], rimK: 0.40 },
+      emit:   { emit: [80, 220, 255],  spec: 0, shin: 1, ambient: 1, rim: [0, 0, 0], rimK: 0 },
+      emitW:  { emit: [212, 247, 255], spec: 0, shin: 1, ambient: 1, rim: [0, 0, 0], rimK: 0 },
+      eye:    { emit: [190, 245, 255], spec: 0, shin: 1, ambient: 1, rim: [0, 0, 0], rimK: 0 }
+    },
+    'black-panther': {
+      black:  { base: [24, 26, 36],    spec: 0.58, shin: 30, ambient: 0.34, rim: [104, 84, 196],  rimK: 0.46 },
+      purple: { base: [62, 40, 120],   spec: 0.60, shin: 32, ambient: 0.36, rim: [160, 130, 240], rimK: 0.45 },
+      silver: { base: [170, 176, 188], spec: 0.95, shin: 56, ambient: 0.38, rim: [210, 225, 255], rimK: 0.42 },
+      lens:   { base: [224, 234, 248], spec: 0.85, shin: 50, ambient: 0.60, rim: [150, 200, 255], rimK: 0.30 }
+    },
+    'flash': {
+      red:    { base: [198, 26, 30],   spec: 0.42, shin: 26, ambient: 0.36, rim: [255, 120, 100], rimK: 0.42 },
+      gold:   { base: [238, 180, 26],  spec: 0.80, shin: 44, ambient: 0.42, rim: [255, 235, 160], rimK: 0.42 },
+      white:  { base: [236, 232, 214], spec: 0.40, shin: 24, ambient: 0.55, rim: [255, 250, 230], rimK: 0.28 },
+      lens:   { base: [236, 240, 244], spec: 0.85, shin: 50, ambient: 0.62, rim: [160, 210, 255], rimK: 0.30 },
+      dark:   { base: [70, 16, 16],    spec: 0.30, shin: 24, ambient: 0.30, rim: [130, 60, 50],   rimK: 0.25 }
+    },
+    'reverse-flash': {
+      yellow: { base: [224, 170, 22],  spec: 0.46, shin: 28, ambient: 0.40, rim: [255, 230, 130], rimK: 0.42 },
+      red:    { base: [176, 20, 26],   spec: 0.48, shin: 28, ambient: 0.34, rim: [255, 104, 88],  rimK: 0.42 },
+      gold:   { base: [242, 194, 44],  spec: 0.85, shin: 46, ambient: 0.44, rim: [255, 238, 170], rimK: 0.42 },
+      eye:    { emit: [255, 86, 64],   spec: 0, shin: 1, ambient: 1, rim: [0, 0, 0], rimK: 0 },
+      dark:   { base: [64, 12, 14],    spec: 0.30, shin: 24, ambient: 0.30, rim: [120, 50, 50],   rimK: 0.25 }
+    },
+    'doctor-doom': {
+      green:  { base: [26, 96, 54],    spec: 0.22, shin: 16, ambient: 0.38, rim: [96, 214, 140],  rimK: 0.42 },
+      greenD: { base: [13, 62, 38],    spec: 0.12, shin: 14, ambient: 0.34, rim: [70, 180, 115],  rimK: 0.40 },
+      metal:  { base: [132, 140, 154], spec: 0.92, shin: 44, ambient: 0.38, rim: [206, 224, 248], rimK: 0.44 },
+      metalD: { base: [74, 82, 96],    spec: 0.60, shin: 34, ambient: 0.34, rim: [150, 168, 196], rimK: 0.40 },
+      mask:   { base: [162, 168, 178], spec: 0.95, shin: 48, ambient: 0.40, rim: [220, 235, 255], rimK: 0.46 },
+      brass:  { base: [186, 146, 62],  spec: 0.85, shin: 44, ambient: 0.40, rim: [255, 226, 150], rimK: 0.42 },
+      eye:    { base: [6, 8, 12],      spec: 0.20, shin: 20, ambient: 0.20, rim: [60, 70, 90],    rimK: 0.20 }
+    }
+  };
+  const HERO_LINE = {
+    panel:     { core: 'rgba(46,8,10,0.85)',  hl: 'rgba(255,206,180,0.52)', w: 0.0044, hw: 0.0016 },
+    trim:      { core: 'rgba(38,26,76,0.90)', hl: 'rgba(196,170,255,0.62)', w: 0.0046, hw: 0.0018 },
+    armorSeam: { core: 'rgba(22,28,38,0.85)', hl: 'rgba(232,240,255,0.46)', w: 0.0044, hw: 0.0016 },
+    ridge:     { core: 'rgba(34,40,52,0.88)', hl: 'rgba(238,244,255,0.55)', w: 0.0052, hw: 0.0018 },
+    hoodTrim:  { core: 'rgba(120,84,16,0.90)', hl: 'rgba(255,226,150,0.66)', w: 0.0066, hw: 0.0022 }
+  };
+  const HERO_MESH = {};
+
+  function buildHeroSolid(id) {
+    const V = [], faces = [], lines = [];
+
+    function vert(p) { V.push(p); return V.length - 1; }
+
+    function addFaceIdx(ia, ib, ic, mat, part, ref, bias) {
+      const a = V[ia], b = V[ib], c = V[ic];
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l; ny /= l; nz /= l;
+      let b2 = ib, c2 = ic;
+      if (ref && nx * ref[0] + ny * ref[1] + nz * ref[2] < 0) {
+        b2 = ic; c2 = ib; nx = -nx; ny = -ny; nz = -nz;
+      }
+      faces.push({ a: ia, b: b2, c: c2, nx: nx, ny: ny, nz: nz, mat: mat, part: part, bias: bias || 0 });
+    }
+
+    function addQuad(ia, ib, ic, id, mat, part, refAt, bias) {
+      const cx = (V[ia][0] + V[ib][0] + V[ic][0] + V[id][0]) / 4;
+      const cy = (V[ia][1] + V[ib][1] + V[ic][1] + V[id][1]) / 4;
+      const cz = (V[ia][2] + V[ib][2] + V[ic][2] + V[id][2]) / 4;
+      const ref = typeof refAt === 'function' ? refAt(cx, cy, cz) : refAt;
+      addFaceIdx(ia, ib, ic, mat, part, ref, bias);
+      addFaceIdx(ia, ic, id, mat, part, ref, bias);
+    }
+
+    function addLine(pts, normalSrc, mat, part, opt) {
+      const normals = pts.map((p, i) => {
+        const n = typeof normalSrc === 'function' ? normalSrc(p, i) : normalSrc[i];
+        const l = Math.hypot(n[0], n[1], n[2]) || 1;
+        return [n[0] / l, n[1] / l, n[2] / l];
+      });
+      lines.push({ idx: pts.map(vert), normals: normals, mat: mat, part: part, closed: Boolean(opt && opt.closed) });
+    }
+
+    function addEllipsoid(c, r, latN, lonN, mat, part) {
+      const rows = [];
+      for (let i = 1; i < latN; i++) {
+        const lat = -Math.PI / 2 + (Math.PI * i) / latN, row = [];
+        for (let j = 0; j < lonN; j++) {
+          const lon = (2 * Math.PI * j) / lonN;
+          row.push(vert([c[0] + r[0] * Math.cos(lat) * Math.cos(lon), c[1] + r[1] * Math.sin(lat), c[2] + r[2] * Math.cos(lat) * Math.sin(lon)]));
+        }
+        rows.push(row);
+      }
+      const bot = vert([c[0], c[1] - r[1], c[2]]), top = vert([c[0], c[1] + r[1], c[2]]);
+      for (let j = 0; j < lonN; j++) {
+        const j2 = (j + 1) % lonN;
+        addFaceIdx(bot, rows[0][j], rows[0][j2], mat, part, [V[rows[0][j]][0] - c[0], -r[1], V[rows[0][j]][2] - c[2]]);
+        addFaceIdx(top, rows[rows.length - 1][j2], rows[rows.length - 1][j], mat, part, [V[rows[rows.length - 1][j]][0] - c[0], r[1], V[rows[rows.length - 1][j]][2] - c[2]]);
+      }
+      for (let i = 0; i < rows.length - 1; i++) {
+        for (let j = 0; j < lonN; j++) {
+          const j2 = (j + 1) % lonN;
+          addQuad(rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j], mat, part, (cx, cy, cz) => [cx - c[0], (cy - c[1]) * 0.6, cz - c[2]]);
+        }
+      }
+    }
+
+    // Tube along a chain of nodes { x, y, z, r }, with rings turned to follow the chain.
+    function addTube(nodes, radial, matFn, part, opt) {
+      const rings = [], centers = [], tangents = [];
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[Math.max(0, i - 1)], b = nodes[Math.min(nodes.length - 1, i + 1)];
+        let tx = b.x - a.x, ty = b.y - a.y, tz = b.z - a.z;
+        const tl = Math.hypot(tx, ty, tz) || 1;
+        tangents.push([tx / tl, ty / tl, tz / tl]);
+      }
+      let u = null;
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i], t = tangents[i];
+        if (!u) {
+          let ux = t[1], uy = -t[0], uz = 0;
+          const ul = Math.hypot(ux, uy, uz);
+          if (ul < 0.05) { ux = 1; uy = 0; uz = 0; } else { ux /= ul; uy /= ul; }
+          u = [ux, uy, uz];
+        } else {
+          const d = u[0] * t[0] + u[1] * t[1] + u[2] * t[2];
+          let ux = u[0] - t[0] * d, uy = u[1] - t[1] * d, uz = u[2] - t[2] * d;
+          const ul = Math.hypot(ux, uy, uz) || 1;
+          u = [ux / ul, uy / ul, uz / ul];
+        }
+        const v = [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]];
+        const row = [];
+        for (let j = 0; j < radial; j++) {
+          const a = (2 * Math.PI * j) / radial, ca = Math.cos(a) * n.r, sa = Math.sin(a) * n.r;
+          row.push(vert([n.x + u[0] * ca + v[0] * sa, n.y + u[1] * ca + v[1] * sa, n.z + u[2] * ca + v[2] * sa]));
+        }
+        rings.push(row);
+        centers.push([n.x, n.y, n.z]);
+      }
+      for (let i = 0; i < nodes.length - 1; i++) {
+        const midY = (nodes[i].y + nodes[i + 1].y) / 2;
+        const mat = typeof matFn === 'function' ? matFn(midY, i) : matFn;
+        const cx = (centers[i][0] + centers[i + 1][0]) / 2, cyy = (centers[i][1] + centers[i + 1][1]) / 2, cz = (centers[i][2] + centers[i + 1][2]) / 2;
+        for (let j = 0; j < radial; j++) {
+          const j2 = (j + 1) % radial;
+          addQuad(rings[i][j], rings[i][j2], rings[i + 1][j2], rings[i + 1][j], mat, part, (px, py, pz) => [px - cx, py - cyy, pz - cz]);
+        }
+      }
+      if (opt && opt.capStart) {
+        const c0 = vert(centers[0]), t0 = tangents[0], mat0 = typeof matFn === 'function' ? matFn(nodes[0].y, 0) : matFn;
+        for (let j = 0; j < radial; j++) addFaceIdx(c0, rings[0][j], rings[0][(j + 1) % radial], mat0, part, [-t0[0], -t0[1], -t0[2]]);
+      }
+      if (opt && opt.capEnd) {
+        const last = nodes.length - 1, c1 = vert(centers[last]), t1 = tangents[last], mat1 = typeof matFn === 'function' ? matFn(nodes[last].y, last - 1) : matFn;
+        const r1 = rings[rings.length - 1];
+        for (let j = 0; j < radial; j++) addFaceIdx(c1, r1[j], r1[(j + 1) % radial], mat1, part, [t1[0], t1[1], t1[2]]);
+      }
+    }
+
+    function addLoft(sections, lonN, matFn, part) {
+      const rows = sections.map((s) => {
+        const row = [];
+        for (let j = 0; j < lonN; j++) {
+          const a = (2 * Math.PI * j) / lonN;
+          row.push(vert([(s.x || 0) + s.rx * Math.cos(a), s.y, (s.z || 0) + s.rz * Math.sin(a)]));
+        }
+        return row;
+      });
+      for (let i = 0; i < sections.length - 1; i++) {
+        for (let j = 0; j < lonN; j++) {
+          const j2 = (j + 1) % lonN, ym = (sections[i].y + sections[i + 1].y) / 2, am = (2 * Math.PI * (j + 0.5)) / lonN;
+          const mat = typeof matFn === 'function' ? matFn(ym, am) : matFn;
+          addQuad(rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j], mat, part, (cx, cy, cz) => [cx, 0, cz]);
+        }
+      }
+      return rows;
+    }
+
+    function addRingCap(row, y, up, mat, part) {
+      const c0 = vert([0, y, 0]);
+      for (let j = 0; j < row.length; j++) addFaceIdx(c0, row[j], row[(j + 1) % row.length], mat, part, [V[row[j]][0], up ? 1 : -1, V[row[j]][2]]);
+    }
+
+    const CFG = {
+      'iron-man':      { armX: 1.07, armR: 1.18, legX: 1.06, legR: 1.14, hand: [0.050, 0.094, 0.046], thumb: [0.024, 0.045, 0.026], footS: 1.08, bulk: [1.15, 1.09], neckR: 1.08 },
+      'black-panther': { armX: 1.00, armR: 1.02, legX: 1.00, legR: 1.02, hand: [0.046, 0.090, 0.038], thumb: [0.022, 0.043, 0.024], footS: 1.02, bulk: null, neckR: 1.00 },
+      'flash':         { armX: 1.00, armR: 1.00, legX: 1.00, legR: 1.00, hand: [0.044, 0.088, 0.036], thumb: [0.021, 0.041, 0.023], footS: 1.00, bulk: null, neckR: 1.00 },
+      'reverse-flash': { armX: 1.00, armR: 1.00, legX: 1.00, legR: 1.00, hand: [0.044, 0.088, 0.036], thumb: [0.021, 0.041, 0.023], footS: 1.00, bulk: null, neckR: 1.00 },
+      'doctor-doom':   { armX: 1.10, armR: 1.16, legX: 1.07, legR: 1.14, hand: [0.050, 0.092, 0.044], thumb: [0.024, 0.044, 0.026], footS: 1.06, bulk: [1.11, 1.07], neckR: 0.96 }
+    }[id];
+    const HEAD = {
+      'iron-man':      { c: [0, 1.660, 0],     rx: 0.140, ry: 0.176, rz: 0.162, jaw: 0.10 },
+      'black-panther': { c: [0, 1.654, 0],     rx: 0.130, ry: 0.170, rz: 0.152, jaw: 0.16 },
+      'flash':         { c: [0, 1.654, 0],     rx: 0.131, ry: 0.172, rz: 0.154, jaw: 0.20 },
+      'reverse-flash': { c: [0, 1.654, 0],     rx: 0.131, ry: 0.172, rz: 0.154, jaw: 0.20 },
+      'doctor-doom':   { c: [0, 1.652, 0.004], rx: 0.132, ry: 0.172, rz: 0.156, jaw: 0.14 }
+    }[id];
+
+    // Body profile: y, half-width (x), half-depth (z). Bulkier chest for armor.
+    const BASE_BODY = [
+      { y: 0.800, rx: 0.186, rz: 0.122 }, { y: 0.850, rx: 0.190, rz: 0.125 }, { y: 0.900, rx: 0.178, rz: 0.118 },
+      { y: 0.950, rx: 0.170, rz: 0.113 }, { y: 1.010, rx: 0.176, rz: 0.118 }, { y: 1.070, rx: 0.191, rz: 0.127 },
+      { y: 1.130, rx: 0.211, rz: 0.137 }, { y: 1.160, rx: 0.222, rz: 0.142 }, { y: 1.190, rx: 0.231, rz: 0.146 },
+      { y: 1.220, rx: 0.241, rz: 0.150 }, { y: 1.250, rx: 0.250, rz: 0.154 }, { y: 1.280, rx: 0.257, rz: 0.156 },
+      { y: 1.310, rx: 0.261, rz: 0.157 }, { y: 1.335, rx: 0.259, rz: 0.153 }, { y: 1.355, rx: 0.255, rz: 0.149 },
+      { y: 1.372, rx: 0.246, rz: 0.142 }, { y: 1.388, rx: 0.231, rz: 0.131 }, { y: 1.404, rx: 0.207, rz: 0.119 },
+      { y: 1.422, rx: 0.171, rz: 0.104 }, { y: 1.442, rx: 0.124, rz: 0.090 }, { y: 1.458, rx: 0.092, rz: 0.078 }
+    ];
+    const BULK = CFG.bulk;
+    const BODY = BASE_BODY.map((s) => {
+      if (!BULK) return { y: s.y, rx: s.rx, rz: s.rz };
+      const t = Math.max(0, Math.min(1, (s.y - 0.86) / 0.38));
+      const low = 1.04;
+      return { y: s.y, rx: s.rx * (low + (BULK[0] - low) * t), rz: s.rz * (low + (BULK[1] - low) * t) };
+    });
+    function bodyAt(y) {
+      if (y <= BODY[0].y) return BODY[0];
+      for (let i = 0; i < BODY.length - 1; i++) {
+        const a = BODY[i], b = BODY[i + 1];
+        if (y >= a.y && y <= b.y) {
+          const t = (y - a.y) / (b.y - a.y || 1);
+          return { rx: a.rx + (b.rx - a.rx) * t, rz: a.rz + (b.rz - a.rz) * t };
+        }
+      }
+      return BODY[BODY.length - 1];
+    }
+    function bodyZ(x, y, front, pad) {
+      const s = bodyAt(y), k = Math.max(0, 1 - Math.pow(x / s.rx, 2));
+      return (front ? 1 : -1) * (s.rz * Math.sqrt(k) + (pad || 0));
+    }
+
+    const ARM0 = [
+      { x: 0.264, y: 1.360, z: 0.000, r: 0.078 }, { x: 0.288, y: 1.337, z: 0.000, r: 0.094 },
+      { x: 0.316, y: 1.305, z: 0.000, r: 0.095 }, { x: 0.338, y: 1.270, z: 0.000, r: 0.086 },
+      { x: 0.354, y: 1.232, z: 0.002, r: 0.080 }, { x: 0.368, y: 1.170, z: 0.005, r: 0.078 },
+      { x: 0.382, y: 1.110, z: 0.009, r: 0.073 }, { x: 0.392, y: 1.070, z: 0.013, r: 0.067 },
+      { x: 0.404, y: 1.012, z: 0.021, r: 0.070 }, { x: 0.418, y: 0.955, z: 0.031, r: 0.065 },
+      { x: 0.432, y: 0.900, z: 0.042, r: 0.058 }, { x: 0.443, y: 0.850, z: 0.053, r: 0.051 },
+      { x: 0.453, y: 0.815, z: 0.062, r: 0.047 }
+    ];
+    const LEG0 = [
+      { x: 0.096, y: 0.830, z: 0.000, r: 0.108 }, { x: 0.102, y: 0.760, z: 0.003, r: 0.108 },
+      { x: 0.108, y: 0.680, z: 0.008, r: 0.102 }, { x: 0.113, y: 0.600, z: 0.012, r: 0.092 },
+      { x: 0.117, y: 0.530, z: 0.014, r: 0.082 }, { x: 0.120, y: 0.465, z: 0.015, r: 0.073 },
+      { x: 0.122, y: 0.420, z: 0.015, r: 0.067 }, { x: 0.125, y: 0.370, z: 0.011, r: 0.068 },
+      { x: 0.128, y: 0.325, z: 0.007, r: 0.070 }, { x: 0.131, y: 0.280, z: 0.004, r: 0.068 },
+      { x: 0.132, y: 0.235, z: 0.002, r: 0.064 }, { x: 0.133, y: 0.190, z: 0.001, r: 0.060 },
+      { x: 0.134, y: 0.150, z: 0.000, r: 0.057 }, { x: 0.134, y: 0.110, z: 0.000, r: 0.054 },
+      { x: 0.135, y: 0.070, z: 0.000, r: 0.054 }
+    ];
+    const armNodes = ARM0.map((n) => ({ x: n.x * CFG.armX, y: n.y, z: n.z, r: n.r * CFG.armR }));
+    const legNodes = LEG0.map((n) => ({ x: n.x * CFG.legX, y: n.y, z: n.z, r: n.r * CFG.legR }));
+    // Doctor Doom's tunic covers the hips, so slim the hidden top of each leg.
+    if (id === 'doctor-doom') { for (const n of legNodes) { if (n.y > 0.80) { n.r *= 0.82; n.x *= 0.95; } else if (n.y > 0.70) { n.r *= 0.90; } else if (n.y > 0.60) { n.r *= 0.96; } } }
+    const HX = 0.468 * CFG.armX, HY = 0.765, HZ = 0.072;
+
+    const headPart = id === 'iron-man' ? 'helmet' : (id === 'flash' || id === 'reverse-flash') ? 'cowl' : 'mask';
+    const suitPart = (id === 'iron-man' || id === 'doctor-doom') ? 'armor' : 'suit';
+    const torsoMat = id === 'iron-man' ? 'red' : id === 'black-panther' ? 'black' : id === 'flash' ? 'red' : id === 'reverse-flash' ? 'yellow' : 'metal';
+    const beltMat = id === 'iron-man' ? 'gold' : id === 'black-panther' ? 'purple' : id === 'flash' ? 'gold' : id === 'reverse-flash' ? 'red' : 'brass';
+
+    // ---- Torso, belt and neck ----
+    const torsoRows = addLoft(BODY, 32, () => torsoMat, suitPart);
+    addRingCap(torsoRows[0], BODY[0].y, false, torsoMat, suitPart);
+    addRingCap(torsoRows[torsoRows.length - 1], BODY[BODY.length - 1].y, true, torsoMat, suitPart);
+    addLoft([
+      { y: 0.842, rx: bodyAt(0.842).rx + 0.002, rz: bodyAt(0.842).rz + 0.002 },
+      { y: 0.848, rx: bodyAt(0.848).rx + 0.012, rz: bodyAt(0.848).rz + 0.012 },
+      { y: 0.874, rx: bodyAt(0.874).rx + 0.012, rz: bodyAt(0.874).rz + 0.012 },
+      { y: 0.902, rx: bodyAt(0.902).rx + 0.012, rz: bodyAt(0.902).rz + 0.012 },
+      { y: 0.908, rx: bodyAt(0.908).rx + 0.002, rz: bodyAt(0.908).rz + 0.002 }
+    ], 28, () => beltMat, suitPart);
+    addTube([
+      { x: 0, y: 1.43, z: 0, r: 0.086 * CFG.neckR }, { x: 0, y: 1.50, z: 0, r: 0.078 * CFG.neckR }, { x: 0, y: 1.57, z: 0, r: 0.072 * CFG.neckR }
+    ], 16, torsoMat, suitPart, {});
+
+    // ---- Head (colours chosen by character) ----
+    const HC = HEAD.c, HRX = HEAD.rx, HRY = HEAD.ry, HRZ = HEAD.rz;
+    function headZ(x, y, pad) {
+      const k = Math.max(0.02, 1 - Math.pow(x / HRX, 2) - Math.pow((y - HC[1]) / HRY, 2));
+      return HC[2] + HRZ * Math.sqrt(k) + (pad || 0);
+    }
+    let headMatFn = () => 'black';
+    if (id === 'iron-man') headMatFn = (x, y, z) => (z > 0.012 && y > 1.486 && y < 1.752 && Math.abs(x) < Math.min(0.104, 0.064 + 0.36 * (y - 1.486))) ? 'gold' : 'red';
+    else if (id === 'black-panther') headMatFn = () => 'black';
+    else if (id === 'flash') headMatFn = () => 'red';
+    else if (id === 'reverse-flash') headMatFn = () => 'yellow';
+    else if (id === 'doctor-doom') headMatFn = () => 'mask';
+    const HLON = 28, HLAT = 12, headRows = [], latMin = (-74 * Math.PI) / 180, latMax = (87 * Math.PI) / 180;
+    for (let i = 0; i <= HLAT; i++) {
+      const lat = latMin + ((latMax - latMin) * i) / HLAT, cl = Math.cos(lat), sl = Math.sin(lat);
+      const tj = Math.max(0, (-lat - 0.22) / 1.05);
+      const rrx = HRX * cl * (1 - HEAD.jaw * tj * tj), rrz = HRZ * cl * (1 - 0.06 * tj * tj), row = [];
+      for (let j = 0; j < HLON; j++) {
+        const a = (2 * Math.PI * j) / HLON;
+        row.push(vert([rrx * Math.cos(a), HC[1] + HRY * sl, HC[2] + rrz * Math.sin(a)]));
+      }
+      headRows.push(row);
+    }
+    for (let i = 0; i < headRows.length - 1; i++) {
+      for (let j = 0; j < HLON; j++) {
+        const j2 = (j + 1) % HLON, a = headRows[i][j], b = headRows[i][j2], c = headRows[i + 1][j2], d = headRows[i + 1][j];
+        const cx = (V[a][0] + V[b][0] + V[c][0] + V[d][0]) / 4, cy = (V[a][1] + V[b][1] + V[c][1] + V[d][1]) / 4, cz = (V[a][2] + V[b][2] + V[c][2] + V[d][2]) / 4;
+        addQuad(a, b, c, d, headMatFn(cx, cy, cz), headPart, (px, py, pz) => [px, (py - HC[1]) * 0.6, pz - HC[2]]);
+      }
+    }
+    const hBot = vert([0, HC[1] - HRY, HC[2]]), hTop = vert([0, HC[1] + HRY, HC[2]]);
+    const capMat = id === 'iron-man' ? 'red' : id === 'doctor-doom' ? 'mask' : id === 'black-panther' ? 'black' : id === 'flash' ? 'red' : 'yellow';
+    for (let j = 0; j < HLON; j++) {
+      const j2 = (j + 1) % HLON;
+      addFaceIdx(hBot, headRows[0][j], headRows[0][j2], capMat, headPart, [V[headRows[0][j]][0], -1, V[headRows[0][j]][2]]);
+      addFaceIdx(hTop, headRows[headRows.length - 1][j2], headRows[headRows.length - 1][j], capMat, headPart, [V[headRows[headRows.length - 1][j]][0], 1, V[headRows[headRows.length - 1][j]][2]]);
+    }
+
+    // ---- Small helpers for details, rings and chest marks ----
+    function addFrontFan(poly, mat, part) {
+      let cx = 0, cy = 0, cz = 0;
+      for (const p of poly) { cx += p[0]; cy += p[1]; cz += p[2]; }
+      cx /= poly.length; cy /= poly.length; cz /= poly.length;
+      const ci = vert([cx, cy, cz + 0.001]);
+      const idx = poly.map(vert);
+      for (let i = 0; i < idx.length; i++) addFaceIdx(ci, idx[i], idx[(i + 1) % idx.length], mat, part, [0, 0, 1], 0.05);
+    }
+    function plateDisc(cx, cy, rx, ry, z, mat, part, N) {
+      const n = N || 20, pts = [];
+      for (let j = 0; j < n; j++) { const a = (2 * Math.PI * j) / n; pts.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a), z]); }
+      addFrontFan(pts, mat, part);
+    }
+    function ovalFront(side, cx, cy, hw, h, tilt, pad, power, N) {
+      const n = N || 14, pw = power || 0.62, pts = [];
+      for (let i = 0; i <= n; i++) { const t = -1 + (2 * i) / n, x = cx + t * hw; pts.push([x, cy + h * Math.pow(Math.max(0, 1 - t * t), pw) + tilt * t * side, 0]); }
+      for (let i = n - 1; i >= 1; i--) { const t = -1 + (2 * i) / n, x = cx + t * hw; pts.push([x, cy - h * Math.pow(Math.max(0, 1 - t * t), pw) + tilt * t * side, 0]); }
+      return pts.map((p) => [p[0], p[1], headZ(p[0], p[1], pad)]);
+    }
+    function headLine(pts, style) {
+      addLine(pts.map((p) => [p[0], p[1], headZ(p[0], p[1], 0.004)]), (p) => [p[0] / (HRX * HRX), (p[1] - HC[1]) / (HRY * HRY), (p[2] - HC[2]) / (HRZ * HRZ)], style, headPart, {});
+    }
+    function headDisc(x, y, r, mat, part, pad) {
+      const pts = [], n = 10;
+      for (let j = 0; j < n; j++) { const a = (2 * Math.PI * j) / n, px = x + r * Math.cos(a), py = y + r * Math.sin(a); pts.push([px, py, headZ(px, py, pad)]); }
+      addFrontFan(pts, mat, part);
+    }
+    function addTorus(cx, cy, cz, R, r, mat, part, segM, segm) {
+      const rows = [];
+      for (let i = 0; i < segM; i++) {
+        const a = (2 * Math.PI * i) / segM, ca = Math.cos(a), sa = Math.sin(a), row = [];
+        for (let j = 0; j < segm; j++) { const b = (2 * Math.PI * j) / segm, cb = Math.cos(b), sb = Math.sin(b); row.push(vert([cx + (R + r * cb) * ca, cy + (R + r * cb) * sa, cz + r * sb])); }
+        rows.push(row);
+      }
+      for (let i = 0; i < segM; i++) {
+        const i2 = (i + 1) % segM;
+        for (let j = 0; j < segm; j++) { const j2 = (j + 1) % segm; addQuad(rows[i][j], rows[i][j2], rows[i2][j2], rows[i2][j], mat, part, (px, py, pz) => [px - cx, py - cy, pz - cz]); }
+      }
+    }
+    function addPrismPoly(pts2, mapPt, thick, mat, part) {
+      let cu = 0, cv = 0; pts2.forEach((p) => { cu += p[0]; cv += p[1]; }); cu /= pts2.length; cv /= pts2.length;
+      const f3 = pts2.map((p) => mapPt(p[0], p[1], thick / 2)), b3 = pts2.map((p) => mapPt(p[0], p[1], -thick / 2));
+      const fIdx = f3.map(vert), bIdx = b3.map(vert), fc = vert(mapPt(cu, cv, thick / 2)), bc = vert(mapPt(cu, cv, -thick / 2)), c3 = mapPt(cu, cv, 0);
+      for (let i = 0; i < pts2.length; i++) {
+        const j = (i + 1) % pts2.length;
+        addFaceIdx(fc, fIdx[i], fIdx[j], mat, part, [0, 0, 1]);
+        addFaceIdx(bc, bIdx[i], bIdx[j], mat, part, [0, 0, -1]);
+        const m3 = [(f3[i][0] + f3[j][0] + b3[i][0] + b3[j][0]) / 4, (f3[i][1] + f3[j][1] + b3[i][1] + b3[j][1]) / 4, (f3[i][2] + f3[j][2] + b3[i][2] + b3[j][2]) / 4];
+        addQuad(fIdx[i], fIdx[j], bIdx[j], bIdx[i], mat, part, [m3[0] - c3[0], m3[1] - c3[1], m3[2] - c3[2]]);
+      }
+    }
+    function addEarBolt(s, rev, mat) {
+      const raw = [[0, 0.012], [0.044, 0.032], [0.030, 0.042], [0.072, 0.062], [0.028, 0.062], [0.018, 0.044], [0.0, 0.036]];
+      const bx = s * 0.126, by = 1.678, bz = -0.004;
+      const mapPt = rev
+        ? (u, v, off) => [bx + s * u * 0.78, by + v - u * 0.34, bz - u * 1.20 + off]
+        : (u, v, off) => [bx + s * u * 0.95, by + v, bz + off];
+      addPrismPoly(raw, mapPt, 0.018, mat, 'cowl');
+    }
+    function nodeAt(nodes, y) {
+      if (y >= nodes[0].y) return nodes[0];
+      for (let i = 0; i < nodes.length - 1; i++) {
+        const a = nodes[i], b = nodes[i + 1];
+        if (y <= a.y && y >= b.y) {
+          const t = (a.y - y) / (a.y - b.y || 1);
+          return { x: a.x + (b.x - a.x) * t, y: y, z: a.z + (b.z - a.z) * t, r: a.r + (b.r - a.r) * t };
+        }
+      }
+      return nodes[nodes.length - 1];
+    }
+    function sideLimb(nodes, s) { return nodes.map((n) => ({ x: s * n.x, y: n.y, z: n.z, r: n.r })); }
+    function limbRing(nodes, y, side, style, part, grow, n) {
+      const q = nodeAt(nodes, y), r = q.r * (grow || 1.006), N = n || 18, pts = [], normals = [];
+      for (let j = 0; j < N; j++) {
+        const a = (2 * Math.PI * j) / N, c = Math.cos(a), s = Math.sin(a);
+        pts.push([side * q.x + r * c, y, q.z + r * s]);
+        normals.push([c, 0, s]);
+      }
+      addLine(pts, normals, style, part, { closed: true });
+    }
+    function limbStripe(nodes, side, ang, y0, y1, style, part, steps) {
+      const pts = [], normals = [], N = steps || 10, c = Math.cos(ang), s = Math.sin(ang);
+      for (let i = 0; i <= N; i++) {
+        const y = y0 + ((y1 - y0) * i) / N, q = nodeAt(nodes, y), r = q.r * 1.007;
+        pts.push([side * q.x + r * c, y, q.z + r * s]);
+        normals.push([c, 0, s]);
+      }
+      addLine(pts, normals, style, part, {});
+    }
+    function torsoLine(xy, front, style, part, pad) {
+      const pts = xy.map((p) => [p[0], p[1], bodyZ(p[0], p[1], front, pad || 0.004)]);
+      addLine(pts, (p) => { const s = bodyAt(p[1]); return [p[0] / (s.rx * s.rx), 0, p[2] / (s.rz * s.rz)]; }, style, part, {});
+    }
+    function torsoRing(y, grow, style, part) {
+      const s = bodyAt(y), N = 36, pts = [], normals = [];
+      for (let j = 0; j < N; j++) { const a = (2 * Math.PI * j) / N; pts.push([(s.rx + grow) * Math.cos(a), y, (s.rz + grow) * Math.sin(a)]); normals.push([Math.cos(a), 0, Math.sin(a)]); }
+      addLine(pts, normals, style, part, { closed: true });
+    }
+    function chestDisc(cy, R, mat, pad, part, rings) {
+      const N = 28, center = vert([0, cy, bodyZ(0, cy, true, pad)]);
+      let prev = null;
+      for (let k = 1; k <= rings; k++) {
+        const rr = (R * k) / rings, row = [];
+        for (let j = 0; j < N; j++) { const a = (2 * Math.PI * j) / N, x = rr * Math.cos(a), y = cy + rr * Math.sin(a); row.push(vert([x, y, bodyZ(x, y, true, pad)])); }
+        for (let j = 0; j < N; j++) {
+          const j2 = (j + 1) % N;
+          if (!prev) addFaceIdx(center, row[j], row[j2], mat, part, [0, 0, 1], 0.05);
+          else addQuad(prev[j], prev[j2], row[j2], row[j], mat, part, [0, 0, 1], 0.05);
+        }
+        prev = row;
+      }
+    }
+    function chestFan(pts2, mat, pad, part) {
+      let gx = 0, gy = 0; pts2.forEach((p) => { gx += p[0]; gy += p[1]; }); gx /= pts2.length; gy /= pts2.length;
+      const ci = vert([gx, gy, bodyZ(gx, gy, true, pad + 0.010)]);
+      const idx = pts2.map((p) => vert([p[0], p[1], bodyZ(p[0], p[1], true, pad)]));
+      for (let i = 0; i < idx.length; i++) addFaceIdx(ci, idx[i], idx[(i + 1) % idx.length], mat, part, [0, 0, 1], 0.05);
+    }
+
+    // ---- Face and head details ----
+    if (id === 'iron-man') {
+      for (const s of [-1, 1]) {
+        addTube([{ x: s * 0.132, y: 1.655, z: 0.006, r: 0.040 }, { x: s * 0.158, y: 1.655, z: 0.006, r: 0.034 }, { x: s * 0.168, y: 1.655, z: 0.006, r: 0.020 }], 14, 'gold', 'helmet', { capEnd: true });
+        addFrontFan(ovalFront(s, s * 0.058, 1.671, 0.040, 0.0115, 0.006, 0.007, 0.55, 16), 'dark', 'helmet');
+        addFrontFan(ovalFront(s, s * 0.058, 1.671, 0.033, 0.0068, 0.006, 0.011, 0.55, 16), 'eye', 'helmet');
+      }
+      addFrontFan(ovalFront(1, 0, 1.548, 0.031, 0.0052, 0, 0.010, 0.5, 16), 'dark', 'helmet');
+    } else if (id === 'black-panther') {
+      for (const s of [-1, 1]) {
+        addTube([{ x: s * 0.086, y: 1.756, z: -0.010, r: 0.048 }, { x: s * 0.106, y: 1.822, z: -0.016, r: 0.032 }, { x: s * 0.118, y: 1.878, z: -0.022, r: 0.006 }], 10, 'black', 'mask', { capEnd: true });
+        addFrontFan(ovalFront(s, s * 0.058, 1.670, 0.046, 0.026, 0.016, 0.010, 0.62, 16), 'lens', 'mask');
+      }
+    } else if (id === 'flash' || id === 'reverse-flash') {
+      const rev = id === 'reverse-flash';
+      for (const s of [-1, 1]) {
+        addFrontFan(ovalFront(s, s * 0.058, 1.670, 0.049, 0.029, 0.014, 0.007, 0.62, 16), 'dark', 'cowl');
+        addFrontFan(ovalFront(s, s * 0.058, 1.670, 0.044, 0.025, 0.014, 0.011, 0.62, 16), rev ? 'eye' : 'lens', 'cowl');
+        addEarBolt(s, rev, 'gold');
+      }
+    } else if (id === 'doctor-doom') {
+      for (const s of [-1, 1]) {
+        addFrontFan(ovalFront(s, s * 0.052, 1.669, 0.035, 0.019, 0.010, 0.008, 0.62, 14), 'eye', 'mask');
+        headLine([[s * 0.016, 1.702], [s * 0.062, 1.697], [s * 0.094, 1.680]], 'ridge');
+        headLine([[s * 0.084, 1.632], [s * 0.072, 1.586], [s * 0.050, 1.552]], 'ridge');
+      }
+      for (let i = 0; i < 4; i++) addFrontFan(ovalFront(1, 0, 1.562 - i * 0.013, 0.050 - i * 0.007, 0.0046, 0, 0.009, 0.5, 14), 'eye', 'mask');
+      headLine([[0, 1.712], [0, 1.664], [0, 1.600]], 'ridge');
+      for (const s of [-1, 1]) {
+        for (const q of [[0.098, 1.735], [0.115, 1.665], [0.104, 1.590], [0.070, 1.520]]) headDisc(s * q[0], q[1], 0.0075, 'brass', 'mask', 0.005);
+      }
+    }
+
+    // ---- Chest pieces that sit on the surface ----
+    if (id === 'iron-man') {
+      chestDisc(1.258, 0.074, 'dark', 0.010, 'reactor', 2);
+      chestDisc(1.258, 0.058, 'emit', 0.014, 'reactor', 2);
+      chestDisc(1.258, 0.042, 'silver', 0.018, 'reactor', 1);
+      chestDisc(1.258, 0.025, 'emitW', 0.022, 'reactor', 1);
+    } else if (id === 'flash' || id === 'reverse-flash') {
+      const rev = id === 'reverse-flash';
+      if (!rev) chestDisc(1.262, 0.100, 'white', 0.006, 'emblem', 2);
+      const bolt = [[0.018, 0.086], [-0.048, 0.006], [-0.012, 0.006], [-0.040, -0.086], [0.050, -0.006], [0.010, -0.006]];
+      const sc = rev ? 1.25 : 1.02;
+      chestFan(bolt.map((p) => [p[0] * sc, 1.262 + p[1] * sc]), rev ? 'red' : 'gold', rev ? 0.008 : 0.011, 'emblem');
+    } else if (id === 'doctor-doom') {
+      chestDisc(0.876, 0.042, 'brass', 0.020, 'armor', 1);
+    }
+
+    // ---- Arms, hands, legs and feet ----
+    const armMat = id === 'iron-man' ? ((y) => (y > 1.272 ? 'red' : (y > 1.135 ? 'gold' : 'red')))
+      : id === 'reverse-flash' ? ((y) => (y > 0.838 ? 'yellow' : 'red'))
+      : id === 'doctor-doom' ? (() => 'metalD')
+      : (id === 'black-panther' ? (() => 'black') : (() => 'red'));
+    const legMat = id === 'iron-man' ? ((y) => (y > 0.58 && y < 0.78 ? 'gold' : 'red'))
+      : id === 'reverse-flash' ? ((y) => (y > 0.30 ? 'yellow' : 'red'))
+      : id === 'doctor-doom' ? (() => 'metal')
+      : (id === 'black-panther' ? (() => 'black') : (() => 'red'));
+    const handMat = id === 'iron-man' ? 'red' : id === 'black-panther' ? 'black' : id === 'doctor-doom' ? 'metal' : 'red';
+
+    for (const s of [-1, 1]) {
+      addTube(sideLimb(armNodes, s), 14, armMat, suitPart, {});
+      addEllipsoid([s * HX, HY, HZ], CFG.hand, 7, 16, handMat, suitPart);
+      addEllipsoid([s * 0.432 * CFG.armX, 0.797, 0.096], CFG.thumb, 5, 10, handMat, suitPart);
+      addTube(sideLimb(legNodes, s), 14, legMat, suitPart, {});
+      addEllipsoid([s * 0.136 * CFG.legX, 0.048, 0.072], [0.072 * CFG.footS, 0.050 * CFG.footS, 0.146 * CFG.footS], 7, 16, handMat, suitPart);
+      if (id === 'iron-man' || id === 'doctor-doom') {
+        addEllipsoid([s * (id === 'iron-man' ? 0.322 : 0.318), id === 'iron-man' ? 1.352 : 1.368, 0], id === 'iron-man' ? [0.108, 0.084, 0.110] : [0.118, 0.088, 0.112], 7, 16, id === 'iron-man' ? 'red' : 'metal', 'armor');
+      }
+      if (id === 'flash' || id === 'reverse-flash') {
+        const q1 = nodeAt(armNodes, 0.868), q2 = nodeAt(armNodes, 0.838);
+        addTube([{ x: s * q1.x, y: 0.868, z: q1.z, r: q1.r + 0.007 }, { x: s * q2.x, y: 0.838, z: q2.z, r: q2.r + 0.007 }], 14, 'gold', 'suit', {});
+        const g1 = nodeAt(legNodes, 0.334), g2 = nodeAt(legNodes, 0.300);
+        addTube([{ x: s * g1.x, y: 0.334, z: g1.z, r: g1.r + 0.008 }, { x: s * g2.x, y: 0.300, z: g2.z, r: g2.r + 0.008 }], 14, 'gold', 'suit', {});
+      }
+      if (id === 'doctor-doom') {
+        const gs = [[1.065, 0.016], [1.015, 0.010], [0.955, 0.012], [0.895, 0.012], [0.845, 0.014], [0.818, 0.010]];
+        addTube(gs.map((g) => { const q = nodeAt(armNodes, g[0]); return { x: s * q.x, y: g[0], z: q.z, r: q.r + g[1] }; }), 14, 'metal', 'gauntlets', {});
+        const b1 = nodeAt(armNodes, 0.948), b2 = nodeAt(armNodes, 0.928);
+        addTube([{ x: s * b1.x, y: 0.948, z: b1.z, r: b1.r + 0.018 }, { x: s * b2.x, y: 0.928, z: b2.z, r: b2.r + 0.018 }], 14, 'brass', 'gauntlets', {});
+      }
+    }
+
+    // ---- Special pieces ----
+    if (id === 'black-panther') {
+      for (let i = -3; i <= 3; i++) {
+        const a = i * 0.30, x = Math.sin(a) * 0.155, y0 = 1.415;
+        addTube([
+          { x: x, y: y0, z: bodyZ(x, y0, true, 0.008), r: 0.012 },
+          { x: x * 1.04, y: 1.355, z: bodyZ(x * 1.04, 1.355, true, 0.012), r: 0.0125 },
+          { x: x * 1.07, y: 1.305, z: bodyZ(x * 1.07, 1.305, true, 0.014), r: 0.003 }
+        ], 8, 'silver', 'claws', { capEnd: true });
+      }
+      for (const s of [-1, 1]) {
+        for (let k = -1; k <= 1; k++) {
+          const bx = s * HX + k * 0.018, bz = HZ + 0.034;
+          addTube([{ x: bx, y: 0.738, z: bz, r: 0.008 }, { x: bx + k * 0.004, y: 0.694, z: bz + 0.018, r: 0.006 }, { x: bx + k * 0.005, y: 0.654, z: bz + 0.026, r: 0.0025 }], 8, 'silver', 'claws', { capEnd: true });
+        }
+      }
+    }
+    if (id === 'flash' || id === 'reverse-flash') {
+      const rev = id === 'reverse-flash';
+      const rcx = HX, rcy = HY - 0.012, rcz = HZ + CFG.hand[2] - 0.012;
+      addTorus(rcx, rcy, rcz, 0.024, 0.0075, 'gold', 'ring', 14, 8);
+      addEllipsoid([rcx, rcy + 0.024, rcz + 0.004], [0.010, 0.010, 0.008], 4, 8, rev ? 'eye' : 'white', 'ring');
+    }
+    if (id === 'iron-man') {
+      for (const s of [-1, 1]) {
+        const zf = HZ + CFG.hand[2], cyh = HY - 0.016;
+        plateDisc(s * HX, cyh, 0.038, 0.038, zf - 0.006, 'dark', 'repulsors', 22);
+        plateDisc(s * HX, cyh, 0.030, 0.030, zf - 0.002, 'emit', 'repulsors', 20);
+        plateDisc(s * HX, cyh, 0.015, 0.015, zf + 0.002, 'emitW', 'repulsors', 14);
+        const fx = s * 0.136 * CFG.legX, fry = 0.050 * CFG.footS, frz = 0.146 * CFG.footS;
+        const vy = 0.082, k = Math.sqrt(Math.max(0.05, 1 - Math.pow((vy - 0.048) / fry, 2))), vz = 0.072 + frz * k * 0.985;
+        plateDisc(fx, vy, 0.043, 0.017, vz + 0.003, 'dark', 'thrusters', 18);
+        plateDisc(fx, vy, 0.032, 0.010, vz + 0.006, 'emit', 'thrusters', 16);
+        plateDisc(fx, vy, 0.016, 0.0045, vz + 0.009, 'emitW', 'thrusters', 10);
+      }
+    }
+
+    // ---- Doctor Doom: green tunic skirt, long cloak and pointed hood ----
+    if (id === 'doctor-doom') {
+      addLoft([
+        { y: 0.545, rx: 0.314, rz: 0.216 },
+        { y: 0.575, rx: 0.302, rz: 0.208 },
+        { y: 0.640, rx: 0.286, rz: 0.196 },
+        { y: 0.710, rx: 0.266, rz: 0.182 },
+        { y: 0.780, rx: 0.246, rz: 0.170 },
+        { y: 0.845, rx: 0.228, rz: 0.158 }
+      ], 28, (ym) => (ym < 0.576 ? 'brass' : 'green'), 'armor');
+
+      // Cloak: two-sided curved cloth sheet behind the body.
+      const prof = [
+        { y: 1.470, w: 0.300, zb: -0.100, zf: 0.000 },
+        { y: 1.380, w: 0.365, zb: -0.190, zf: 0.010 },
+        { y: 1.240, w: 0.425, zb: -0.205, zf: 0.030 },
+        { y: 1.050, w: 0.480, zb: -0.235, zf: 0.060 },
+        { y: 0.820, w: 0.540, zb: -0.255, zf: 0.080 },
+        { y: 0.580, w: 0.595, zb: -0.250, zf: 0.095 },
+        { y: 0.360, w: 0.640, zb: -0.225, zf: 0.110 },
+        { y: 0.150, w: 0.675, zb: -0.195, zf: 0.125 }
+      ];
+      const CN = 12, grid = [];
+      for (let i = 0; i < prof.length; i++) {
+        const pr = prof[i], row = [];
+        for (let j = 0; j <= CN; j++) {
+          const t = (j / CN) * 2 - 1;
+          const wave = i === prof.length - 1 ? -0.024 * Math.abs(Math.sin(t * Math.PI * 3)) : 0;
+          row.push(vert([t * pr.w, pr.y + wave, pr.zb + (pr.zf - pr.zb) * t * t]));
+        }
+        grid.push(row);
+      }
+      for (let i = 0; i < grid.length - 1; i++) {
+        for (let j = 0; j < CN; j++) {
+          addQuad(grid[i][j], grid[i][j + 1], grid[i + 1][j + 1], grid[i + 1][j], 'green', 'cloak', [0, 0, -1]);
+          addQuad(grid[i][j], grid[i][j + 1], grid[i + 1][j + 1], grid[i + 1][j], 'greenD', 'cloak', [0, 0, 1]);
+        }
+      }
+
+      // Hood: open at the face, pointed at the top, gold trim at the opening.
+      const hcH = [0, 1.650, -0.020], hrx = 0.188, hry = 0.220, hrz = 0.194;
+      const HN = 9, HM = 22, latT = (86 * Math.PI) / 180, latB = (-34 * Math.PI) / 180, hGrid = [];
+      for (let i = 0; i <= HN; i++) {
+        const lat = latT + ((latB - latT) * i) / HN, t = i / HN, cl = Math.cos(lat), sl = Math.sin(lat);
+        const open = 0.08 + (1.04 - 0.08) * Math.pow(t, 0.85), aL = Math.PI / 2 + open, aR = Math.PI / 2 - open + 2 * Math.PI, row = [];
+        for (let j = 0; j <= HM; j++) {
+          const a = aL + ((aR - aL) * j) / HM;
+          row.push(vert([hrx * cl * Math.cos(a), hcH[1] + hry * sl, hcH[2] + hrz * cl * Math.sin(a)]));
+        }
+        hGrid.push(row);
+      }
+      for (let i = 0; i < HN; i++) {
+        for (let j = 0; j < HM; j++) {
+          addQuad(hGrid[i][j], hGrid[i][j + 1], hGrid[i + 1][j + 1], hGrid[i + 1][j], 'green', 'hood', (cx, cy, cz) => [cx, (cy - hcH[1]) * 0.5, cz - hcH[2]]);
+          addQuad(hGrid[i][j], hGrid[i][j + 1], hGrid[i + 1][j + 1], hGrid[i + 1][j], 'greenD', 'hood', (cx, cy, cz) => [-cx, -(cy - hcH[1]) * 0.5, -(cz - hcH[2])]);
+        }
+      }
+      const apex = vert([0, 1.900, -0.040]);
+      for (let j = 0; j < HM; j++) {
+        addFaceIdx(apex, hGrid[0][j], hGrid[0][j + 1], 'green', 'hood', [0, 1, 0]);
+        addFaceIdx(apex, hGrid[0][j], hGrid[0][j + 1], 'greenD', 'hood', [0, -1, 0]);
+      }
+      for (const jE of [0, HM]) {
+        const pts = hGrid.map((row) => V[row[jE]]);
+        addLine(pts, (p) => [-p[0], 1.64 - p[1], 0.12 - p[2]], 'hoodTrim', 'hood', {});
+      }
+    }
+
+    // ---- Panel lines and trim ----
+    if (id === 'iron-man') {
+      const xh = bodyAt(1.150).rx * 0.96;
+      for (const front of [true, false]) {
+        torsoLine([[-xh, 1.150], [-xh * 0.5, 1.150], [0, 1.150], [xh * 0.5, 1.150], [xh, 1.150]], front, 'panel', 'armor', 0.004);
+        for (const s of [-1, 1]) torsoLine([[s * 0.105, 1.365], [s * 0.105, 1.270], [s * 0.105, 1.150]], front, 'panel', 'armor', 0.004);
+      }
+      for (const s of [-1, 1]) {
+        limbRing(armNodes, 1.075, s, 'panel', 'armor', 1.008, 18);
+        limbRing(legNodes, 0.515, s, 'panel', 'armor', 1.008, 18);
+        limbRing(legNodes, 0.303, s, 'panel', 'armor', 1.008, 18);
+      }
+    } else if (id === 'black-panther') {
+      torsoRing(0.845, 0.016, 'trim', 'suit');
+      torsoRing(0.905, 0.016, 'trim', 'suit');
+      for (const s of [-1, 1]) {
+        torsoLine([[s * 0.125, 1.350], [s * 0.125, 1.240], [s * 0.125, 1.120], [s * 0.125, 1.000], [s * 0.125, 0.925]], true, 'trim', 'suit', 0.004);
+        limbRing(armNodes, 0.842, s, 'trim', 'suit', 1.008, 18);
+        limbRing(legNodes, 0.305, s, 'trim', 'suit', 1.008, 18);
+        for (const ang of [0, Math.PI]) {
+          limbStripe(armNodes, s, ang, 1.285, 0.855, 'trim', 'suit', 10);
+          limbStripe(legNodes, s, ang, 0.785, 0.105, 'trim', 'suit', 12);
+        }
+      }
+    } else if (id === 'doctor-doom') {
+      const xh = bodyAt(1.155).rx * 0.95;
+      for (const front of [true, false]) {
+        torsoLine([[-xh, 1.155], [-xh * 0.5, 1.155], [0, 1.155], [xh * 0.5, 1.155], [xh, 1.155]], front, 'armorSeam', 'armor', 0.004);
+        for (const s of [-1, 1]) torsoLine([[s * 0.175, 1.340], [s * 0.155, 1.250], [s * 0.130, 1.155]], front, 'armorSeam', 'armor', 0.004);
+      }
+      torsoLine([[0, 1.395], [0, 1.300], [0, 1.200], [0, 1.155]], true, 'armorSeam', 'armor', 0.004);
+      for (const s of [-1, 1]) {
+        limbRing(armNodes, 1.075, s, 'armorSeam', 'armor', 1.008, 18);
+        limbRing(legNodes, 0.515, s, 'armorSeam', 'armor', 1.008, 18);
+      }
+    }
+
+    return { verts: V, faces: faces, lines: lines };
+  }
+
+  function heroSolid(id) {
+    if (!HERO_MESH[id]) HERO_MESH[id] = buildHeroSolid(id);
+    return HERO_MESH[id];
+  }
+
+  function modelFor(hero) {
+    if (!MODELS[hero.id]) {
+      OUT.length = 0;
+      SEGS = OUT;
+      hero.build();
+      MODELS[hero.id] = OUT.slice();
+      SEGS = null;
+    }
+    return MODELS[hero.id];
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3D-print files (.stl, binary). All sizes in millimetres.
+  // These are simple stand-in shapes made in the browser, not exact film designs.
+  // ---------------------------------------------------------------------------
+  function revolve(profile, seg) {
+    const tris = [];
+    const P = (i, j) => {
+      const r = profile[i][0], y = profile[i][1];
+      const a = (Math.PI * 2 * j) / seg;
+      return [r * Math.cos(a), y, r * Math.sin(a)];
+    };
+    for (let i = 0; i < profile.length - 1; i++) {
+      for (let j = 0; j < seg; j++) {
+        const a = P(i, j), b = P(i, j + 1), c = P(i + 1, j + 1), d = P(i + 1, j);
+        if (profile[i][0] > 0) tris.push([a, d, c]);
+        if (profile[i][0] > 0) tris.push([a, c, b]);
+        if (profile[i + 1][0] > 0 && profile[i][0] === 0) tris.push([a, c, b]);
+        if (profile[i][0] > 0 && profile[i + 1][0] === 0) tris.push([a, d, c]);
+      }
+    }
+    return tris;
+  }
+
+  // Hollow ellipsoid shell, cut at latMin (degrees). Closed at the top.
+  function ellipsoidShell(rx, ry, rz, latMin, thick, nLat, nLon) {
+    const tris = [];
+    const lo = (latMin * Math.PI) / 180;
+    const pt = (i, j, inner) => {
+      const lat = lo + ((Math.PI / 2 - lo) * i) / nLat;
+      const lon = (Math.PI * 2 * j) / nLon;
+      const k = inner ? 1 : 0;
+      return [(rx - k * thick) * Math.cos(lat) * Math.cos(lon), (ry - k * thick) * Math.sin(lat), (rz - k * thick) * Math.cos(lat) * Math.sin(lon)];
+    };
+    const quad = (a, b, c, d) => { tris.push([a, b, c]); tris.push([a, c, d]); };
+    for (let i = 0; i < nLat; i++) {
+      for (let j = 0; j < nLon; j++) {
+        quad(pt(i, j, false), pt(i, j + 1, false), pt(i + 1, j + 1, false), pt(i + 1, j, false));
+        quad(pt(i, j + 1, true), pt(i, j, true), pt(i + 1, j, true), pt(i + 1, j + 1, true));
+      }
+    }
+    for (let j = 0; j < nLon; j++) {
+      quad(pt(0, j, false), pt(0, j + 1, false), pt(0, j + 1, true), pt(0, j, true));
+    }
+    return tris;
+  }
+
+  const DISC = [[0, 0], [26, 0], [28, 6], [28, 12], [22, 15], [0, 15]];
+  const CUP = [[0, 0], [30, 0], [32, 6], [32, 14], [24, 16], [18, 22], [0, 22]];
+  const COLLAR = [[0, 0], [42, 0], [46, 8], [46, 20], [38, 22], [0, 22]];
+  const FANG = [[0, 0], [7, 0], [7, 6], [5, 30], [2, 46], [0, 52]];
+  const BAND = [[0, 0], [17, 0], [17, 6], [11, 9], [9, 28], [13, 30], [13, 36], [7, 38], [7, 46], [0, 46]];
+  const CARTRIDGE = [[0, 0], [10, 0], [14, 4], [14, 46], [10, 50], [6, 50], [6, 58], [0, 58]];
+  const BELT = [[0, 0], [84, 0], [98, 6], [103, 18], [98, 30], [84, 36], [0, 36]];
+  const RING = [[13, 0], [22, 0], [24, 3], [24, 9], [22, 12], [13, 12], [11, 9], [11, 3], [13, 0]];
+  const BRACER = [[0, 0], [34, 0], [36, 6], [34, 60], [28, 64], [0, 64]];
+
+  function stlFor(hero, partId) {
+    const key = hero.id + ':' + partId;
+    if (key === 'spider-man:mask' || key === 'black-panther:mask') return ellipsoidShell(92, 108, 100, -58, 3, 24, 48);
+    if (key === 'spider-man:suit') return ellipsoidShell(118, 150, 82, -40, 4, 26, 56);
+    if (key === 'spider-man:shooter') return revolve(BAND, 48);
+    if (key === 'spider-man:fluid') return revolve(CARTRIDGE, 44);
+    if (key === 'spider-man:belt') return revolve(BELT, 56);
+    if (key === 'iron-man:helmet') return ellipsoidShell(96, 112, 104, -60, 3, 24, 44);
+    if (key === 'iron-man:armor' || key === 'black-panther:suit' || key === 'flash:suit' || key === 'reverse-flash:suit') {
+      return ellipsoidShell(118, 150, 82, -40, 4, 26, 52);
+    }
+    if (key === 'iron-man:reactor') return revolve(DISC, 40);
+    if (key === 'iron-man:repulsors') return revolve(CUP, 40);
+    if (key === 'iron-man:thrusters') return revolve(COLLAR, 44);
+    if (key === 'black-panther:claws') return revolve(FANG, 32);
+    if (key === 'flash:cowl' || key === 'reverse-flash:cowl') return ellipsoidShell(92, 110, 100, -62, 3, 24, 44);
+    if (key === 'flash:emblem' || key === 'reverse-flash:emblem') return revolve(DISC, 40);
+    if (key === 'flash:ring' || key === 'reverse-flash:ring') return revolve(RING, 40);
+    if (key === 'doctor-doom:mask') return ellipsoidShell(88, 108, 96, -55, 3, 22, 40);
+    if (key === 'doctor-doom:hood') return ellipsoidShell(104, 124, 110, -40, 3, 22, 40);
+    if (key === 'doctor-doom:cloak') return ellipsoidShell(130, 150, 90, -50, 3, 18, 40);
+    if (key === 'doctor-doom:armor') return ellipsoidShell(122, 152, 86, -40, 4, 26, 52);
+    if (key === 'doctor-doom:gauntlets') return revolve(BRACER, 40);
+    return ellipsoidShell(92, 108, 100, -58, 3, 24, 48);
+  }
+
+  function trianglesToStl(tris) {
+    const n = tris.length;
+    const buf = new ArrayBuffer(84 + n * 50);
+    const dv = new DataView(buf);
+    const head = new TextEncoder().encode('J.A.R.V.I.S. hologram print file - simple stand-in shape, size in mm');
+    new Uint8Array(buf, 0, 80).set(head.slice(0, 80));
+    dv.setUint32(80, n, true);
+    let o = 84;
+    for (const t of tris) {
+      const [a, b, c] = t;
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l; ny /= l; nz /= l;
+      dv.setFloat32(o, nx, true); dv.setFloat32(o + 4, ny, true); dv.setFloat32(o + 8, nz, true);
+      o += 12;
+      for (const p of [a, b, c]) {
+        dv.setFloat32(o, p[0], true); dv.setFloat32(o + 4, p[1], true); dv.setFloat32(o + 8, p[2], true);
+        o += 12;
+      }
+      dv.setUint16(o, 0, true);
+      o += 2;
+    }
+    return buf;
+  }
+
+  function downloadPart(hero, partId) {
+    const part = hero.parts.find((p) => p.id === partId) || hero.parts[0];
+    const blob = new Blob([trianglesToStl(stlFor(hero, part.id))], { type: 'model/stl' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = hero.file + '-' + part.file + '.stl';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    setInfo('Saved ' + hero.file + '-' + part.file + '.stl (' + hero.name + ', ' + part.name + '). Open it in your 3D printer software.');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Real record panel (built-in facts + live Wikipedia text and picture)
+  // ---------------------------------------------------------------------------
+  const WIKI = {};
+
+  function loadWiki(heroId) {
+    const rec = WIKI[heroId] || (WIKI[heroId] = { state: 'loading', data: null, at: 0 });
+    if (rec.state === 'ok') return;
+    if (rec.state === 'fail' && Date.now() - rec.at < 60000) return;
+    rec.state = 'loading';
+    rec.at = Date.now();
+    const done = (ok, data) => {
+      rec.state = ok ? 'ok' : 'fail';
+      rec.data = ok ? data : null;
+      rec.at = Date.now();
+      if (current && current.id === heroId) renderFile();
+    };
+    fetch('/api/hero?id=' + encodeURIComponent(heroId), { headers: { 'ngrok-skip-browser-warning': '1' } })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('status ' + r.status))))
+      .then((d) => done(Boolean(d && d.ok), d))
+      .catch(() => done(false, null));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Viewer
+  // ---------------------------------------------------------------------------
+  let root = null, canvas = null, ctx = null, infoEl = null, chipsEl = null, dlBtn = null;
+  let heroEls = null, subEl = null, fileEl = null, fileBtn = null;
+  let handBtn = null, handCam = null, handVideo = null, handStateEl = null, handOn = false;
+  let arBtn = null, arFollowBtn = null, arVideo = null;
+  let arOn = false, arStream = null, arMirror = true, arFollow = false;
+  let arX = 0.5, arY = 0.56, arSize = 1;
+  let open = false, raf = 0, lastT = 0;
+  let yaw = -0.5, pitch = 0.08, zoom = 1, autoSpin = true, selected = null;
+  let current = HEROES[0];
+  let w = 0, h = 0, dpr = 1;
+  // Pixel budget keeps the canvas light on big or high-density screens. Quality drops if frames get slow.
+  const PIXEL_BUDGET = 1000000;
+  let quality = 1, slowFrames = 0, fastFrames = 0;
+  let bgGrad = null, poolGrad = null, poolRad = 0, poolHero = '';
+  const pointers = new Map();
+  let pinchDist = 0;
+  let infoReserve = 38;
+
+  function buildDom() {
+    root = document.createElement('div');
+    root.id = 'holo';
+    root.hidden = true;
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', 'J.A.R.V.I.S. hologram viewer');
+    root.innerHTML =
+      '<div class="holo-head">' +
+        '<div class="holo-title"><span class="holo-dot"></span>J.A.R.V.I.S.<span class="holo-sub" id="holo-sub">HOLOGRAM FILE</span></div>' +
+        '<div id="holo-heroes" class="holo-heroes" role="tablist" aria-label="Characters"></div>' +
+        '<div class="holo-head-btns">' +
+          '<button id="holo-file-toggle" type="button" aria-expanded="false">Real file</button>' +
+          '<button id="holo-close" type="button" aria-label="Close the hologram">Close</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="holo-stage">' +
+        '<video id="holo-ar-video" class="holo-ar-video" playsinline muted hidden></video>' +
+        '<canvas id="holo-canvas" aria-label="3D hologram. Drag to turn it."></canvas>' +
+        '<div id="holo-handcam" class="holo-handcam" hidden>' +
+          '<video id="holo-hand-video" playsinline muted></video>' +
+          '<span id="holo-hand-state" class="holo-hand-state" role="status"></span>' +
+        '</div>' +
+        '<p id="holo-info" class="holo-info" role="status">Drag to turn · pinch or scroll to zoom · tap a part</p>' +
+        '<aside id="holo-file" class="holo-file" hidden aria-label="Real record">' +
+          '<div class="holo-file-head"><span>REAL RECORD</span><span id="holo-file-src"></span></div>' +
+          '<h3 id="holo-file-name"></h3>' +
+          '<p id="holo-file-brief"></p>' +
+          '<dl id="holo-file-rows"></dl>' +
+          '<div id="holo-file-live" class="holo-file-live"></div>' +
+          '<img id="holo-file-img" alt="" loading="lazy" hidden>' +
+          '<p id="holo-file-extract" class="holo-file-extract" hidden></p>' +
+          '<a id="holo-file-link" target="_blank" rel="noopener" hidden>Read the full page on Wikipedia</a>' +
+        '</aside>' +
+      '</div>' +
+      '<div class="holo-foot">' +
+        '<div id="holo-parts" class="holo-parts" role="group" aria-label="Character parts"></div>' +
+        '<div class="holo-actions">' +
+          '<button id="holo-ar" type="button" aria-pressed="false">Project on camera</button>' +
+          '<button id="holo-arfollow" type="button" aria-pressed="false" hidden>Follow my hand</button>' +
+          '<button id="holo-hand" type="button" aria-pressed="false">Hand control</button>' +
+          '<button id="holo-reset" type="button">Reset view</button>' +
+          '<button id="holo-dl" type="button" class="holo-primary">Download .stl</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(root);
+
+    canvas = root.querySelector('#holo-canvas');
+    ctx = canvas.getContext('2d');
+    infoEl = root.querySelector('#holo-info');
+    chipsEl = root.querySelector('#holo-parts');
+    dlBtn = root.querySelector('#holo-dl');
+    heroEls = root.querySelector('#holo-heroes');
+    subEl = root.querySelector('#holo-sub');
+    fileEl = root.querySelector('#holo-file');
+    fileBtn = root.querySelector('#holo-file-toggle');
+    handBtn = root.querySelector('#holo-hand');
+    handCam = root.querySelector('#holo-handcam');
+    handVideo = root.querySelector('#holo-hand-video');
+    handStateEl = root.querySelector('#holo-hand-state');
+    arBtn = root.querySelector('#holo-ar');
+    arFollowBtn = root.querySelector('#holo-arfollow');
+    arVideo = root.querySelector('#holo-ar-video');
+
+    for (const h of HEROES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.hero = h.id;
+      b.setAttribute('role', 'tab');
+      b.innerHTML = '<span class="holo-dot" style="background:' + h.colors.glow + ';box-shadow:0 0 8px ' + h.colors.glow + '"></span>' + h.name;
+      heroEls.appendChild(b);
+    }
+    heroEls.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-hero]');
+      if (!btn) return;
+      setHero(btn.dataset.hero, null);
+    });
+
+    root.querySelector('#holo-close').addEventListener('click', close);
+    root.querySelector('#holo-reset').addEventListener('click', () => { yaw = -0.5; pitch = 0.08; zoom = 1; autoSpin = true; arX = 0.5; arY = 0.56; arSize = 1; });
+    dlBtn.addEventListener('click', () => downloadPart(current, selected || 'all'));
+    fileBtn.addEventListener('click', () => toggleFile());
+    handBtn.addEventListener('click', () => toggleHand());
+    if (arBtn) arBtn.addEventListener('click', () => toggleAr());
+    if (arFollowBtn) arFollowBtn.addEventListener('click', () => toggleArFollow());
+    chipsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-part]');
+      if (!btn) return;
+      select(btn.dataset.part === 'all' ? null : btn.dataset.part);
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      autoSpin = false;
+      // Touching the picture to move the hologram stops hand follow.
+      if (arOn && arFollow) stopArFollow();
+      if (pointers.size === 2) {
+        const [a, b] = Array.from(pointers.values());
+        pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      const p = pointers.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY;
+      if (pointers.size === 1) {
+        if (arOn) {
+          // Camera projection: slide the hologram to the place you want it.
+          arX = clamp(arX + dx / Math.max(1, w), 0.04, 0.96);
+          arY = clamp(arY + dy / Math.max(1, h), 0.06, 0.96);
+        } else {
+          yaw += dx * 0.009;
+          pitch = Math.max(-0.6, Math.min(0.7, pitch + dy * 0.006));
+        }
+      } else if (pointers.size === 2) {
+        const [a, b] = Array.from(pointers.values());
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinchDist > 0) {
+          if (arOn) arSize = clamp(arSize * (d / pinchDist), 0.2, 2.5);
+          else zoom = Math.max(0.6, Math.min(2.2, zoom * (d / pinchDist)));
+        }
+        pinchDist = d;
+      }
+    });
+    const endPtr = (e) => {
+      pointers.delete(e.pointerId);
+      pinchDist = 0;
+    };
+    canvas.addEventListener('pointerup', endPtr);
+    canvas.addEventListener('pointercancel', endPtr);
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (arOn) arSize = clamp(arSize * (e.deltaY > 0 ? 0.92 : 1.08), 0.2, 2.5);
+      else zoom = Math.max(0.6, Math.min(2.2, zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && open) { e.preventDefault(); close(); }
+    });
+  }
+
+  function setInfo(text) { if (infoEl) infoEl.textContent = text; }
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  // Height of the hint / part note at the top on a phone, so the figure stays below it.
+  function updateInfoReserve() {
+    infoReserve = Math.max(38, infoEl ? Math.ceil(infoEl.offsetHeight) + 10 : 38);
+  }
+
+  function fileOpen() { return Boolean(fileEl && !fileEl.hidden); }
+
+  function toggleFile(force) {
+    if (!fileEl) return;
+    const show = typeof force === 'boolean' ? force : !fileOpen();
+    fileEl.hidden = !show;
+    if (fileBtn) {
+      fileBtn.setAttribute('aria-expanded', show ? 'true' : 'false');
+      fileBtn.classList.toggle('on', show);
+    }
+  }
+
+  // Hand control: the camera follows one hand and moves the hologram.
+  // Move the hand to turn and tilt it; open fingers to grow, pinch to shrink.
+  const handView = { yaw: 0, pitch: 0, zoom: 1 };
+
+  function setHandState(text) {
+    if (handStateEl && handStateEl.textContent !== text) handStateEl.textContent = text;
+  }
+
+  function stopHand() {
+    handOn = false;
+    if (window.JarvisHandTrack) window.JarvisHandTrack.stop();
+    if (handBtn) { handBtn.classList.remove('on'); handBtn.setAttribute('aria-pressed', 'false'); }
+    if (handCam) handCam.hidden = true;
+    setHandState('');
+  }
+
+  async function toggleHand(force) {
+    if (!root) return;
+    const want = typeof force === 'boolean' ? force : !handOn;
+    if (want === handOn) return;
+    if (!want) { stopHand(); return; }
+    if (arOn) stopAr();
+    if (arFollow) stopArFollow(true);
+    if (!window.JarvisHandTrack) {
+      setInfo('Hand control is not loaded. Reload the page and try again.');
+      updateInfoReserve();
+      return;
+    }
+    handOn = true;
+    autoSpin = false;
+    handCam.hidden = false;
+    handBtn.classList.add('on');
+    handBtn.setAttribute('aria-pressed', 'true');
+    setHandState('Starting the camera…');
+    const result = await window.JarvisHandTrack.start({
+      video: handVideo,
+      onState: setHandState,
+      onHand: (hand) => {
+        if (!handOn) return;
+        handView.yaw = yaw; handView.pitch = pitch; handView.zoom = zoom;
+        if (window.JarvisHandTrack.step(handView, hand)) {
+          yaw = handView.yaw; pitch = handView.pitch; zoom = handView.zoom;
+          autoSpin = false;
+        }
+      }
+    });
+    if (result && result.ok) return;
+    // Could not start (or the viewer closed while it started): show why.
+    const msg = (result && result.error) || '';
+    stopHand();
+    if (msg && open) { setInfo(msg); updateInfoReserve(); }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Project on camera (AR / VR style).
+  // The live camera fills the stage and the hologram is drawn over it.
+  // Drag the hologram onto your hand (or any place on the picture) and pinch
+  // to resize it. "Follow my hand" uses the free hand tracker to keep the
+  // hologram on your palm and scale it to your hand. The camera picture stays
+  // on the device: nothing is sent to the server.
+  // ---------------------------------------------------------------------------
+  function arIdleInfo() {
+    return 'Camera on. Drag the hologram onto your hand. Pinch to resize.';
+  }
+
+  function arHint(text) {
+    if (!arOn) return;
+    setInfo(text);
+    updateInfoReserve();
+  }
+
+  // Turn a point in the camera picture (0..1) into a point on the stage.
+  // The video fills the stage like object-fit: cover, so the edges may be cropped.
+  function videoPointToStage(nx, ny) {
+    const vw = (arVideo && arVideo.videoWidth) || 4, vh = (arVideo && arVideo.videoHeight) || 3;
+    const sw = Math.max(1, w), sh = Math.max(1, h);
+    const k = Math.max(sw / vw, sh / vh);
+    const dw = vw * k, dh = vh * k;
+    return { x: (sw - dw) / 2 + nx * dw, y: (sh - dh) / 2 + ny * dh, w: dw, h: dh };
+  }
+
+  function setArButtons() {
+    if (arBtn) {
+      arBtn.setAttribute('aria-pressed', arOn ? 'true' : 'false');
+      arBtn.textContent = arOn ? 'Stop projection' : 'Project on camera';
+      arBtn.classList.toggle('on', arOn);
+    }
+    if (arFollowBtn) {
+      arFollowBtn.hidden = !arOn;
+      arFollowBtn.setAttribute('aria-pressed', arFollow ? 'true' : 'false');
+      arFollowBtn.textContent = arFollow ? 'Stop following' : 'Follow my hand';
+      arFollowBtn.classList.toggle('on', arFollow);
+    }
+  }
+
+  function stopArFollow(silent) {
+    if (arFollow && window.JarvisHandTrack) window.JarvisHandTrack.stop();
+    arFollow = false;
+    setArButtons();
+    if (!silent && arOn) arHint(arIdleInfo());
+  }
+
+  function stopAr() {
+    const was = arOn;
+    arFollow = false;
+    if (window.JarvisHandTrack) window.JarvisHandTrack.stop();
+    arOn = false;
+    if (arStream) {
+      try { arStream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+    }
+    arStream = null;
+    if (arVideo) {
+      try { arVideo.pause(); arVideo.srcObject = null; } catch { /* ignore */ }
+      arVideo.hidden = true;
+      arVideo.style.transform = '';
+    }
+    if (root) root.classList.remove('ar');
+    setArButtons();
+    if (was && open) select(selected);
+  }
+
+  async function startAr() {
+    if (arOn) return true;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setInfo('This browser has no camera here. Projection needs a camera and https.');
+      updateInfoReserve();
+      return false;
+    }
+    stopHand(); // the orbit hand control has its own camera; use one camera at a time
+    setInfo('Starting the camera…');
+    updateInfoReserve();
+    const phone = window.matchMedia('(max-width: 640px)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    // Phone: use the back camera so you can point it at your hand. Computer: the webcam.
+    const tries = phone
+      ? [{ facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, { facingMode: 'user' }]
+      : [{ facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }];
+    let stream = null, err = null, front = false;
+    for (const c of tries) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: c, audio: false });
+        front = c.facingMode === 'user';
+        break;
+      } catch (e) {
+        err = e;
+        if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) break;
+      }
+    }
+    if (!stream) {
+      const name = err && err.name;
+      let msg = 'The camera did not start. Check the camera permission and try again.';
+      if (name === 'NotAllowedError' || name === 'SecurityError') msg = 'The browser blocked the camera. Allow camera access for this site, then press Project on camera again.';
+      else if (name === 'NotFoundError' || name === 'OverconstrainedError') msg = 'No camera was found on this device.';
+      else if (name === 'NotReadableError') msg = 'The camera is busy in another app. Close it, then press Project on camera again.';
+      setInfo(msg);
+      updateInfoReserve();
+      return false;
+    }
+    if (!open || !arVideo) {
+      try { stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+      return false;
+    }
+    try {
+      const track = stream.getVideoTracks()[0];
+      const st = track && track.getSettings ? track.getSettings() : {};
+      if (st && st.facingMode) front = st.facingMode === 'user';
+    } catch { /* keep the camera we asked for */ }
+    arStream = stream;
+    arMirror = front;
+    arVideo.muted = true;
+    arVideo.playsInline = true;
+    arVideo.setAttribute('playsinline', '');
+    // A selfie camera is shown like a mirror, so left and right feel natural.
+    arVideo.style.transform = front ? 'scaleX(-1)' : 'none';
+    arVideo.srcObject = stream;
+    arVideo.hidden = false;
+    try { await arVideo.play(); } catch { /* the first picture still arrives */ }
+    if (!open || arStream !== stream) {
+      try { stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+      return false;
+    }
+    arOn = true;
+    arX = 0.5; arY = 0.56; arSize = 1;
+    autoSpin = false;
+    toggleFile(false);
+    if (root) root.classList.add('ar');
+    setArButtons();
+    arHint(arIdleInfo());
+    return true;
+  }
+
+  async function toggleAr(force) {
+    if (!root) return false;
+    const want = typeof force === 'boolean' ? force : !arOn;
+    if (want === arOn) return arOn;
+    if (!want) { stopAr(); return false; }
+    if (arBtn) arBtn.disabled = true;
+    const ok = await startAr();
+    if (arBtn) arBtn.disabled = false;
+    return ok;
+  }
+
+  async function toggleArFollow(force) {
+    if (!arOn) return;
+    const want = typeof force === 'boolean' ? force : !arFollow;
+    if (want === arFollow) return;
+    if (!want) { stopArFollow(); return; }
+    if (!window.JarvisHandTrack) {
+      arHint('Hand tracking is not loaded. Reload the page and try again.');
+      return;
+    }
+    const track = window.JarvisHandTrack;
+    if (typeof track.resetStep === 'function') track.resetStep();
+    arFollow = true;
+    setArButtons();
+    arHint('Loading the hand tracker…');
+    const result = await track.start({
+      video: arVideo,
+      stream: arStream,
+      mirror: arMirror,
+      hint: 'Move your hand: the hologram follows it',
+      onState: (text) => { if (arFollow && arOn) arHint(text); },
+      onHand: (hand) => {
+        if (!arFollow || !arOn || !hand || !hand.found) return;
+        const p = videoPointToStage(hand.x, hand.y);
+        const sw = Math.max(1, w), sh = Math.max(1, h);
+        arX = clamp(arX + (p.x / sw - arX) * 0.3, 0.04, 0.96);
+        arY = clamp(arY + (p.y / sh - arY) * 0.3, 0.06, 0.96);
+        // Make the hologram about four palm lengths tall, so it rides on the hand.
+        if (typeof hand.size === 'number' && hand.size > 0.01) {
+          const target = clamp((4.2 * hand.size * p.h) / Math.max(1, 0.62 * sh), 0.3, 2.2);
+          arSize = clamp(arSize + (target - arSize) * 0.12, 0.2, 2.5);
+        }
+        autoSpin = false;
+      }
+    });
+    if (result && result.ok) return;
+    const msg = (result && result.error) || '';
+    stopArFollow(true);
+    if (open && arOn) arHint(msg || arIdleInfo());
+  }
+
+  function rebuildChips() {
+    if (!chipsEl) return;
+    chipsEl.innerHTML = '';
+    const all = document.createElement('button');
+    all.type = 'button';
+    all.dataset.part = 'all';
+    all.textContent = 'All parts';
+    chipsEl.appendChild(all);
+    for (const p of current.parts) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.part = p.id;
+      b.textContent = p.name;
+      chipsEl.appendChild(b);
+    }
+  }
+
+  function renderFile() {
+    if (!fileEl) return;
+    const h = current;
+    fileEl.querySelector('#holo-file-name').textContent = h.name + ' — ' + h.subject;
+    fileEl.querySelector('#holo-file-brief').textContent = h.brief;
+    const rowsEl = fileEl.querySelector('#holo-file-rows');
+    rowsEl.innerHTML = '';
+    for (const [k, v] of h.records) {
+      const dt = document.createElement('dt');
+      dt.textContent = k;
+      const dd = document.createElement('dd');
+      dd.textContent = v;
+      rowsEl.appendChild(dt);
+      rowsEl.appendChild(dd);
+    }
+    const srcEl = fileEl.querySelector('#holo-file-src');
+    const liveEl = fileEl.querySelector('#holo-file-live');
+    const imgEl = fileEl.querySelector('#holo-file-img');
+    const exEl = fileEl.querySelector('#holo-file-extract');
+    const linkEl = fileEl.querySelector('#holo-file-link');
+    const rec = WIKI[h.id];
+
+    imgEl.hidden = true;
+    imgEl.removeAttribute('src');
+    exEl.hidden = true;
+    linkEl.hidden = true;
+    linkEl.href = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(h.wiki || h.name);
+
+    // New designs made by Jarvis are not real characters: no Wikipedia lookup.
+    if (h.custom) {
+      srcEl.textContent = 'made by Jarvis on this device';
+      liveEl.textContent = 'New ' + (h.kind === 'weapon' ? 'weapon' : 'suit') + ' design made in your browser. It is a drawing, not a real product.';
+      return;
+    }
+
+    if (!rec || rec.state === 'loading') {
+      srcEl.textContent = 'built-in facts';
+      liveEl.textContent = 'Looking up live records on Wikipedia…';
+      loadWiki(h.id);
+      return;
+    }
+    if (rec.state === 'fail' || !rec.data) {
+      srcEl.textContent = 'built-in facts';
+      liveEl.textContent = 'Offline: showing built-in facts only. The live Wikipedia text needs internet.';
+      return;
+    }
+    const d = rec.data;
+    srcEl.textContent = 'built-in facts + Wikipedia';
+    liveEl.textContent = 'Live record: ' + (d.title || h.name) + (d.description ? ' — ' + d.description : '');
+    if (d.image) {
+      imgEl.src = d.image;
+      imgEl.alt = 'Real picture of ' + h.name + ' from Wikipedia';
+      imgEl.hidden = false;
+    }
+    if (d.extract) {
+      exEl.textContent = d.extract;
+      exEl.hidden = false;
+    }
+    if (d.url) {
+      linkEl.href = d.url;
+      linkEl.hidden = false;
+    }
+  }
+
+  function select(partId) {
+    selected = current.parts.some((p) => p.id === partId) ? partId : null;
+    if (chipsEl) {
+      chipsEl.querySelectorAll('button[data-part]').forEach((b) => {
+        const on = (b.dataset.part === 'all' && !selected) || b.dataset.part === selected;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    const part = current.parts.find((p) => p.id === selected);
+    if (part) {
+      setInfo(part.name + ': ' + part.note);
+      dlBtn.textContent = 'Download ' + part.name.toLowerCase() + ' .stl';
+    } else {
+      setInfo(arOn ? arIdleInfo() : 'Drag to turn · pinch or scroll to zoom · tap a part');
+      dlBtn.textContent = 'Download ' + current.parts[0].name.toLowerCase() + ' .stl';
+    }
+    updateInfoReserve();
+  }
+
+  function setHero(heroId, partId) {
+    current = findHero(heroId);
+    selected = current.parts.some((p) => p.id === partId) ? partId : null;
+    yaw = -0.5; pitch = 0.08; zoom = 1; autoSpin = true;
+    if (subEl) subEl.textContent = (current.custom ? 'NEW DESIGN · ' : 'HOLOGRAM FILE · ') + current.name.toUpperCase();
+    if (dlBtn) dlBtn.hidden = Boolean(current.custom);
+    if (heroEls) {
+      heroEls.querySelectorAll('button[data-hero]').forEach((b) => {
+        const on = b.dataset.hero === current.id;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+    }
+    modelFor(current);
+    rebuildChips();
+    select(selected);
+    renderFile();
+    resize();
+  }
+
+  function resize() {
+    if (!canvas) return;
+    updateInfoReserve();
+    const r = canvas.getBoundingClientRect();
+    w = Math.max(1, r.width);
+    h = Math.max(1, r.height);
+    const rawDpr = Math.min(2, window.devicePixelRatio || 1);
+    const fitDpr = Math.sqrt(PIXEL_BUDGET / Math.max(1, w * h));
+    dpr = Math.max(0.8, Math.min(rawDpr, fitDpr)) * quality;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    bgGrad = null;
+    poolGrad = null;
+  }
+
+  const CAM_DIST = 5.4;
+  const MID_Y = 0.93;
+  let cy = 0, sy = 0, cp = 0, sp = 0, scale = 1, ox = 0, oy = 0;
+
+  function project(p, out) {
+    const x0 = p[0], y0 = p[1] - MID_Y, z0 = p[2];
+    const x1 = x0 * cy + z0 * sy;
+    const z1 = -x0 * sy + z0 * cy;
+    const y2 = y0 * cp - z1 * sp;
+    const z2 = y0 * sp + z1 * cp;
+    const persp = CAM_DIST / (CAM_DIST - z2);
+    out[0] = ox + x1 * scale * persp;
+    out[1] = oy - y2 * scale * persp;
+    out[2] = z2;
+  }
+
+  const pa = [0, 0, 0], pb = [0, 0, 0];
+
+  function strokeSegs(segs, color, alpha, width, glow) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (glow) { ctx.shadowColor = color; ctx.shadowBlur = glow; }
+    ctx.beginPath();
+    for (const s of segs) {
+      const pts = s.pts;
+      project(pts[0], pa);
+      ctx.moveTo(pa[0], pa[1]);
+      const n = pts.length;
+      const lim = s.closed ? n : n - 1;
+      for (let i = 0; i < lim; i++) {
+        project(pts[(i + 1) % n], pb);
+        ctx.lineTo(pb[0], pb[1]);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawFloor(t, still) {
+    // Glowing turntable under the figure: rings, ticks and a light pool.
+    const col = current.colors;
+    const RINGS = [0.42, 0.60, 0.80, 0.97];
+    const TICKS = 28;
+    ctx.save();
+    ctx.strokeStyle = col.floor;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    // Two passes: a wide faint stroke for the glow, then the thin bright ring. No blur, so it stays fast.
+    for (let pass = 0; pass < 2; pass++) {
+      for (let ri = 0; ri < RINGS.length; ri++) {
+        const r = RINGS[ri];
+        const thin = ri === 0 ? 2 : 1.2;
+        const edge = ri === RINGS.length - 1;
+        ctx.globalAlpha = pass === 0 ? (edge ? 0.07 : 0.13) : (edge ? 0.28 : 0.5);
+        ctx.lineWidth = pass === 0 ? thin + 7 : thin;
+        ctx.beginPath();
+        for (let j = 0; j <= 48; j++) {
+          const a = (Math.PI * 2 * j) / 48;
+          const px0 = r * Math.cos(a), pz0 = r * Math.sin(a);
+          project([px0, 0, pz0], pa);
+          if (j === 0) ctx.moveTo(pa[0], pa[1]); else ctx.lineTo(pa[0], pa[1]);
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i < TICKS; i++) {
+      const a = (Math.PI * 2 * i) / TICKS;
+      const r0 = RINGS[3], r1 = RINGS[3] + (i % 7 === 0 ? 0.075 : 0.035);
+      project([r0 * Math.cos(a), 0, r0 * Math.sin(a)], pa);
+      project([r1 * Math.cos(a), 0, r1 * Math.sin(a)], pb);
+      ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]);
+    }
+    ctx.stroke();
+    // Soft light pool on the floor. The gradient is cached, so it is not rebuilt every frame.
+    project([0, 0, 0], pa);
+    const rad = Math.max(8, 1.05 * scale);
+    if (!poolGrad || poolHero !== current.id || Math.abs(rad - poolRad) > 0.5) {
+      const g = ctx.createRadialGradient(pa[0], pa[1], 0, pa[0], pa[1], rad);
+      const pool = col.pool || [70, 190, 255];
+      g.addColorStop(0, 'rgba(' + pool[0] + ',' + pool[1] + ',' + pool[2] + ', 0.24)');
+      g.addColorStop(0.6, 'rgba(' + pool[0] + ',' + pool[1] + ',' + pool[2] + ', 0.08)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      poolGrad = g; poolRad = rad; poolHero = current.id;
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = poolGrad;
+    ctx.beginPath();
+    ctx.ellipse(pa[0], pa[1] + 2, rad, rad * 0.32, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    void t; void still;
+  }
+
+  // Solid figures: shaded faces and detail lines, sorted back to front.
+  const spScratch = { px: null, py: null, pz: null };
+  // Reused each frame so the drawing makes almost no new objects or colour strings.
+  const itemPool = [];
+  const sortBuf = [];
+  const rgbCache = new Map();
+  const nzBuf = [];
+  let itemCount = 0;
+
+  function shadeRgb(r, g, b) {
+    // Step by 2 levels: the eye cannot see the difference, but it lets colours repeat and be cached.
+    r &= 254; g &= 254; b &= 254;
+    const key = (r << 16) | (g << 8) | b;
+    let s = rgbCache.get(key);
+    if (s === undefined) {
+      s = 'rgb(' + r + ',' + g + ',' + b + ')';
+      if (rgbCache.size > 24000) rgbCache.clear();
+      rgbCache.set(key, s);
+    }
+    return s;
+  }
+
+  function drawSolid(heroId) {
+    const spidey = heroId === 'spider-man';
+    const mesh = spidey ? spiderSolid() : heroSolid(heroId);
+    const MAT = spidey ? SPIDEY_MAT : HERO_MAT[heroId];
+    const LINE = spidey ? SPIDEY_LINE : HERO_LINE;
+    const V = mesh.verts, F = mesh.faces, L = mesh.lines, nv = V.length;
+    if (!spScratch.px || spScratch.px.length < nv) {
+      const cap = Math.max(4096, nv * 2);
+      spScratch.px = new Float32Array(cap);
+      spScratch.py = new Float32Array(cap);
+      spScratch.pz = new Float32Array(cap);
+    }
+    const px = spScratch.px, py = spScratch.py, pz = spScratch.pz;
+
+    for (let i = 0; i < nv; i++) {
+      const p = V[i], x0 = p[0], y0 = p[1] - MID_Y, z0 = p[2];
+      const x1 = x0 * cy + z0 * sy, z1 = -x0 * sy + z0 * cy;
+      const y2 = y0 * cp - z1 * sp, z2 = y0 * sp + z1 * cp;
+      const persp = CAM_DIST / (CAM_DIST - z2);
+      px[i] = ox + x1 * scale * persp;
+      py[i] = oy - y2 * scale * persp;
+      pz[i] = z2;
+    }
+
+    // Key light stays at the upper left of the screen, so highlights move over the suit as it turns.
+    const LX = -0.36, LY = 0.55, LZ = 0.75;
+    const HX = -0.192, HY = 0.294, HZ = 0.936;
+    function shade(mat, x1, y2, z2) {
+      const m = MAT[mat];
+      if (m.emit) {
+        const k = 0.94 + 0.06 * Math.max(0, x1 * LX + y2 * LY + z2 * LZ);
+        return shadeRgb(Math.min(255, Math.round(m.emit[0] * k)), Math.min(255, Math.round(m.emit[1] * k)), Math.min(255, Math.round(m.emit[2] * k)));
+      }
+      const diff = Math.max(0, x1 * LX + y2 * LY + z2 * LZ);
+      let spec = 0;
+      if (m.spec > 0) {
+        const h = Math.max(0, x1 * HX + y2 * HY + z2 * HZ);
+        spec = Math.pow(h, m.shin) * m.spec;
+      }
+      const fres = Math.pow(1 - Math.min(1, z2), 2.4) * m.rimK;
+      const light = m.ambient + 0.82 * diff;
+      const r = Math.min(255, Math.round(m.base[0] * light + 255 * spec + m.rim[0] * fres));
+      const g = Math.min(255, Math.round(m.base[1] * light + 255 * spec + m.rim[1] * fres));
+      const b = Math.min(255, Math.round(m.base[2] * light + 255 * spec + m.rim[2] * fres));
+      return shadeRgb(r, g, b);
+    }
+
+    itemCount = 0;
+    for (let fi = 0; fi < F.length; fi++) {
+      const f = F[fi];
+      const x1 = f.nx * cy + f.nz * sy, z1 = -f.nx * sy + f.nz * cy;
+      const y2 = f.ny * cp - z1 * sp, z2 = f.ny * sp + z1 * cp;
+      if (z2 <= 0.02) continue;
+      let it = itemPool[itemCount];
+      if (!it) { it = {}; itemPool[itemCount] = it; }
+      itemCount++;
+      it.z = (pz[f.a] + pz[f.b] + pz[f.c]) / 3 + (f.bias || 0);
+      it.layer = 0; it.kind = 0; it.f = f; it.col = shade(f.mat, x1, y2, z2); it.part = f.part;
+    }
+
+    // Web lines: keep only runs that face the viewer.
+    for (let li = 0; li < L.length; li++) {
+      const ln = L[li], ids = ln.idx, n = ids.length, style = LINE[ln.mat], nz = nzBuf;
+      const lim = ln.closed ? n : n - 1;
+      const layer = style.layer || 1;
+      let run = null;
+      const pushRun = () => {
+        if (run && run.length > 1) {
+          let z = 0;
+          for (let k = 0; k < run.length; k++) z += pz[run[k]];
+          let it = itemPool[itemCount];
+          if (!it) { it = {}; itemPool[itemCount] = it; }
+          itemCount++;
+          it.z = z / run.length; it.layer = layer; it.kind = 1; it.ln = ln; it.idx = run; it.style = style; it.part = ln.part;
+        }
+        run = null;
+      };
+      for (let i = 0; i < n; i++) {
+        const nn = ln.normals[i];
+        nz[i] = nn[1] * sp + (-nn[0] * sy + nn[2] * cy) * cp;
+      }
+      for (let i = 0; i < lim; i++) {
+        const a = i, b = (i + 1) % n;
+        if (nz[a] > 0.02 && nz[b] > 0.02) {
+          if (!run) run = [ids[a]];
+          run.push(ids[b]);
+        } else if (run) {
+          pushRun();
+        }
+      }
+      pushRun();
+    }
+
+    sortBuf.length = 0;
+    for (let k = 0; k < itemCount; k++) sortBuf.push(itemPool[k]);
+    sortBuf.sort((a, b) => (a.z - b.z) || (a.layer - b.layer));
+
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (let ii = 0; ii < sortBuf.length; ii++) {
+      const it = sortBuf[ii];
+      const dim = Boolean(selected && it.part !== selected);
+      ctx.globalAlpha = dim ? 0.16 : 1;
+      if (it.kind === 0) {
+        const f = it.f;
+        ctx.fillStyle = it.col;
+        ctx.beginPath();
+        ctx.moveTo(px[f.a], py[f.a]);
+        ctx.lineTo(px[f.b], py[f.b]);
+        ctx.lineTo(px[f.c], py[f.c]);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        const idx = it.idx, st = it.style, off = st.w * scale * 0.17;
+        ctx.beginPath();
+        ctx.moveTo(px[idx[0]], py[idx[0]]);
+        for (let k = 1; k < idx.length; k++) ctx.lineTo(px[idx[k]], py[idx[k]]);
+        if (st.fill) {
+          ctx.closePath();
+          ctx.fillStyle = st.core;
+          ctx.fill();
+        } else {
+          ctx.strokeStyle = st.core;
+          ctx.lineWidth = st.w * scale;
+          ctx.stroke();
+        }
+        if (st.hl) {
+          const glow = Boolean(st.glow) && !dim;
+          if (glow) { ctx.shadowColor = 'rgba(150,200,255,0.7)'; ctx.shadowBlur = st.glow * (scale / 360); }
+          ctx.strokeStyle = st.hl;
+          ctx.lineWidth = st.hw * scale;
+          ctx.beginPath();
+          ctx.moveTo(px[idx[0]] - off, py[idx[0]] - off);
+          for (let k = 1; k < idx.length; k++) ctx.lineTo(px[idx[k]] - off, py[idx[k]] - off);
+          ctx.stroke();
+          if (glow) { ctx.shadowBlur = 0; ctx.shadowColor = 'transparent'; }
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+  }
+
+  function draw(t, still) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // Deep-space backdrop. Built once per size and then reused.
+    // In camera projection the canvas stays clear, so the live camera shows through.
+    if (!arOn) {
+      if (!bgGrad) {
+        bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, 0, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+        bgGrad.addColorStop(0, '#061a33');
+        bgGrad.addColorStop(0.55, '#030f1f');
+        bgGrad.addColorStop(1, '#01060d');
+      }
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    cy = Math.cos(yaw); sy = Math.sin(yaw);
+    cp = Math.cos(pitch); sp = Math.sin(pitch);
+    if (arOn) {
+      // Camera projection: the hologram sits where the user put it and is about
+      // 62% of the stage tall at size 1.
+      scale = (h / 1.92) * 0.62 * arSize;
+      ox = w * arX;
+      oy = h * arY;
+    } else {
+      // Fill the screen. On a phone the hint line sits at the top, so keep the head below it.
+      // A phone screen is narrow, so let the figure use nearly the full width there.
+      const small = window.innerWidth < 641;
+      const topReserve = small ? infoReserve : 6;
+      const bottomReserve = small ? 6 : 6;
+      const availH = Math.max(120, h - topReserve - bottomReserve);
+      scale = Math.min(w * (small ? 0.85 : 0.62), availH / 1.92) * zoom;
+      ox = w * 0.5;
+      oy = topReserve + availH * 0.5;
+
+      drawFloor(t, still);
+    }
+
+    if (current.id === 'spider-man' || HERO_MAT[current.id]) {
+      drawSolid(current.id);
+    } else {
+    // Body: dim parts first, then the selected part bright on top.
+    // Each segment can have a tone (red, blue, web, ink, metal) and its own colour.
+    const segs = modelFor(current);
+    const col = current.colors;
+    const tones = col.tones || {};
+    const buckets = new Map();
+    for (const s of segs) {
+      const lvl = selected && s.part !== selected ? 'dim' : ((s.bright || (selected && s.part === selected)) ? 'hot' : 'mid');
+      const tone = s.tone || '';
+      const key = lvl + '|' + tone;
+      let b = buckets.get(key);
+      if (!b) { b = { lvl: lvl, tone: tone, segs: [] }; buckets.set(key, b); }
+      b.segs.push(s);
+    }
+    const lvlRank = { dim: 0, mid: 1, hot: 2 };
+    const toneOrder = ['blue', 'red', 'belt', 'back', 'web', 'lens', 'ink', 'metal'];
+    const rankOf = (t) => { const i = toneOrder.indexOf(t); return i < 0 ? 2 : i; };
+    const order = Array.from(buckets.values()).sort((a, b) => (lvlRank[a.lvl] - lvlRank[b.lvl]) || (rankOf(a.tone) - rankOf(b.tone)));
+    const base = { dim: col.dim, mid: col.mid, hot: col.hot };
+    for (const b of order) {
+      const tp = (b.tone && tones[b.tone]) || {};
+      const color = tp[b.lvl] || base[b.lvl] || col.mid;
+      let alpha = b.lvl === 'dim' ? 0.16 : b.lvl === 'hot' ? 0.98 : 0.72;
+      let width = b.lvl === 'dim' ? 1 : b.lvl === 'hot' ? 1.9 : 1.25;
+      let glow = b.lvl === 'dim' ? 0 : b.lvl === 'hot' ? 12 : 5;
+      if (b.tone === 'web') {
+        alpha *= b.lvl === 'dim' ? 0.9 : 0.62;
+        width *= 0.72;
+        glow = Math.min(glow, 5);
+      } else if (b.tone === 'lens') {
+        alpha = b.lvl === 'dim' ? 0.18 : b.lvl === 'hot' ? 0.98 : 0.84;
+        width *= 1.1;
+      } else if (b.tone === 'ink' || b.tone === 'metal') {
+        width *= 1.08;
+      }
+      strokeSegs(b.segs, color, alpha, width, glow);
+    }
+    }
+
+    // Title block on the canvas (small HUD text). Hidden during camera projection.
+    if (!arOn) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(160, 225, 255, 0.58)';
+      ctx.font = '600 10px ui-monospace, Menlo, Consolas, monospace';
+      // When the real record panel is open it covers the bottom-left corner, so skip that line there.
+      if (!fileOpen()) ctx.fillText('SUBJECT: ' + current.subject + ' · ' + current.name.toUpperCase(), 16, h - 16);
+      ctx.textAlign = 'right';
+      ctx.fillText(selected ? 'PART: ' + selected.toUpperCase() : 'PARTS: ' + current.parts.length, w - 16, h - 16);
+      ctx.restore();
+    }
+  }
+
+  function frame(ts) {
+    if (!open) return;
+    const raw = (ts - lastT) / 1000 || 0;
+    const dt = Math.min(0.05, raw);
+    lastT = ts;
+    // If frames arrive slowly, draw fewer pixels so the turn stays smooth. Go back up when frames are fast again.
+    if (raw > 0 && raw < 0.2) {
+      if (raw > 0.026) { slowFrames++; fastFrames = 0; }
+      else { fastFrames++; if (slowFrames > 0) slowFrames--; }
+      if (slowFrames > 16 && quality > 0.4) {
+        quality = Math.max(0.4, quality * 0.8);
+        slowFrames = 0; fastFrames = 0;
+        resize();
+      } else if (fastFrames > 300 && quality < 1) {
+        quality = Math.min(1, quality * 1.25);
+        slowFrames = 0; fastFrames = 0;
+        resize();
+      }
+    }
+    const still = reduceMotion.matches;
+    if (autoSpin && !arOn && !still && pointers.size === 0) yaw += dt * 0.45;
+    draw(ts, still);
+    raf = requestAnimationFrame(frame);
+  }
+
+  function show() {
+    if (!root) buildDom();
+    root.hidden = false;
+    open = true;
+    quality = 1; slowFrames = 0; fastFrames = 0;
+    resize();
+    select(selected);
+    renderFile();
+    // Open the real record by itself on wide screens. On a phone it stays behind the "Real file" button.
+    toggleFile(window.innerWidth >= 900);
+    lastT = performance.now();
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(frame);
+  }
+
+  function close() {
+    if (!root || !open) return;
+    stopHand();
+    stopAr();
+    open = false;
+    cancelAnimationFrame(raf);
+    root.hidden = true;
+  }
+
+  function openView(heroId, partId, opts) {
+    if (!root) buildDom();
+    setHero(heroId || 'spider-man', partId || null);
+    show();
+    if (opts && opts.ar) toggleAr(true);
+  }
+
+  // Make a brand-new design and show it in the viewer. "suit" or "weapon".
+  // The design is added to this tab's list, so parts and projection work as usual.
+  function designView(kind) {
+    if (!root) buildDom();
+    const theme = designPick(DESIGN_THEMES);
+    const prefix = designPick(DESIGN_PREFIX);
+    const d = kind === 'weapon' ? newWeaponDesign(prefix, theme) : newSuitDesign(prefix, theme);
+    DESIGNS.push(d);
+    if (DESIGNS.length > 12) DESIGNS.shift();
+    setHero(d.id, null);
+    show();
+    // A new design opens with the real file closed, so the model has room.
+    toggleFile(false);
+    return { id: d.id, name: d.name, kind: d.kind, parts: d.parts.map((p) => ({ id: p.id, name: p.name })) };
+  }
+
+  window.addEventListener('resize', () => { if (open) resize(); });
+  document.addEventListener('visibilitychange', () => {
+    if (open && document.hidden) { if (arOn) stopAr(); return; }
+    if (open && !document.hidden) { lastT = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
+  });
+
+  window.JarvisHolo = {
+    open: openView,
+    close: close,
+    isOpen: function () { return open; },
+    project: toggleAr,
+    isProjecting: function () { return arOn; },
+    design: designView,
+    heroes: HEROES.map((h) => ({ id: h.id, name: h.name })),
+    heroInfo: function (id) {
+      const h = findHero(id);
+      return { id: h.id, name: h.name, realName: h.subject, fact: h.fact, brief: h.brief, parts: h.parts.map((p) => ({ id: p.id, name: p.name })) };
+    },
+    // Used by the automated check to test the print files.
+    stl: function (heroId, partId) { return trianglesToStl(stlFor(findHero(heroId), partId)); }
+  };
+})();
