@@ -261,6 +261,9 @@
   let audioUnlocked = false;
   let pendingGreeting = '';
   let awaitingCommand = false; // heard "Jarvis" alone: the next phrase is the request
+  let convoAfterTurn = false; // the last request came by voice: allow a natural reply after the answer
+  let followUpUntil = 0; // after a spoken answer, a quick reply needs no wake word until this time
+  const CONVO_WINDOW_MS = 6000; // after a spoken answer, a quick reply gets one more listening turn (about 9 s) without the wake word
   let pendingWeatherCity = false; // Jarvis asked "Which city?": the next short reply is the city
   let pendingWeatherAt = 0;
   let hfNeedsTap = false; // phone blocked the microphone on load: try again after the first tap
@@ -647,7 +650,17 @@
     musicDuck(false);
     setState('idle');
     if (musicResumeAfter()) return;
-    if (settings.handsFree) scheduleHF(500);
+    if (settings.handsFree) {
+      // Talking to a person does not need their name every time: after a spoken
+      // answer, listen for a quick follow-up for a few seconds without the wake word.
+      if (convoAfterTurn && !awaitingCommand) {
+        convoAfterTurn = false;
+        followUpUntil = Date.now() + CONVO_WINDOW_MS;
+      }
+      scheduleHF(awaitingCommand || Date.now() < followUpUntil ? 400 : 500);
+    } else {
+      convoAfterTurn = false;
+    }
   }
 
   function pickBrowserVoice() {
@@ -1053,6 +1066,7 @@
   // Heard the wake word on its own ("Jarvis" or "Computer"): answer, then listen for the request.
   function ackWake(spoken) {
     awaitingCommand = true;
+    convoAfterTurn = false;
     const word = wakeName(spoken);
     const reply = jarvisLine('Yes{a}?', 'Yes{a}?', 'At your service{a}.', 'Standing by{a}.');
     pushMsg('user', word);
@@ -1072,7 +1086,9 @@
     if (sttWaitLeft() > 0 && !browserSttOk) return; // no browser backup: the cooldown timer starts hands-free again when the limit clears
     hfTimer = setTimeout(() => {
       if (!settings.handsFree || appState !== 'idle' || listeningActive()) return;
-      startListening(awaitingCommand ? 'followUp' : 'handsFree');
+      const quickReply = awaitingCommand || Date.now() < followUpUntil;
+      if (!quickReply) followUpUntil = 0;
+      startListening(quickReply ? 'followUp' : 'handsFree');
     }, delay);
   }
 
@@ -1085,6 +1101,8 @@
   function stopHF() {
     clearTimeout(hfTimer);
     awaitingCommand = false;
+    convoAfterTurn = false;
+    followUpUntil = 0;
     cancelHF();
   }
 
@@ -1968,6 +1986,7 @@
     }
 
     awaitingCommand = false;
+    convoAfterTurn = Boolean(info.viaVoice) && settings.handsFree;
     cancelHF();
     clearTimeout(hfTimer);
     interruptAll();
@@ -3723,7 +3742,7 @@
       return { kind: 'local', reply: `I am Jarvis${addr()}. Just A Rather Very Intelligent System, and entirely at your service. I can tell you the time, the date and the weather, play music, set timers and reminders, and much more.` };
     }
     if (re("(?:how are you(?: doing| today)?|how(?:'s| is) it going|how do you feel|you (?:ok|okay|alright)|how have you been)").test(t)) {
-      return { kind: 'local', reply: `All systems nominal${addr()}. Thank you for asking. How may I be of service?` };
+      return { kind: 'local', reply: jarvisLine('All systems nominal{a}. Thank you for asking. How may I be of service?', 'Very well, thank you{a}. And you?', 'In fine form{a}. What can I do for you?') };
     }
     if (re("(?:are you (?:there|awake|online|listening|with me)|you (?:there|awake|online|listening)|still (?:there|with me)|is anyone there|anyone home)").test(t)) {
       return { kind: 'local', reply: jarvisLine('Always{a}.', 'At your service{a}.', 'Right here{a}.', 'Standing by{a}.') };
@@ -6487,6 +6506,7 @@
     updateHFBadge();
     if (on) {
       awaitingCommand = false;
+      followUpUntil = 0;
       if (musicBlocksWake()) {
         showToast('Wake word is on. It will listen again when the music stops. Press Space or click the orb to talk now.', 8000, 'info');
       } else {
@@ -6495,6 +6515,8 @@
       }
     } else {
       awaitingCommand = false;
+      convoAfterTurn = false;
+      followUpUntil = 0;
       clearTimeout(hfTimer);
       cancelHF();
       if (!(rec.active && rec.mode === 'manual')) releaseMic();
@@ -6511,6 +6533,8 @@
 
   async function newConversation() {
     awaitingCommand = false;
+    convoAfterTurn = false;
+    followUpUntil = 0;
     cancelHF();
     clearTimeout(hfTimer);
     interruptAll();
