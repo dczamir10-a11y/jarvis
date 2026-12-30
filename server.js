@@ -3191,7 +3191,7 @@ const PERMISSION_SAFE = [
   { id: 'music.play', label: 'Play music and videos', connected: () => true, note: 'Safe. YouTube always; Spotify too when its free keys are set.' }
 ];
 const PERMISSION_APPROVAL = [
-  { id: 'code.write', label: 'Write code', connected: () => true, note: 'Always asks first. Making an app writes code from a ready-made template.' },
+  { id: 'code.write', label: 'Write code', connected: () => true, note: 'Always asks first. Making an app writes code: a ready-made template or new code written by Jarvis for your idea.' },
   { id: 'message.send', label: 'Message people', connected: () => Boolean(desktopConnectedDevice()), note: 'Always asks first. Snapchat on your computer or Chromebook is the only message account: the helper sends a reply only after you press Approve. A screenshot reply is only written for you to copy.' },
   { id: 'money.spend', label: 'Spend your money', connected: () => false, note: 'Always asks first. No payment is connected, so nothing can be paid.' },
   { id: 'files.delete', label: 'Delete files', connected: () => false, note: 'Always asks first. Jarvis cannot delete files yet, so nothing can be lost.' },
@@ -3880,8 +3880,64 @@ app.post('/api/snapchat/dismiss', (req, res) => {
 // ---------------------------------------------------------------------------
 // App maker: "Jarvis, make me a notes app".
 // Jarvis fills a fixed template, saves it under data/apps/ and opens it in a tab.
+// For any other idea ("make me a homework tracker") his brain writes the code.
 // ---------------------------------------------------------------------------
 const appMaker = require('./appmaker');
+
+const APP_CODE_RULES = [
+  'You write one small, complete web app as a single self-contained HTML file.',
+  'Use only HTML, CSS and JavaScript inside that one file.',
+  'Do not load anything from the internet: no external scripts, styles, fonts, images or links, and no network calls (fetch, XMLHttpRequest, WebSocket, EventSource, sendBeacon, dynamic import).',
+  'Do not use cookies. If the app saves data, use localStorage; it is provided.',
+  'Dark sci-fi style: near-black blue background, cyan accents, rounded cards, clear buttons. It must work on a phone screen and on a computer.',
+  'Keep it simple and working: no placeholders, no TODOs, no instructions. Plain ASCII quotes only. No emoji.',
+  'Give the page a short plain <title> with the app name.',
+  'Reply with ONLY the HTML file: start with <!doctype html> and end with </html>. No explanation and no markdown fences.'
+].join(' ');
+
+// Ask the brain (APInex first, then Groq) to write the code for a new app.
+async function writeAppCode(prompt, timeoutMs = 55000) {
+  if (!brainReady()) {
+    const e = new Error('My reasoning engine is not connected, sir, so I cannot write new code yet.');
+    e.spoken = e.message;
+    throw e;
+  }
+  const startedAt = Date.now();
+  const budget = Math.max(10000, Number(timeoutMs) || 55000);
+  let last = 'I could not write that app right now, sir. Please try again in a moment.';
+  for (const provider of brainProviders()) {
+    const remaining = budget - (Date.now() - startedAt);
+    if (remaining < 3000) break;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), remaining);
+    try {
+      const history = [{ role: 'user', content: 'Build this app: ' + prompt }];
+      const upstream = await fetch(provider.url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${provider.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(brainPayload(provider, APP_CODE_RULES, history, false, 5000, 'low')),
+        signal: controller.signal
+      });
+      if (!upstream.ok) {
+        const detail = await readUpstreamDetail(upstream);
+        last = brainFailure(provider, upstream.status, detail).body.error.message;
+        noteBrainFailure(provider, upstream.status);
+        continue;
+      }
+      const data = await upstream.json();
+      const text = String((data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '').trim();
+      if (!text) continue;
+      return text;
+    } catch (err) {
+      last = 'I could not write that app right now, sir. Please try again in a moment.';
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const e = new Error(last);
+  e.spoken = last;
+  throw e;
+}
 
 // Built-in suit-part and formula answers. Used on phone calls too, before the brain.
 const suitHelp = require('./public/js/suithelp');
@@ -3905,6 +3961,36 @@ app.post('/api/apps/make', (req, res) => {
   return res.json({ ok: true, app: { id: app.id, kind: app.kind, title: app.title, url: '/apps/' + app.id, createdAt: app.createdAt } });
 });
 
+app.post('/api/apps/code', async (req, res) => {
+  const body = req.body || {};
+  const prompt = String(body.prompt || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  if (prompt.length < 3) {
+    return res.status(400).json(fail('bad_app', 'Tell me what the app should do, sir.', 'The app idea (prompt) is empty.'));
+  }
+  // Permissions: writing new app code always needs your approval.
+  const approval = takeApproval(body.approval, 'code.write');
+  if (!approval.ok) return approvalRequired(res, 'code.write');
+  if (!brainReady()) {
+    return res.status(503).json(fail('app_failed', 'My reasoning engine is not connected, sir, so I cannot write new code yet.', 'GROQ_API_KEY and APINEX_API_KEY are empty.'));
+  }
+  let raw;
+  try {
+    raw = await writeAppCode(prompt);
+  } catch (err) {
+    return res.status(502).json(fail('app_code_failed', (err && err.spoken) || 'I could not write that app right now, sir. Please try again in a moment.', String((err && err.message) || err).slice(0, 200)));
+  }
+  let app;
+  try {
+    app = appMaker.makeCustomApp(prompt, raw);
+  } catch (err) {
+    return res.status(500).json(fail('app_failed', 'I could not save that app, sir.', String((err && err.message) || err).slice(0, 200)));
+  }
+  if (!app) {
+    return res.status(502).json(fail('app_code_failed', 'I could not write that app right now, sir. Please try again in a moment.', 'The model reply did not contain a usable HTML page.'));
+  }
+  return res.json({ ok: true, app: { id: app.id, kind: app.kind, title: app.title, url: '/apps/' + app.id, createdAt: app.createdAt } });
+});
+
 app.get('/api/apps', (req, res) => {
   const apps = appMaker.listApps().map((a) => ({ id: a.id, kind: a.kind, title: a.title, url: '/apps/' + a.id, createdAt: a.createdAt }));
   res.json({ ok: true, kinds: appMaker.listKinds(), apps });
@@ -3914,8 +4000,13 @@ app.get('/api/apps', (req, res) => {
 app.get('/apps/:id', (req, res) => {
   const found = appMaker.getApp(req.params.id);
   if (!found) return res.status(404).type('text/plain').send('That app is not here, sir.');
+  const isCustom = Boolean(found.meta && found.meta.kind === 'custom');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+  // A new app written by the brain runs in a sandbox with no network and a
+  // separate origin, so it cannot touch the Jarvis page or its saved data.
+  res.setHeader('Content-Security-Policy', isCustom
+    ? "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-modals allow-downloads"
+    : "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-store');
   return res.sendFile(found.file);

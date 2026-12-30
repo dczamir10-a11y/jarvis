@@ -2,9 +2,12 @@
 
 /**
  * Small app maker for J.A.R.V.I.S.
- * Jarvis builds a working single-page app from a fixed list of templates and
- * saves it under data/apps/. Nothing is downloaded and no code is written by
- * a model, so every app is safe to open.
+ * Two ways to make an app:
+ *   1. A fixed list of templates (notes, to-do, calculator and so on).
+ *   2. A new app written by Jarvis's brain for any idea you describe.
+ * Every app is one self-contained page saved under data/apps/. A new app
+ * (kind "custom") is cleaned here and served in a sandbox, so it cannot
+ * touch the Jarvis page or the network.
  */
 
 const path = require('node:path');
@@ -716,7 +719,7 @@ function listKinds() {
 function readIndex() {
   try {
     const parsed = JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8'));
-    return Array.isArray(parsed) ? parsed.filter((a) => a && typeof a.id === 'string' && TEMPLATES[a.kind]) : [];
+    return Array.isArray(parsed) ? parsed.filter((a) => a && typeof a.id === 'string' && (TEMPLATES[a.kind] || a.kind === 'custom')) : [];
   } catch {
     return [];
   }
@@ -751,6 +754,84 @@ function makeApp(kind, title) {
   return app;
 }
 
+// Small in-memory storage for new apps. A sandboxed page has no localStorage,
+// so this keeps code that uses it working (data lasts until the page is closed).
+const CUSTOM_SHIM = '<script>(function(){try{window.localStorage.getItem("x");}catch(e){var m={};var s={getItem:function(k){return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null;},setItem:function(k,v){m[k]=String(v);},removeItem:function(k){delete m[k];},clear:function(){m={};},key:function(i){var ks=Object.keys(m);return i<ks.length?ks[i]:null;},get length(){return Object.keys(m).length;}};try{Object.defineProperty(window,"localStorage",{value:s,configurable:true});}catch(e2){}try{Object.defineProperty(window,"sessionStorage",{value:s,configurable:true});}catch(e2){}}})();</script>';
+
+const MAX_CUSTOM_HTML = 200000;
+
+function stripCodeFences(raw) {
+  let s = String(raw || '').trim();
+  s = s.replace(/^```[a-zA-Z0-9_-]*\s*/, '').replace(/\s*```\s*$/, '');
+  return s.trim();
+}
+
+// Clean a page written by the brain: keep only inline HTML, CSS and scripts.
+function buildCustomHtml(raw) {
+  let html = stripCodeFences(raw);
+  const start = html.search(/<!doctype html|<html[\s>]/i);
+  if (start > 0) html = html.slice(start);
+  const endAt = html.toLowerCase().lastIndexOf('</html>');
+  if (endAt >= 0) html = html.slice(0, endAt + 7);
+  // No outside files and no embedded pages.
+  html = html
+    .replace(/<script\b[^>]*\bsrc\s*=[^>]*>\s*<\/script>/gi, '')
+    .replace(/<link\b[^>]*>/gi, '')
+    .replace(/<(iframe|object|embed|base)\b[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(iframe|object|embed|base)\b[^>]*\/?>/gi, '');
+  if (!/<html[\s>]/i.test(html)) {
+    html = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Made by Jarvis</title>\n</head>\n<body>\n' + html + '\n</body>\n</html>';
+  }
+  if (!/<head[\s>]/i.test(html)) {
+    html = html.replace(/<html([^>]*)>/i, '<html$1>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Made by Jarvis</title>\n</head>');
+  }
+  if (!/<meta[^>]+name=["']viewport["']/i.test(html)) {
+    html = html.replace(/<head([^>]*)>/i, '<head$1>\n<meta name="viewport" content="width=device-width, initial-scale=1">');
+  }
+  if (!/<title[\s>]/i.test(html)) {
+    html = html.replace(/<head([^>]*)>/i, '<head$1>\n<title>Made by Jarvis</title>');
+  }
+  if (!/<body[\s>]/i.test(html)) {
+    html = html.replace(/<\/html>/i, '<body>\n</body>\n</html>');
+  }
+  html = html.replace(/<body([^>]*)>/i, function (m, attrs) { return '<body' + attrs + '>\n' + CUSTOM_SHIM; });
+  return html.slice(0, MAX_CUSTOM_HTML);
+}
+
+function fallbackTitle(prompt) {
+  let p = String(prompt || '').replace(/\s+/g, ' ').trim()
+    .replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?(?:can you\s+|could you\s+|would you\s+)?(?:make|build|create|code|program|design|write)\s+(?:me\s+|us\s+)?(?:a\s+|an\s+|the\s+|my\s+|some\s+|new\s+)?/i, '')
+    .replace(/\s+(?:for me|please)$/i, '').replace(/[.?!]+$/, '').trim();
+  if (!p) return 'New App';
+  p = p.charAt(0).toUpperCase() + p.slice(1);
+  return cleanTitle(p) || 'New App';
+}
+
+function customTitle(html, prompt) {
+  const m = String(html).match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  let t = m ? m[1].replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim() : '';
+  t = t.replace(/\s*[—–|-]\s*(?:made by jarvis|jarvis).*$/i, '').trim();
+  t = cleanTitle(t);
+  return t || fallbackTitle(prompt);
+}
+
+// Save a new app whose code was written for the user's idea.
+function makeCustomApp(prompt, rawHtml) {
+  if (!rawHtml || !String(rawHtml).trim()) return null;
+  let html = buildCustomHtml(rawHtml);
+  if (!/<body[\s>]/i.test(html) || html.length < 120) return null;
+  const title = customTitle(html, prompt);
+  html = html.replace(/<title[^>]*>[\s\S]*?<\/title>/i, function () { return '<title>' + escapeHtml(title) + ' — made by Jarvis</title>'; });
+  const id = crypto.randomBytes(6).toString('hex');
+  const app = { id, kind: 'custom', title, prompt: String(prompt || '').replace(/\s+/g, ' ').trim().slice(0, 160), createdAt: Date.now() };
+  fs.mkdirSync(APP_DIR, { recursive: true });
+  fs.writeFileSync(path.join(APP_DIR, id + '.html'), html);
+  const list = readIndex();
+  list.push(app);
+  writeIndex(list);
+  return app;
+}
+
 function getApp(id) {
   const clean = String(id || '').toLowerCase();
   if (!/^[a-f0-9]{12}$/.test(clean)) return null;
@@ -765,4 +846,4 @@ function listApps() {
   return readIndex().slice().reverse();
 }
 
-module.exports = { APP_KINDS, TEMPLATES, listKinds, makeApp, getApp, listApps, escapeHtml, cleanTitle };
+module.exports = { APP_KINDS, TEMPLATES, listKinds, makeApp, makeCustomApp, buildCustomHtml, getApp, listApps, escapeHtml, cleanTitle };

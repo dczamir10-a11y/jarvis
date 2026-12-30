@@ -2507,19 +2507,26 @@
         else reply = `I have made ${apps.length} ${apps.length === 1 ? 'app' : 'apps'}${addr()}: ${apps.slice(0, 8).map((a) => a.title).join(', ')}${apps.length > 8 ? ', and more' : ''}.`;
       } else {
         // Permissions: making an app writes code, so it always needs your approval.
+        const custom = intent.appKind === 'custom';
         const hitKind = APP_KIND_WORDS.find((it) => it.kind === intent.appKind);
         const appWord = hitKind ? hitKind.words[0] : String(intent.appKind || 'small');
+        const idea = String(intent.prompt || '').replace(/\s+/g, ' ').trim().slice(0, 160);
         if (window.Permissions && Permissions.guard) {
           const ask = `Making an app writes code${addr()}. Please approve it on the screen first.`;
           pushMsg('note', ask);
           showAssistant(ask);
           if (!settings.muted) { setState('thinking'); enqueueSpeech(ask); }
           const verdict = await Permissions.guard('code.write', {
-            summary: 'Make a ' + appWord + ' app',
-            lines: [
-              'Make a new ' + appWord + ' app from a ready-made template.',
-              'Jarvis writes the app code and saves it in its apps folder.'
-            ]
+            summary: custom ? 'Write a new app: ' + idea.slice(0, 70) : 'Make a ' + appWord + ' app',
+            lines: custom
+              ? [
+                  'Write a new app for your idea: “' + idea + '”.',
+                  'Jarvis writes the code with his brain and saves it in his apps folder. The app runs offline in your browser.'
+                ]
+              : [
+                  'Make a new ' + appWord + ' app from a ready-made template.',
+                  'Jarvis writes the app code and saves it in its apps folder.'
+                ]
           });
           if (turn !== activeTurn) return;
           if (!verdict.ok) {
@@ -2532,18 +2539,20 @@
             return;
           }
           approval = verdict.token || '';
-          showAssistant('…', { placeholder: true });
+          showAssistant(custom ? 'Writing the code…' : '…', { placeholder: true });
         }
-        const res = await fetch('/api/apps/make', {
+        const res = await fetch(custom ? '/api/apps/code' : '/api/apps/make', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: intent.appKind, approval })
+          body: JSON.stringify(custom ? { prompt: idea, approval } : { kind: intent.appKind, approval })
         });
         if (!res.ok) throw await readError(res, `I could not make that app${addr()}.`);
         const data = await res.json();
         app = data && data.app;
         if (!app) throw new Error('The server did not send the new app back.');
-        reply = `Your ${app.title} app is ready${addr()}. It is in the card on your screen. Press Open in new tab to use it.`;
+        reply = custom
+          ? `I wrote your ${app.title} app${addr()}. It is in the card on your screen. Press Open in new tab to use it.`
+          : `Your ${app.title} app is ready${addr()}. It is in the card on your screen. Press Open in new tab to use it.`;
         if (intent.extraKinds && intent.extraKinds.length) {
           const names = intent.extraKinds.map((k) => {
             const hit = APP_KIND_WORDS.find((it) => it.kind === k);
@@ -3895,7 +3904,7 @@
       return null;
     }
 
-    const m = norm.match(/^(?:make|build|create|code|program|design)\s+(?:me\s+|us\s+)?(?:a\s+|an\s+|the\s+|my\s+)?(.+)$/);
+    const m = norm.match(/^(?:make|build|create|code|program|design|write)\s+(?:me\s+|us\s+)?(?:a\s+|an\s+|the\s+|my\s+)?(.+)$/);
     if (!m) return null;
     let rest = m[1].trim();
     if (!rest) return null;
@@ -3911,8 +3920,14 @@
     rest = rest.replace(/\s+/g, ' ').trim();
     const hit = APP_KIND_WORDS.find((it) => it.words.includes(rest));
     if (hit) return { kind: 'make-app', appKind: hit.kind };
+    // Any other idea: Jarvis writes new code for it (always with your approval).
+    const CUSTOM_APP_RE = /\b(?:game|quiz|tracker|planner|dashboard|flash ?cards?|budget|tool|website|web ?page|page|program|script|simulator|converter|alarm|clock|calendar|puzzle|player|editor|trainer|assistant|organizer|organiser|sheet|board|center|centre|hub|manager|maker|generator|battle|adventure|timer|stopwatch)\b/;
+    // Words that ask for writing, not an app ("make me a poem about a game").
+    const WRITING_RE = /^(?:poem|story|song|rap|joke|letter|essay|email|e-mail|message|text|speech|paragraph|sentence|summary|note to|plan for|list of|name|idea)/;
+    if (hadApp && rest && !/^(?:app|application)$/.test(rest)) return { kind: 'make-app', appKind: 'custom', prompt: raw };
+    if (!WRITING_RE.test(rest) && CUSTOM_APP_RE.test(rest)) return { kind: 'make-app', appKind: 'custom', prompt: raw };
     if (hadApp) {
-      return { kind: 'local', reply: `I can make ${APP_MAKER_LIST}${addr()}. Which one would you like?` };
+      return { kind: 'local', reply: `I can make ${APP_MAKER_LIST}${addr()}. I can also write a brand-new app for any idea: just describe it, like “make me a homework tracker”${addr()}.` };
     }
     return null;
   }
@@ -3920,6 +3935,8 @@
   function showAppCard(app) {
     if (!appCardEl || !appFrameEl || !appTitleEl || !appOpenEl) return;
     appTitleEl.textContent = app.title || 'Your app';
+    if (app.kind === 'custom') appFrameEl.setAttribute('sandbox', 'allow-scripts allow-modals allow-downloads');
+    else appFrameEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals');
     appFrameEl.src = app.url;
     appOpenEl.href = app.url;
     appCardEl.hidden = false;
