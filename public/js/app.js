@@ -106,6 +106,7 @@
   const volumeInput = $('#set-volume');
   const volumeOut = $('#set-volume-out');
   const muteInput = $('#set-mute');
+  const voiceTestBtn = $('#voice-test');
   const sfxInput = $('#set-sfx');
   const handsFreeInput = $('#set-handsfree');
   const autoBriefInput = $('#set-autobrief');
@@ -539,9 +540,47 @@
     gen: 0,
     clips: new Set(),
     fishBroken: false,
-    fallbackSpeaking: false
+    fallbackSpeaking: false,
+    pausedForTap: false,
+    browserUtterance: null
   };
   let preferredVoice;
+
+  // Phones (iPhone, Android): play the voice straight from one audio element.
+  // iPhone Safari stays silent when a Web Audio clip plays with the ring switch on
+  // silent, and iPhone Safari often cannot play a clip that is still being made.
+  // So on phones Jarvis loads the whole clip first, then plays it straight out.
+  const directClips = (() => {
+    try {
+      const ua = navigator.userAgent || '';
+      if (/Android|iPhone|iPad|iPod/i.test(ua)) return true;
+      return Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    } catch { return false; }
+  })();
+  let directEl = null;
+  function getDirectEl() {
+    if (!directEl) {
+      directEl = new Audio();
+      directEl.preload = 'auto';
+      try { directEl.setAttribute('playsinline', ''); } catch { /* ignore */ }
+    }
+    return directEl;
+  }
+  // iPhone lets a page play sound later only after an audio element played from a tap.
+  // Play a tiny silent clip on the voice element inside the first tap.
+  const SILENT_WAV = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+  function primeDirectAudio() {
+    if (!directClips) return;
+    const el = getDirectEl();
+    if (el.dataset.primed || out.playing) return;
+    try {
+      el.dataset.primed = '1';
+      el.src = SILENT_WAV;
+      el.volume = 0.01;
+      const p = el.play();
+      if (p && typeof p.catch === 'function') p.catch(() => { try { delete el.dataset.primed; } catch { /* ignore */ } });
+    } catch { try { delete el.dataset.primed; } catch { /* ignore */ } }
+  }
 
   const outGain = () => (settings.muted ? 0 : clamp(Number(settings.volume), 0, 1));
 
@@ -563,7 +602,8 @@
       audioCtx.addEventListener('statechange', () => {
         if (audioCtx.state !== 'running') return;
         audioUnlocked = true;
-        if (pendingGreeting) flushPendingGreeting();
+        // On phones the greeting waits for a tap, so the first sound plays from the tap.
+        if (pendingGreeting && !directClips) flushPendingGreeting();
       });
     }
     return audioCtx;
@@ -573,12 +613,16 @@
     if (out.gain && audioCtx) {
       try { out.gain.gain.setTargetAtTime(outGain(), audioCtx.currentTime, 0.02); } catch { out.gain.gain.value = outGain(); }
     }
+    if (directEl) { try { directEl.volume = clamp(Number(settings.volume), 0, 1); } catch { /* ignore */ } }
     if (window.Sfx) Sfx.setVolume(settings.muted ? 0 : settings.volume);
     musicApplyVolume();
   }
 
   function markSpeaking(item) {
     if (item.gen !== out.gen) return;
+    // Let the microphone go before Jarvis speaks. On iPhone an open microphone sends
+    // the sound to the small earpiece and makes Jarvis very quiet.
+    if (!rec.active && !ear.active) releaseMic();
     musicDuck(true);
     if (appState !== 'speaking') setState('speaking');
   }
@@ -599,6 +643,8 @@
     }
     if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch { /* ignore */ } }
     out.fallbackSpeaking = false;
+    out.browserUtterance = null;
+    out.pausedForTap = false;
     Overlay.setFallbackSpeaking(false);
     musicDuck(false);
   }
@@ -620,18 +666,19 @@
       const item = { text: piece, gen: out.gen, turn: activeTurn, cancelled: false, resolveStop: null, audio: null };
       out.queue.push(item);
       // Start loading the clip now, so the next sentence is ready before it is needed.
-      if (!out.fishBroken) { try { makeClip(item); } catch { /* the browser voice takes over when it plays */ } }
+      if (!out.fishBroken && !directClips) { try { makeClip(item); } catch { /* the browser voice takes over when it plays */ } }
     }
     startQueue();
   }
 
   function startQueue() {
-    if (out.playing || !out.queue.length) return;
+    if (out.playing || !out.queue.length || out.pausedForTap) return;
     out.playing = true;
     const gen = out.gen;
     (async () => {
       try {
         while (out.queue.length) {
+          if (out.pausedForTap) break;
           const item = out.queue.shift();
           if (item.gen !== out.gen) { dropClip(item); continue; }
           out.item = item;
@@ -640,7 +687,8 @@
         }
       } finally {
         out.playing = false;
-        if (out.queue.length) startQueue();
+        if (out.pausedForTap) { /* the browser blocked the sound: the next tap plays it */ }
+        else if (out.queue.length) startQueue();
         else if (gen === out.gen) onSpeechDrained();
       }
     })();
@@ -697,6 +745,7 @@
         if (done) return;
         done = true;
         out.fallbackSpeaking = false;
+        if (out.browserUtterance === u) out.browserUtterance = null;
         Overlay.setFallbackSpeaking(false);
         item.resolveStop = null;
         resolve();
@@ -712,16 +761,26 @@
       u.onerror = finish;
       item.resolveStop = () => { try { window.speechSynthesis.cancel(); } catch { /* ignore */ } finish(); };
       out.fallbackSpeaking = true;
+      out.browserUtterance = u;
       Overlay.setFallbackSpeaking(true);
       markSpeaking(item);
-      try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
       setTimeout(() => {
         if (done) return;
         let speakingNow = false;
         try { speakingNow = window.speechSynthesis.speaking || window.speechSynthesis.pending; } catch { speakingNow = false; }
         if (!speakingNow) finish();
       }, Math.max(4500, item.text.length * 190 + 2500));
-      try { window.speechSynthesis.speak(u); } catch { finish(); }
+      const synth = window.speechSynthesis;
+      const startSpeak = () => { if (!done) { try { synth.speak(u); } catch { finish(); } } };
+      // Android and iPhone can drop a line when cancel() comes just before speak().
+      let busy = false;
+      try { busy = synth.speaking || synth.pending; } catch { busy = false; }
+      if (busy) {
+        try { synth.cancel(); } catch { /* ignore */ }
+        setTimeout(startSpeak, 160);
+      } else {
+        startSpeak();
+      }
     });
   }
 
@@ -752,9 +811,101 @@
     if (item.elSrc) { try { item.elSrc.disconnect(); } catch { /* ignore */ } item.elSrc = null; }
   }
 
+  // Phones: load the whole clip, then play it straight out of one audio element.
+  async function phoneClip(item) {
+    const el = getDirectEl();
+    let url = '';
+    let ctrl = null;
+    let stopped = false;
+    let stopNow = null;
+    item.resolveStop = () => {
+      stopped = true;
+      try { ctrl && ctrl.abort(); } catch { /* ignore */ }
+      try { el.pause(); } catch { /* ignore */ }
+      if (stopNow) stopNow();
+    };
+    try {
+      ctrl = new AbortController();
+      const res = await fetch('/api/tts?text=' + encodeURIComponent(item.text), { signal: ctrl.signal, headers: { 'ngrok-skip-browser-warning': '1' } });
+      if (!res.ok) {
+        const err = await readError(res, 'Fish Audio is not available.');
+        return { ok: false, err };
+      }
+      const blob = await res.blob();
+      if (!blob || blob.size < 200) return { ok: false, err: null, technical: 'Fish Audio returned an empty audio body.' };
+      if (stopped || item.gen !== out.gen) return { ok: true };
+      url = URL.createObjectURL(blob);
+      el.onended = null;
+      el.onerror = null;
+      try { el.pause(); } catch { /* ignore */ }
+      el.src = url;
+      el.volume = clamp(Number(settings.volume), 0, 1);
+      out.fallbackSpeaking = true;
+      Overlay.setFallbackSpeaking(true);
+      markSpeaking(item);
+      const why = await new Promise((resolve) => {
+        let done = false;
+        const finish = (w) => {
+          if (done) return;
+          done = true;
+          el.onended = null;
+          el.onerror = null;
+          stopNow = null;
+          resolve(w);
+        };
+        stopNow = () => finish('');
+        el.onended = () => finish('');
+        el.onerror = () => finish('error');
+        let p = null;
+        try { p = el.play(); } catch { finish('error'); return; }
+        if (p && typeof p.catch === 'function') p.catch((e) => finish((e && e.name === 'NotAllowedError') ? 'blocked' : 'error'));
+      });
+      out.fallbackSpeaking = false;
+      Overlay.setFallbackSpeaking(false);
+      if (why === 'blocked') return { ok: false, blocked: true };
+      if (why === 'error') return { ok: false, err: null, technical: 'The phone could not play the Fish Audio clip.' };
+      return { ok: true };
+    } catch (e) {
+      out.fallbackSpeaking = false;
+      Overlay.setFallbackSpeaking(false);
+      if (e && e.name === 'AbortError') return { ok: true };
+      return { ok: false, err: null, technical: 'Voice request failed: ' + ((e && e.message) || 'network error') };
+    } finally {
+      item.resolveStop = null;
+      if (url) { try { URL.revokeObjectURL(url); } catch { /* ignore */ } }
+      try { ctrl && ctrl.abort(); } catch { /* ignore */ }
+    }
+  }
+
+  async function playPhoneClip(item) {
+    if (!out.fishBroken) {
+      const r = await phoneClip(item);
+      if (item.gen !== out.gen) return;
+      if (r.ok) return;
+      if (r.blocked) {
+        // The browser wants a tap before it plays sound: keep the line for the next tap.
+        out.pausedForTap = true;
+        out.queue.unshift(item);
+        musicDuck(false);
+        setState('idle');
+        return;
+      }
+      out.fishBroken = true;
+      const err = r.err || null;
+      if (err && err.code === 'tts_not_configured') showToast('Fish Audio keys are not set in .env yet. Using the browser voice instead.', 8000, 'info');
+      else {
+        note((err && err.technical) || r.technical || 'Voice request failed: could not play the Fish Audio clip.');
+        showToast('The Fish Audio voice is not available. Using the browser voice instead.', 6000, 'info');
+      }
+      if (item.gen !== out.gen) return;
+    }
+    await speakWithBrowser(item);
+  }
+
   async function playClip(item) {
     try {
       if (item.cancelled || item.gen !== out.gen) { dropClip(item); return; }
+      if (directClips) { await playPhoneClip(item); return; }
       if (!out.fishBroken) {
         const el = item.el || makeClip(item);
         const ctx = ensureAudio();
@@ -6841,6 +6992,9 @@
     document.addEventListener('pointerdown', () => {
       if (window.Sfx) Sfx.unlock();
       if (!audioUnlocked) unlockAudio();
+      primeDirectAudio();
+      // The phone wanted a tap before it played Jarvis's voice: try the line again.
+      if (out.pausedForTap) { out.pausedForTap = false; startQueue(); }
       // On phones the browser can block the microphone until the first tap.
       // When that happens, start hands-free listening again after the tap.
       if (hfNeedsTap && settings.handsFree && appState === 'idle' && !listeningActive()) {
@@ -6916,6 +7070,20 @@
       settings.sfx = sfxInput.checked;
       saveSettings();
       if (window.Sfx) Sfx.setEnabled(settings.sfx);
+    });
+    if (voiceTestBtn) voiceTestBtn.addEventListener('click', () => {
+      if (window.Sfx) Sfx.unlock();
+      unlockAudio();
+      if (settings.muted) {
+        settings.muted = false;
+        saveSettings();
+        applyGain();
+        syncSettingsUI();
+      }
+      cancelHF();
+      interruptAll();
+      setState('thinking');
+      enqueueSpeech('Testing the voice' + addr() + '. Can you hear me?');
     });
     handsFreeInput.addEventListener('change', () => setHandsFree(handsFreeInput.checked));
     if (autoBriefInput) autoBriefInput.addEventListener('change', () => { settings.autoBrief = Boolean(autoBriefInput.checked); saveSettings(); });
