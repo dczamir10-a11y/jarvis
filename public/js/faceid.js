@@ -194,6 +194,10 @@
         signature: bufToB64url(r.signature)
       });
       storeSetupToken(out);
+      // The passkey that just unlocked is this device's passkey: remember it so
+      // this browser counts as set up (also for passkeys saved before this update).
+      saveDeviceId(cred.id);
+      refreshUI();
       lockMsg('');
       hideLock();
     } catch (err) {
