@@ -2660,6 +2660,8 @@ const STATE_BACKUP_REPO = (process.env.JARVIS_STATE_REPO || 'dczamir10-a11y/jarv
 const stateBackupShas = new Map(); // file name -> last known sha in the repo
 let stateBackupChain = Promise.resolve();
 const faceidChallenges = new Map(); // challenge -> { kind, rpId, origin, exp }
+const faceidSetupTokens = new Map(); // token -> exp (lets a new device add a passkey)
+const FACEID_USER_ID = Buffer.from('jarvis-owner-passkey').toString('base64url');
 const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 let faceidRecoveryFails = 0;
 let faceidRecoveryBlock = 0;
@@ -2837,6 +2839,21 @@ function takeChallenge(challenge, kind) {
   return entry;
 }
 
+// A short-lived ticket that says "this person already unlocked Jarvis".
+// It is needed to add a passkey (Face ID) on a new device while the lock is on.
+function makeFaceidSetupToken() {
+  const now = Date.now();
+  for (const [k, exp] of faceidSetupTokens) if (exp <= now) faceidSetupTokens.delete(k);
+  const token = crypto.randomBytes(24).toString('base64url');
+  faceidSetupTokens.set(token, now + 10 * 60 * 1000);
+  return token;
+}
+
+function hasFaceidSetupToken(token) {
+  const exp = faceidSetupTokens.get(String(token || ''));
+  return Boolean(exp) && exp > Date.now();
+}
+
 function makeRecoveryCode() {
   let raw = '';
   const bytes = crypto.randomBytes(8);
@@ -2970,12 +2987,14 @@ app.post('/api/faceid/register/options', (req, res) => {
     publicKey: {
       challenge,
       rp: { id: rpId, name: 'J.A.R.V.I.S.' },
-      user: { id: crypto.randomBytes(16).toString('base64url'), name: 'jarvis-owner', displayName: 'Jarvis owner' },
+      user: { id: FACEID_USER_ID, name: 'jarvis-owner', displayName: 'Jarvis owner' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
       timeout: 60000,
       attestation: 'none',
-      authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
-      excludeCredentials: faceidState.credentials.filter((c) => c.origin === origin).map((c) => ({ type: 'public-key', id: c.id, transports: ['internal'] }))
+      // No platform lock: a synced passkey, a phone used from a computer
+      // (QR code) and a security key can all be used here.
+      authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
+      excludeCredentials: faceidState.credentials.filter((c) => c.origin === origin).map((c) => ({ type: 'public-key', id: c.id }))
     }
   });
 });
@@ -2999,6 +3018,14 @@ app.post('/api/faceid/register/verify', (req, res) => {
     if (!parsed.up || !parsed.uv) return bad('user was not verified');
     const id = String(body.id || parsed.credentialId);
     if (id !== parsed.credentialId) return bad('credential id mismatch');
+    // When the lock is already on, only someone who unlocked with a passkey or
+    // the recovery code can add a new passkey on another device.
+    if (faceidState.enabled) {
+      if (!hasFaceidSetupToken(body.setupToken)) {
+        return res.status(401).json(fail('faceid_need_unlock', 'Unlock with your recovery code first, sir, then set up Face ID on this device.', 'no setup token'));
+      }
+      faceidSetupTokens.delete(String(body.setupToken));
+    }
     faceidState.credentials = faceidState.credentials.filter((c) => c.id !== id);
     faceidState.credentials.push({
       id,
@@ -3018,7 +3045,7 @@ app.post('/api/faceid/register/verify', (req, res) => {
       faceidState.recoveryCode = recoveryCode;
     }
     saveFaceid();
-    return res.json({ ok: true, enabled: true, recoveryCode: faceidState.recoveryCode || recoveryCode || undefined, status: faceidStatus(origin) });
+    return res.json({ ok: true, enabled: true, recoveryCode: recoveryCode || undefined, status: faceidStatus(origin) });
   } catch (err) {
     return bad((err && err.message) || 'bad request');
   }
@@ -3037,7 +3064,7 @@ app.post('/api/faceid/login/options', (req, res) => {
       rpId: here[0].rpId,
       timeout: 60000,
       userVerification: 'required',
-      allowCredentials: here.map((c) => ({ type: 'public-key', id: c.id, transports: ['internal'] }))
+      allowCredentials: here.map((c) => ({ type: 'public-key', id: c.id }))
     }
   });
 });
@@ -3073,7 +3100,7 @@ app.post('/api/faceid/login/verify', (req, res) => {
       cred.counter = parsed.counter;
       saveFaceid();
     }
-    return res.json({ ok: true, status: faceidStatus(origin) });
+    return res.json({ ok: true, status: faceidStatus(origin), setupToken: makeFaceidSetupToken() });
   } catch (err) {
     return bad(400, 'faceid_bad', 'Face ID did not finish, sir. Try again.', (err && err.message) || 'bad request');
   }
@@ -3097,7 +3124,7 @@ app.post('/api/faceid/recovery', (req, res) => {
     return res.status(401).json(fail('faceid_wrong', 'That recovery code is not right, sir.', 'wrong code'));
   }
   faceidRecoveryFails = 0;
-  res.json({ ok: true, status: faceidStatus(originOf(req)) });
+  res.json({ ok: true, status: faceidStatus(originOf(req)), setupToken: makeFaceidSetupToken() });
 });
 
 // Show the recovery code again in Settings (a new code is made if the old
@@ -3117,6 +3144,7 @@ app.post('/api/faceid/recovery-code', (req, res) => {
 app.post('/api/faceid/remove', (req, res) => {
   faceidState = { enabled: false, credentials: [], recovery: null, recoveryCode: '', enabledAt: 0 };
   faceidChallenges.clear();
+  faceidSetupTokens.clear();
   saveFaceid();
   res.json({ ok: true, status: faceidStatus(originOf(req)) });
 });

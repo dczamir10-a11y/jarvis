@@ -1517,6 +1517,8 @@ body {
 .lock-title { margin: 14px 0 6px; font-size: 22px; font-weight: 700; color: #fff; letter-spacing: 0.04em; }
 .lock-sub { margin: 0 0 18px; font-size: 14px; line-height: 1.5; color: #b9cbe4; }
 .lock-btn { width: 100%; min-height: 46px; }
+.lock-setup-btn { margin-top: 10px; }
+.lock-setup-btn[hidden], .lock-btn[hidden] { display: none !important; }
 .lock-msg { min-height: 20px; margin: 12px 0 0; font-size: 13px; line-height: 1.45; color: var(--amber); }
 .lock-recovery { margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .lock-recovery input { width: 170px; padding: 9px 12px; text-align: center; letter-spacing: 0.12em; text-transform: uppercase; border: 1px solid rgba(110, 160, 255, 0.3); border-radius: 8px; background: rgba(8, 16, 30, 0.6); color: #fff; font: inherit; }

@@ -360,7 +360,7 @@
               <span>Face ID lock</span>
               <span id="faceid-state" class="vl-state">…</span>
             </div>
-            <p class="panel-hint">Lock Jarvis when it opens, and open it again with Face ID, Touch ID, your fingerprint or your device screen lock. The face or fingerprint check is done by your own device; Jarvis never sees your face. If Face ID is not available, use the recovery code. Press “Show recovery code” to see it again at any time.</p>
+            <p class="panel-hint">Lock Jarvis when it opens, and open it again with Face ID, Touch ID, your fingerprint or your device screen lock. The face or fingerprint check is done by your own device; Jarvis never sees your face. To add Face ID on another device, open the same link there, press “Set up Face ID on this device” and type your recovery code. If Face ID is not available, use the recovery code. Press “Show recovery code” to see it again at any time.</p>
             <div class="vl-actions">
               <button id="faceid-enable" type="button" class="link-btn">Turn on Face ID lock</button>
               <button id="faceid-lock" type="button" class="link-btn" hidden>Lock Jarvis now</button>
@@ -415,6 +415,7 @@
       <h2 id="lock-title" class="lock-title">Locked</h2>
       <p class="lock-sub">Use Face ID, your fingerprint or your device screen lock to open Jarvis.</p>
       <button id="lock-unlock" type="button" class="btn-primary lock-btn">Unlock with Face ID</button>
+      <button id="lock-setup" type="button" class="link-btn lock-setup-btn" hidden>Set up Face ID on this device</button>
       <p id="lock-msg" class="lock-msg" role="status"></p>
       <div class="lock-recovery" id="lock-recovery-box">
         <button id="lock-recovery-toggle" type="button" class="link-btn">Use recovery code</button>

@@ -17,14 +17,28 @@
   const HEAD = { 'ngrok-skip-browser-warning': '1' };
   const UNLOCK_KEY = 'jarvis.faceid.unlocked';
   const ON_KEY = 'jarvis.faceid.on';
+  const SETUP_KEY = 'jarvis.faceid.setup';
 
   let status = { enabled: false, count: 0, thisAddressSetUp: false, needsSetupHere: false };
   let locked = false;
   let busy = false;
+  let setupToken = '';
+  let pendingSetup = false;
 
   function $(id) { return document.getElementById(id); }
   function msg(text) { const el = $('faceid-msg'); if (el) el.textContent = text || ''; }
   function lockMsg(text) { const el = $('lock-msg'); if (el) el.textContent = text || ''; }
+
+  function storeSetupToken(out) {
+    const t = out && out.setupToken;
+    if (!t) return;
+    setupToken = String(t);
+    try { sessionStorage.setItem(SETUP_KEY, setupToken); } catch { /* ignore */ }
+  }
+  function clearSetupToken() {
+    setupToken = '';
+    try { sessionStorage.removeItem(SETUP_KEY); } catch { /* ignore */ }
+  }
 
   function b64urlToBuf(s) {
     const str = String(s || '');
@@ -106,13 +120,16 @@
     el.hidden = false;
     const btn = $('lock-unlock');
     if (btn) btn.hidden = !supported();
-    lockMsg(status.needsSetupHere ? 'This address is not set up with Face ID here, sir. Use your recovery code.' : '');
+    const setupBtn = $('lock-setup');
+    if (setupBtn) setupBtn.hidden = !(status.needsSetupHere && supported());
+    lockMsg(status.needsSetupHere ? 'This device is not set up with Face ID yet, sir. Use your recovery code, or press Set up Face ID on this device to add it here.' : '');
     setTimeout(() => { if (btn && !btn.hidden && btn.focus) btn.focus(); }, 80);
   }
 
   function hideLock() {
     const el = $('lock-screen');
     locked = false;
+    pendingSetup = false;
     if (el) el.hidden = true;
     try { sessionStorage.setItem(UNLOCK_KEY, '1'); } catch { /* ignore */ }
     window.dispatchEvent(new Event('jarvis-unlocked'));
@@ -155,12 +172,13 @@
       }
       if (!cred || !cred.response) throw new Error('Face ID did not answer, sir. Try again.');
       const r = cred.response;
-      await call('/login/verify', {
+      const out = await call('/login/verify', {
         id: cred.id,
         clientDataJSON: bufToB64url(r.clientDataJSON),
         authenticatorData: bufToB64url(r.authenticatorData),
         signature: bufToB64url(r.signature)
       });
+      storeSetupToken(out);
       lockMsg('');
       hideLock();
     } catch (err) {
@@ -188,23 +206,36 @@
     }
     lockMsg('Checking the code…');
     try {
-      await call('/recovery', { code });
+      const out = await call('/recovery', { code });
+      storeSetupToken(out);
       lockMsg('');
       if (input) input.value = '';
+      if (pendingSetup) {
+        pendingSetup = false;
+        const form = $('lock-recovery-form');
+        if (form) form.hidden = true;
+        lockMsg('Recovery code is right, sir. Now set up Face ID on this device.');
+        const ok = await enable(true);
+        if (!ok) lockMsg('You are in, sir. You can set up Face ID later in Settings.');
+        hideLock();
+        return;
+      }
       hideLock();
     } catch (err) {
       lockMsg((err && err.message) || 'That recovery code is not right, sir.');
     }
   }
 
-  async function enable() {
-    if (busy) return;
+  async function enable(fromLock) {
+    if (busy) return false;
+    const say = (text) => { if (fromLock) lockMsg(text); else msg(text); };
     if (!supported()) {
-      msg('This browser cannot use Face ID or a screen lock. Open Jarvis in Safari, Chrome or Edge on your phone or computer.');
-      return;
+      say('This browser cannot use Face ID or a screen lock. Open Jarvis in Safari, Chrome or Edge on your phone or computer.');
+      return false;
     }
     busy = true;
-    msg('Waiting for Face ID…');
+    say('Waiting for Face ID…');
+    let ok = false;
     try {
       const opts = await call('/register/options', {});
       const pk = opts.publicKey;
@@ -233,24 +264,28 @@
         id: cred.id,
         clientDataJSON: bufToB64url(r.clientDataJSON),
         attestationObject: bufToB64url(r.attestationObject),
-        label: 'This device'
+        label: 'This device',
+        setupToken: setupToken || undefined
       });
+      ok = true;
+      clearSetupToken();
       if (out.status) status = out.status;
       if (out.recoveryCode) {
         const box = $('faceid-recovery-box');
         const codeEl = $('faceid-recovery');
         if (box) box.hidden = false;
         if (codeEl) codeEl.textContent = out.recoveryCode;
-        msg('Face ID lock is on. Write down your recovery code; you can see it again here under Show recovery code.');
+        say('Face ID lock is on. Write down your recovery code; you can see it again here under Show recovery code.');
       } else {
-        msg('Face ID is set up on this device. Press Show recovery code to see your recovery code.');
+        say(fromLock ? 'Face ID is set up on this device, sir.' : 'Face ID is set up on this device. Press Show recovery code to see your recovery code.');
       }
     } catch (err) {
-      msg((err && err.message) || 'Face ID setup did not work, sir.');
+      say((err && err.message) || 'Face ID setup did not work, sir.');
     } finally {
       busy = false;
       try { await refresh(); } catch { /* ignore */ }
     }
+    return ok;
   }
 
   async function disable() {
@@ -265,6 +300,7 @@
       if (codeEl) codeEl.textContent = '';
       try { localStorage.setItem(ON_KEY, '0'); } catch { /* ignore */ }
       try { sessionStorage.removeItem(UNLOCK_KEY); } catch { /* ignore */ }
+      clearSetupToken();
       msg('Face ID lock is off.');
     } catch (err) {
       msg((err && err.message) || 'I could not turn Face ID lock off.');
@@ -278,7 +314,7 @@
     const en = $('faceid-enable');
     const lk = $('faceid-lock');
     const off = $('faceid-off');
-    if (en) en.addEventListener('click', enable);
+    if (en) en.addEventListener('click', () => { enable(false); });
     if (lk) lk.addEventListener('click', () => { lockNow(); });
     if (off) off.addEventListener('click', disable);
     const show = $('faceid-show-recovery');
@@ -298,7 +334,21 @@
     if (unlock) unlock.addEventListener('click', unlockWithPasskey);
     const toggle = $('lock-recovery-toggle');
     const form = $('lock-recovery-form');
-    if (toggle && form) toggle.addEventListener('click', () => { form.hidden = !form.hidden; const input = $('lock-recovery-code'); if (!form.hidden && input) input.focus(); });
+    if (toggle && form) toggle.addEventListener('click', () => {
+      pendingSetup = false;
+      form.hidden = !form.hidden;
+      const input = $('lock-recovery-code');
+      if (!form.hidden && input) input.focus();
+    });
+    const setupBtn = $('lock-setup');
+    if (setupBtn) setupBtn.addEventListener('click', () => {
+      pendingSetup = true;
+      const f = $('lock-recovery-form');
+      if (f) f.hidden = false;
+      const inp = $('lock-recovery-code');
+      if (inp) inp.focus();
+      lockMsg('Type your recovery code, sir. Jarvis will then add Face ID to this device.');
+    });
     const go = $('lock-recovery-go');
     if (go) go.addEventListener('click', unlockWithRecovery);
     const input = $('lock-recovery-code');
@@ -311,6 +361,7 @@
     let unlocked = false;
     try { lastOn = localStorage.getItem(ON_KEY) === '1'; } catch { lastOn = false; }
     try { unlocked = sessionStorage.getItem(UNLOCK_KEY) === '1'; } catch { unlocked = false; }
+    try { setupToken = sessionStorage.getItem(SETUP_KEY) || ''; } catch { setupToken = ''; }
     if (lastOn && !unlocked) showLock();
     const ok = await refresh();
     if (status.enabled && !unlocked) showLock();
