@@ -18,12 +18,22 @@
   const UNLOCK_KEY = 'jarvis.faceid.unlocked';
   const ON_KEY = 'jarvis.faceid.on';
   const SETUP_KEY = 'jarvis.faceid.setup';
+  const DEV_KEY = 'jarvis.faceid.device';
 
-  let status = { enabled: false, count: 0, thisAddressSetUp: false, needsSetupHere: false };
+  let status = { enabled: false, count: 0, thisAddressSetUp: false, needsSetupHere: false, credentialIds: [] };
   let locked = false;
   let busy = false;
   let setupToken = '';
+  let deviceId = '';
   let pendingSetup = false;
+
+  function thisDeviceKnown() {
+    return Boolean(deviceId && Array.isArray(status.credentialIds) && status.credentialIds.includes(deviceId));
+  }
+  function saveDeviceId(id) {
+    deviceId = String(id || '');
+    try { if (deviceId) localStorage.setItem(DEV_KEY, deviceId); else localStorage.removeItem(DEV_KEY); } catch { /* ignore */ }
+  }
 
   function $(id) { return document.getElementById(id); }
   function msg(text) { const el = $('faceid-msg'); if (el) el.textContent = text || ''; }
@@ -86,13 +96,17 @@
     const off = $('faceid-off');
     const show = $('faceid-show-recovery');
     if (!st) return;
-    st.textContent = status.enabled ? (status.needsSetupHere ? 'On (this device not set up)' : 'On') : 'Off';
+    const mine = thisDeviceKnown();
+    const canAddHere = Boolean(status.enabled && !mine);
+    st.textContent = status.enabled ? (mine ? 'On' : 'On (not set up on this device)') : 'Off';
     st.classList.toggle('on', Boolean(status.enabled));
     if (en) {
-      en.hidden = Boolean(status.enabled && !status.needsSetupHere);
-      en.textContent = status.enabled ? 'Set up Face ID on this device' : 'Turn on Face ID lock';
+      en.hidden = Boolean(status.enabled && mine);
+      en.textContent = status.enabled ? 'Add Face ID on this device' : 'Turn on Face ID lock';
       en.disabled = !supported();
     }
+    const codeRow = $('faceid-code-row');
+    if (codeRow) codeRow.hidden = !canAddHere;
     if (lk) lk.hidden = !status.enabled;
     if (show) show.hidden = !status.enabled;
     if (off) off.hidden = !status.enabled;
@@ -120,9 +134,10 @@
     el.hidden = false;
     const btn = $('lock-unlock');
     if (btn) btn.hidden = !supported();
+    const notHere = Boolean(status.enabled && !thisDeviceKnown());
     const setupBtn = $('lock-setup');
-    if (setupBtn) setupBtn.hidden = !(status.needsSetupHere && supported());
-    lockMsg(status.needsSetupHere ? 'This device is not set up with Face ID yet, sir. Use your recovery code, or press Set up Face ID on this device to add it here.' : '');
+    if (setupBtn) setupBtn.hidden = !(notHere && supported());
+    lockMsg(notHere ? 'This device is not set up with Face ID yet, sir. Use your recovery code, or press Set up Face ID on this device to add it here.' : '');
     setTimeout(() => { if (btn && !btn.hidden && btn.focus) btn.focus(); }, 80);
   }
 
@@ -269,6 +284,7 @@
       });
       ok = true;
       clearSetupToken();
+      saveDeviceId(cred.id);
       if (out.status) status = out.status;
       if (out.recoveryCode) {
         const box = $('faceid-recovery-box');
@@ -301,6 +317,7 @@
       try { localStorage.setItem(ON_KEY, '0'); } catch { /* ignore */ }
       try { sessionStorage.removeItem(UNLOCK_KEY); } catch { /* ignore */ }
       clearSetupToken();
+      saveDeviceId('');
       msg('Face ID lock is off.');
     } catch (err) {
       msg((err && err.message) || 'I could not turn Face ID lock off.');
@@ -314,7 +331,29 @@
     const en = $('faceid-enable');
     const lk = $('faceid-lock');
     const off = $('faceid-off');
-    if (en) en.addEventListener('click', () => { enable(false); });
+    if (en) en.addEventListener('click', async () => {
+      if (busy) return;
+      // When the lock is already on, a new device needs the recovery code to
+      // add its own passkey (or a fresh setup token from this unlock).
+      if (status.enabled && !thisDeviceKnown()) {
+        const inp = $('faceid-code');
+        const code = inp ? inp.value.trim() : '';
+        if (code) {
+          busy = true;
+          try {
+            const out = await call('/recovery', { code });
+            storeSetupToken(out);
+            if (inp) inp.value = '';
+          } catch (err) {
+            msg((err && err.message) || 'That recovery code is not right, sir.');
+            busy = false;
+            return;
+          }
+          busy = false;
+        }
+      }
+      enable(false);
+    });
     if (lk) lk.addEventListener('click', () => { lockNow(); });
     if (off) off.addEventListener('click', disable);
     const show = $('faceid-show-recovery');
@@ -362,6 +401,7 @@
     try { lastOn = localStorage.getItem(ON_KEY) === '1'; } catch { lastOn = false; }
     try { unlocked = sessionStorage.getItem(UNLOCK_KEY) === '1'; } catch { unlocked = false; }
     try { setupToken = sessionStorage.getItem(SETUP_KEY) || ''; } catch { setupToken = ''; }
+    try { deviceId = localStorage.getItem(DEV_KEY) || ''; } catch { deviceId = ''; }
     if (lastOn && !unlocked) showLock();
     const ok = await refresh();
     if (status.enabled && !unlocked) showLock();

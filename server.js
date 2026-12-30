@@ -2819,7 +2819,8 @@ function faceidStatus(origin) {
     enabled: Boolean(faceidState.enabled),
     count: faceidState.credentials.length,
     thisAddressSetUp: here.length > 0,
-    needsSetupHere: Boolean(faceidState.enabled) && here.length === 0
+    needsSetupHere: Boolean(faceidState.enabled) && here.length === 0,
+    credentialIds: here.map((c) => c.id)
   };
 }
 
@@ -3022,7 +3023,7 @@ app.post('/api/faceid/register/verify', (req, res) => {
     // the recovery code can add a new passkey on another device.
     if (faceidState.enabled) {
       if (!hasFaceidSetupToken(body.setupToken)) {
-        return res.status(401).json(fail('faceid_need_unlock', 'Unlock with your recovery code first, sir, then set up Face ID on this device.', 'no setup token'));
+        return res.status(401).json(fail('faceid_need_unlock', 'Type your recovery code first, sir, then add Face ID on this device.', 'no setup token'));
       }
       faceidSetupTokens.delete(String(body.setupToken));
     }
