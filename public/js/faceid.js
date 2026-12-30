@@ -86,9 +86,14 @@
     try {
       status = await call('/status');
       try { localStorage.setItem(ON_KEY, status.enabled ? '1' : '0'); } catch { /* ignore */ }
-    } catch { status = { enabled: false, count: 0, thisAddressSetUp: false, needsSetupHere: false }; }
-    refreshUI();
-    return status;
+      refreshUI();
+      return true;
+    } catch {
+      // Keep the last known state when the server cannot be reached (for
+      // example while a free host wakes up), so the lock does not drop by itself.
+      refreshUI();
+      return false;
+    }
   }
 
   function showLock() {
@@ -291,9 +296,9 @@
     try { lastOn = localStorage.getItem(ON_KEY) === '1'; } catch { lastOn = false; }
     try { unlocked = sessionStorage.getItem(UNLOCK_KEY) === '1'; } catch { unlocked = false; }
     if (lastOn && !unlocked) showLock();
-    await refresh();
+    const ok = await refresh();
     if (status.enabled && !unlocked) showLock();
-    else if (!status.enabled && locked) hideLock();
+    else if (ok && !status.enabled && locked) hideLock();
   }
 
   window.FaceId = {

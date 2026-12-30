@@ -2652,6 +2652,14 @@ app.post('/api/vision', async (req, res) => {
 // The lock is a screen lock for the page; it does not lock the API routes.
 // ---------------------------------------------------------------------------
 const FACEID_FILE = path.join(__dirname, 'data', 'faceid.json');
+// A free host (Render) wipes its disk on every restart or deploy, which turned
+// Face ID off by itself. When GITHUB_TOKEN is set, a private GitHub repository
+// keeps a copy of data/faceid.json and it is put back at start. Only public
+// keys and the hashed recovery code are in it; no secret from the device.
+const FACEID_BACKUP_REPO = (process.env.JARVIS_STATE_REPO || 'dczamir10-a11y/jarvis-state').trim();
+const FACEID_BACKUP_PATH = 'faceid.json';
+let faceidBackupSha = '';
+let faceidBackupChain = Promise.resolve();
 const faceidChallenges = new Map(); // challenge -> { kind, rpId, origin, exp }
 const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 let faceidRecoveryFails = 0;
@@ -2692,13 +2700,102 @@ function loadFaceid() {
 
 let faceidState = loadFaceid();
 
+function ghBackupHeaders() {
+  return {
+    Authorization: 'Bearer ' + GITHUB_TOKEN,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'Content-Type': 'application/json',
+    'User-Agent': 'jarvis-app'
+  };
+}
+
+function ghBackupUrl() {
+  return 'https://api.github.com/repos/' + FACEID_BACKUP_REPO + '/contents/' + FACEID_BACKUP_PATH;
+}
+
+async function ghBackupGet() {
+  if (!GITHUB_TOKEN || !FACEID_BACKUP_REPO) return '';
+  try {
+    const res = await fetch(ghBackupUrl(), { headers: ghBackupHeaders() });
+    if (!res.ok) return '';
+    const data = await res.json();
+    if (!data || typeof data.content !== 'string' || !data.sha) return '';
+    faceidBackupSha = String(data.sha);
+    return Buffer.from(data.content.replace(/\s+/g, ''), 'base64').toString('utf8');
+  } catch {
+    return '';
+  }
+}
+
+async function ghBackupPut(text) {
+  if (!GITHUB_TOKEN || !FACEID_BACKUP_REPO) return false;
+  const content = Buffer.from(String(text || ''), 'utf8').toString('base64');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const body = { message: 'Update Jarvis Face ID state', content };
+    if (faceidBackupSha) body.sha = faceidBackupSha;
+    try {
+      const res = await fetch(ghBackupUrl(), { method: 'PUT', headers: ghBackupHeaders(), body: JSON.stringify(body) });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data && data.content && data.content.sha) faceidBackupSha = String(data.content.sha);
+        return true;
+      }
+      if (res.status === 409 || res.status === 422) { await ghBackupGet(); continue; }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+// Save a copy away from this machine so a restart cannot turn Face ID off.
+function backupFaceidToRepo() {
+  if (!GITHUB_TOKEN || !FACEID_BACKUP_REPO) return;
+  const text = JSON.stringify(faceidState, null, 2);
+  faceidBackupChain = faceidBackupChain
+    .then(() => ghBackupPut(text))
+    .then(async (ok) => {
+      if (ok) return;
+      await new Promise((r) => setTimeout(r, 2500));
+      await ghBackupPut(text);
+    })
+    .catch(() => {});
+}
+
+// Put the saved copy back when the disk is empty or older (free hosts).
+async function restoreFaceidFromRepo() {
+  if (!GITHUB_TOKEN || !FACEID_BACKUP_REPO) return;
+  const text = await ghBackupGet();
+  if (!text) return;
+  let fresh = null;
+  try { fresh = JSON.parse(text); } catch { fresh = null; }
+  if (!fresh || typeof fresh !== 'object') return;
+  const disk = (() => { try { return JSON.parse(fs.readFileSync(FACEID_FILE, 'utf8')); } catch { return null; } })();
+  const diskTime = disk ? (Number(disk.updatedAt) || Number(disk.enabledAt) || 0) : 0;
+  const repoTime = Number(fresh.updatedAt) || Number(fresh.enabledAt) || 0;
+  if (disk && diskTime >= repoTime) return;
+  try {
+    fs.mkdirSync(path.dirname(FACEID_FILE), { recursive: true });
+    fs.writeFileSync(FACEID_FILE, JSON.stringify(fresh, null, 2), { mode: 0o600 });
+  } catch (err) {
+    console.error('Could not restore Face ID state: ' + ((err && err.message) || err));
+    return;
+  }
+  faceidState = loadFaceid();
+  console.log('  Face ID lock : restored from the private backup copy');
+}
+
 function saveFaceid() {
+  faceidState.updatedAt = Date.now();
   try {
     fs.mkdirSync(path.dirname(FACEID_FILE), { recursive: true });
     fs.writeFileSync(FACEID_FILE, JSON.stringify(faceidState, null, 2), { mode: 0o600 });
   } catch (err) {
     console.error('Could not save Face ID state: ' + ((err && err.message) || err));
   }
+  backupFaceidToRepo();
 }
 
 function originOf(req) {
@@ -4069,6 +4166,7 @@ app.use((err, req, res, next) => {
 // ---------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------
+restoreFaceidFromRepo().catch(() => {}).finally(() => {
 app.listen(PORT, '0.0.0.0', () => {
   console.log('');
   console.log(`J.A.R.V.I.S. is running:  http://localhost:${PORT}`);
@@ -4086,4 +4184,5 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log('');
   configureTwilioNumber();
   if (phoneReady()) warmPhoneVoice();
+});
 });
