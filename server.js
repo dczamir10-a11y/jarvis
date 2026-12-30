@@ -3907,7 +3907,7 @@ const GAME_CODE_RULES = [
   'Game loop: use requestAnimationFrame with a fixed or capped time step, so the game runs at the same speed on fast and slow screens.',
   'Include a start screen, the score, a game over screen and a Restart button.',
   'Sound effects with WebAudio are welcome, wrapped in try/catch so the game still works when audio is blocked.',
-  'Make the game feel complete and fun: clear goal, fair and rising difficulty, smooth movement, and a little juice (flashes, particles, screen shake). Stay compact.',
+  'Make the game feel complete and polished: clear goal, fair and rising difficulty, smooth movement, a big styled title and a Play button on the start screen, a clear HUD (score, lives or timer), and juice (flashes, particles, screen shake, short WebAudio beeps in try/catch). Check your code before you answer: every button works, nothing can get stuck off screen, and the score can go up. Stay compact.',
   'Do not copy logos, artwork or long text from the original game. Use simple shapes and your own short title.',
   'Keep the code compact and working: no placeholders, no TODOs, no instructions. Plain ASCII quotes only. No emoji.',
   'Give the page a short plain <title> with the game name.',
@@ -3940,19 +3940,20 @@ const GAME_HINTS = [
   [/\b(?:chess|checkers|draughts|othello|reversi|battleship|connect|sudoku|solitaire)\b/, 'Board game style: a clear board grid, tap a piece or cell to select, show legal moves, a simple computer reply where it fits, and a win or lose message.'],
   [/\b(?:endless )?(?:runner|doodle)\b/, 'Endless runner style: the player jumps and ducks to pass obstacles that come from the right; speed rises; score is distance; one hit ends the game.'],
   [/\b(?:space shooter|galaxy shooter|shooter|space war|star wars)\b/, 'Space shooter style: the player ship moves sideways and shoots up, waves of enemies dive or shoot back, power-ups drop, 3 lives, score and wave counter.'],
-  [/\b(?:spider[\s-]?man|spiderman|web ?sling(?:er|ing)?|superhero)\b/, 'Spider-Man style 3D hero game: a third-person camera behind a simple hero made of boxes (body, head, arms, legs), a city of tall box buildings on a flat ground, the hero runs with arrows, WASD or on-screen buttons, jumps with Space or a button, and shoots a web line (a thin long box from the hero up to the nearest tall building) to swing forward; collect glowing spheres for points, 60-second timer, score and best score. Simple but complete; do not copy logos or art.'],
+  [/\b(?:spider[\s-]?man|spiderman|web ?sling(?:er|ing)?|superhero)\b/, 'Spider-Man style 3D hero game: a third-person camera that smoothly follows a hero built from parts (torso and head box, arm and leg boxes that swing when running), a city of tall box buildings of different heights and colors on a flat ground, the hero runs with arrows, WASD or on-screen buttons, jumps with Space or a button, and presses a web button or key to shoot a visible web line (a thin long box from the hero up to the nearest tall building) and swing forward on an arc with gravity; collect glowing spheres placed on roofs and streets for points, 60-second timer, score and best score kept in localStorage. Simple but complete; do not copy logos or art.'],
   [/\b(?:darts|basketball|pool|billiards|bowling|golf|tennis|snooker|air hockey)\b/, 'Sports game style: aim by dragging (power and angle), simple physics for the ball, a score or target, and a clear win or time-up screen.']
 ];
 
 // Extra rules for 3D games: use the small J3D engine that is put into the page.
 const THREE_D_RULES = [
   'This game is 3D. The page already has a small 3D engine at window.J3D. Use it; do NOT write WebGL calls yourself and do not load any 3D library.',
-  'J3D API: var w = J3D.create(canvas); w.box(width, height, depth, color) makes a box mesh; w.sphere(radius, color) makes a sphere mesh; each mesh has pos [x,y,z], rot [x,y,z] in radians and visible (true/false); w.add(mesh) puts a removed mesh back; w.remove(mesh) takes it out; w.clear() empties the scene; w.camera = { pos:[x,y,z], target:[x,y,z], fov:60 }; w.bg = [r,g,b] with values from 0 to 1; w.render() draws one frame. Call w.render() in every animation frame.',
+  'J3D API: var w = J3D.create(canvas); w.box(width, height, depth, color) makes a box mesh; w.sphere(radius, color) makes a sphere mesh; w.cyl(radius, height, color) makes a cylinder mesh (height is the full height); each mesh has pos [x,y,z], rot [x,y,z] in radians, visible (true/false) and glow (0 to 1; 1 makes it shine like neon); w.add(mesh) puts a removed mesh back; w.remove(mesh) takes it out; w.clear() empties the scene; w.camera = { pos:[x,y,z], target:[x,y,z], fov:60 }; w.bg = [r,g,b] (sky color, 0 to 1); w.fog = [near, far] (far shapes fade into the sky; w.fog = false turns it off); w.render() draws one frame. Call w.render() in every animation frame.',
   'Make a <canvas id="c"></canvas> that fills the play area (CSS: display:block; width:100%; height:100%) and call J3D.create on it after the page has loaded.',
-  'Y is up. Put one big flat ground box at y = -0.5 (for example w.box(60, 1, 60, "#0a1a2a")), keep every object on it, and use a dark blue sky w.bg such as [0.03,0.06,0.12]. Use bright colors (#00e5ff, #ff3355, #ffd24a) so shapes stand out.',
-  'Colors must be hex strings like "#00e5ff". Shapes are lit from above, so placement and size make boxes look solid.',
-  'Keep the 3D scene small: under 80 meshes and under 250 lines of game script, so it stays smooth on a phone.',
-  'A 3D scene made of lit shapes is not photo-real and cannot be as big as a studio game. Make it look good with strong colors, a nice camera angle, simple animations and clean play, and keep the title your own.'
+  'Y is up. Put one big flat ground box at y = -0.5 (for example w.box(80, 1, 80, "#0a1a2a")), keep every object on it, and use a sky-like w.bg such as [0.04,0.08,0.16]. Keep w.fog on (for example [25, 90]) so far shapes fade and the scene feels deep.',
+  'Colors must be hex strings like "#00e5ff". Shapes are lit from above with a soft shine. Use a few strong colors: dark blue or grey for the city, cyan and yellow for lights and pickups, red or orange for danger.',
+  'Make it look and feel good: build the hero from 5 or more parts (body box, head sphere, arm and leg boxes) and swing the arms and legs while running; use boxes of different heights and colors for buildings, some with small glow=1 window strips; use glow=1 spheres as pickups; use small fast boxes as particles on a hit; move the camera smoothly (lerp toward a point behind the hero or a steady view) and add a short camera kick on a hit.',
+  'Keep the 3D scene small: under 120 meshes and under 320 lines of game script, so it stays smooth on a phone. Update positions each frame from the time step; do not create new meshes inside the game loop.',
+  'A 3D scene made of lit shapes is not photo-real and cannot be as big as a studio game. Make it look as good as it can with shape, color, glow, fog, motion and a good camera, and keep the title your own.'
 ].join(' ');
 
 function is3DPrompt(prompt) {
@@ -3979,7 +3980,7 @@ async function writeAppCode(prompt, timeoutMs = 55000) {
   const threeD = game && is3DPrompt(prompt);
   const rules = game ? (threeD ? GAME_CODE_RULES + ' ' + THREE_D_RULES : GAME_CODE_RULES) : APP_CODE_RULES;
   const hint = game ? gameHint(prompt) : '';
-  const maxTokens = game ? 7000 : 5000;
+  const maxTokens = game ? 8000 : 5000;
   if (!brainReady()) {
     const e = new Error('My reasoning engine is not connected, sir, so I cannot write new code yet.');
     e.spoken = e.message;
