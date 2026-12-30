@@ -3940,8 +3940,24 @@ const GAME_HINTS = [
   [/\b(?:chess|checkers|draughts|othello|reversi|battleship|connect|sudoku|solitaire)\b/, 'Board game style: a clear board grid, tap a piece or cell to select, show legal moves, a simple computer reply where it fits, and a win or lose message.'],
   [/\b(?:endless )?(?:runner|doodle)\b/, 'Endless runner style: the player jumps and ducks to pass obstacles that come from the right; speed rises; score is distance; one hit ends the game.'],
   [/\b(?:space shooter|galaxy shooter|shooter|space war|star wars)\b/, 'Space shooter style: the player ship moves sideways and shoots up, waves of enemies dive or shoot back, power-ups drop, 3 lives, score and wave counter.'],
+  [/\b(?:spider[\s-]?man|spiderman|web ?sling(?:er|ing)?|superhero)\b/, 'Spider-Man style 3D hero game: a third-person camera behind a simple hero made of boxes (body, head, arms, legs), a city of tall box buildings on a flat ground, the hero runs with arrows, WASD or on-screen buttons, jumps with Space or a button, and shoots a web line (a thin long box from the hero up to the nearest tall building) to swing forward; collect glowing spheres for points, 60-second timer, score and best score. Simple but complete; do not copy logos or art.'],
   [/\b(?:darts|basketball|pool|billiards|bowling|golf|tennis|snooker|air hockey)\b/, 'Sports game style: aim by dragging (power and angle), simple physics for the ball, a score or target, and a clear win or time-up screen.']
 ];
+
+// Extra rules for 3D games: use the small J3D engine that is put into the page.
+const THREE_D_RULES = [
+  'This game is 3D. The page already has a small 3D engine at window.J3D. Use it; do NOT write WebGL calls yourself and do not load any 3D library.',
+  'J3D API: var w = J3D.create(canvas); w.box(width, height, depth, color) makes a box mesh; w.sphere(radius, color) makes a sphere mesh; each mesh has pos [x,y,z], rot [x,y,z] in radians and visible (true/false); w.add(mesh) puts a removed mesh back; w.remove(mesh) takes it out; w.clear() empties the scene; w.camera = { pos:[x,y,z], target:[x,y,z], fov:60 }; w.bg = [r,g,b] with values from 0 to 1; w.render() draws one frame. Call w.render() in every animation frame.',
+  'Make a <canvas id="c"></canvas> that fills the play area (CSS: display:block; width:100%; height:100%) and call J3D.create on it after the page has loaded.',
+  'Y is up. Put one big flat ground box at y = -0.5 (for example w.box(60, 1, 60, "#0a1a2a")), keep every object on it, and use a dark blue sky w.bg such as [0.03,0.06,0.12]. Use bright colors (#00e5ff, #ff3355, #ffd24a) so shapes stand out.',
+  'Colors must be hex strings like "#00e5ff". Shapes are lit from above, so placement and size make boxes look solid.',
+  'Keep the 3D scene small: under 80 meshes and under 250 lines of game script, so it stays smooth on a phone.',
+  'A 3D scene made of lit shapes is not photo-real and cannot be as big as a studio game. Make it look good with strong colors, a nice camera angle, simple animations and clean play, and keep the title your own.'
+].join(' ');
+
+function is3DPrompt(prompt) {
+  return /\b(?:3d|3-d|three[ -]?dimension(?:al)?|first[ -]?person|third[ -]?person|fps|webgl|open[ -]?world|spider[ -]?man|spiderman|gta|minecraft|roblox|low[ -]?poly|virtual reality|vr)\b/i.test(String(prompt || ''));
+}
 
 function isGamePrompt(prompt) {
   const p = String(prompt || '').toLowerCase();
@@ -3960,7 +3976,8 @@ function gameHint(prompt) {
 // Ask the brain (APInex first, then Groq) to write the code for a new app.
 async function writeAppCode(prompt, timeoutMs = 55000) {
   const game = isGamePrompt(prompt);
-  const rules = game ? GAME_CODE_RULES : APP_CODE_RULES;
+  const threeD = game && is3DPrompt(prompt);
+  const rules = game ? (threeD ? GAME_CODE_RULES + ' ' + THREE_D_RULES : GAME_CODE_RULES) : APP_CODE_RULES;
   const hint = game ? gameHint(prompt) : '';
   const maxTokens = game ? 7000 : 5000;
   if (!brainReady()) {
@@ -4024,6 +4041,7 @@ app.post('/api/apps/make', (req, res) => {
     return res.status(500).json(fail('app_failed', 'I could not save that app, sir.', String((err && err.message) || err).slice(0, 200)));
   }
   if (!app) return res.status(400).json(fail('bad_app', 'I can only make the small apps in my list, sir.', 'Template not found.'));
+  backupAppToRepo(app);
   return res.json({ ok: true, app: { id: app.id, kind: app.kind, title: app.title, url: '/apps/' + app.id, createdAt: app.createdAt } });
 });
 
@@ -4047,13 +4065,14 @@ app.post('/api/apps/code', async (req, res) => {
   }
   let app;
   try {
-    app = appMaker.makeCustomApp(prompt, raw);
+    app = appMaker.makeCustomApp(prompt, raw, { threeD: isGamePrompt(prompt) && is3DPrompt(prompt) });
   } catch (err) {
     return res.status(500).json(fail('app_failed', 'I could not save that app, sir.', String((err && err.message) || err).slice(0, 200)));
   }
   if (!app) {
     return res.status(502).json(fail('app_code_failed', 'I could not write that app right now, sir. Please try again in a moment.', 'The model reply did not contain a usable HTML page.'));
   }
+  backupAppToRepo(app);
   return res.json({ ok: true, app: { id: app.id, kind: app.kind, title: app.title, url: '/apps/' + app.id, createdAt: app.createdAt } });
 });
 
@@ -4077,6 +4096,81 @@ app.get('/apps/:id', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   return res.sendFile(found.file);
 });
+
+// ---------------------------------------------------------------------------
+// App backup. A free host wipes its disk on every restart or deploy, so each
+// saved app (its line in apps.json and its HTML file) is also copied to the
+// private GitHub state repo, the same way Face ID and the voice lock are kept.
+// The copy goes back at start, so new apps and games stay.
+// ---------------------------------------------------------------------------
+const APPS_DIR = path.join(__dirname, 'data', 'apps');
+const APPS_INDEX_FILE = path.join(APPS_DIR, 'apps.json');
+const APPS_BACKUP_INDEX = 'apps-index.json';
+
+function readAppHtml(id) {
+  try { return fs.readFileSync(path.join(APPS_DIR, id + '.html'), 'utf8'); } catch { return ''; }
+}
+
+// Save one new app (index + its page) after it was made.
+function backupAppToRepo(app) {
+  if (!GITHUB_TOKEN || !STATE_BACKUP_REPO || !app || !app.id) return;
+  const list = appMaker.listApps().slice().reverse();
+  const html = readAppHtml(app.id);
+  backupStateToRepo(APPS_BACKUP_INDEX, { updatedAt: Date.now(), apps: list });
+  if (html) backupStateToRepo('apps/' + app.id + '.html', { updatedAt: Date.now(), id: app.id, html });
+}
+
+// Copy every app on this disk to the repo (first run, or after a restore miss).
+function backupAllAppsToRepo() {
+  if (!GITHUB_TOKEN || !STATE_BACKUP_REPO) return;
+  const apps = appMaker.listApps().slice().reverse();
+  if (!apps.length) return;
+  backupStateToRepo(APPS_BACKUP_INDEX, { updatedAt: Date.now(), apps });
+  for (const a of apps) {
+    const html = readAppHtml(a.id);
+    if (html) backupStateToRepo('apps/' + a.id + '.html', { updatedAt: Date.now(), id: a.id, html });
+  }
+}
+
+// Put the saved apps back when the disk is empty or has fewer apps than the repo.
+async function restoreAppsFromRepo() {
+  if (!GITHUB_TOKEN || !STATE_BACKUP_REPO) return;
+  const text = await ghBackupGet(APPS_BACKUP_INDEX);
+  if (!text) { backupAllAppsToRepo(); return; }
+  let fresh = null;
+  try { fresh = JSON.parse(text); } catch { fresh = null; }
+  if (!fresh || !Array.isArray(fresh.apps)) return;
+  const repoApps = fresh.apps.filter((a) => a && typeof a.id === 'string' && /^[a-f0-9]{12}$/.test(a.id));
+  const repoTime = Number(fresh.updatedAt) || 0;
+  let localTime = 0;
+  try { localTime = fs.statSync(APPS_INDEX_FILE).mtimeMs; } catch { localTime = 0; }
+  const localApps = appMaker.listApps().slice().reverse();
+  const same = JSON.stringify(localApps) === JSON.stringify(repoApps);
+  if (localTime && localTime >= repoTime) {
+    // This disk is not older than the backup. Push only if it holds apps the repo does not.
+    if (!same) backupAllAppsToRepo();
+    return;
+  }
+  try {
+    fs.mkdirSync(APPS_DIR, { recursive: true });
+    let pages = 0;
+    for (const a of repoApps) {
+      const file = path.join(APPS_DIR, a.id + '.html');
+      if (fs.existsSync(file) && fs.statSync(file).size > 0) continue;
+      const t = await ghBackupGet('apps/' + a.id + '.html');
+      let obj = null;
+      try { obj = JSON.parse(t); } catch { obj = null; }
+      if (obj && typeof obj.html === 'string' && obj.html) {
+        fs.writeFileSync(file, obj.html);
+        pages++;
+      }
+    }
+    fs.writeFileSync(APPS_INDEX_FILE, JSON.stringify(repoApps, null, 2));
+    console.log('  Saved apps : restored from the private backup copy (' + repoApps.length + ' apps, ' + pages + ' pages)');
+  } catch (err) {
+    console.error('Could not restore saved apps: ' + ((err && err.message) || err));
+  }
+}
 
 // GET /api/hero?id=spider-man -> real summary and picture from Wikipedia (free, no key).
 // Used by the hologram files in public/js/holo.js. Only the six fixed pages are allowed.
@@ -4391,7 +4485,7 @@ app.use((err, req, res, next) => {
 // ---------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------
-Promise.all([restoreFaceidFromRepo(), restoreVoiceLockFromRepo()]).catch(() => {}).finally(() => {
+Promise.all([restoreFaceidFromRepo(), restoreVoiceLockFromRepo(), restoreAppsFromRepo()]).catch(() => {}).finally(() => {
 app.listen(PORT, '0.0.0.0', () => {
   console.log('');
   console.log(`J.A.R.V.I.S. is running:  http://localhost:${PORT}`);
