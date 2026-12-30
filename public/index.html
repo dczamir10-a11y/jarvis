@@ -360,7 +360,7 @@
               <span>Face ID lock</span>
               <span id="faceid-state" class="vl-state">…</span>
             </div>
-            <p class="panel-hint">Lock Jarvis when it opens, and open it again with Face ID, Touch ID, your fingerprint or your device screen lock. The face or fingerprint check is done by your own device; Jarvis never sees your face. To add Face ID on another device, open the same link there, press “Set up Face ID on this device” and type your recovery code. If Face ID is not available, use the recovery code. Press “Show recovery code” to see it again at any time.</p>
+            <p class="panel-hint">Lock Jarvis when it opens, and open it again with Face ID, Touch ID, your fingerprint or your device screen lock. The face or fingerprint check is done by your own device; Jarvis never sees your face. To add Face ID on another device, open the same link there, press “Set up Face ID on this device” and type your recovery code. Press “Lock Jarvis on all devices” to lock every device that has Jarvis open; each device then needs Face ID or the recovery code to open again. If Face ID is not available, use the recovery code. Press “Show recovery code” to see it again at any time.</p>
             <label class="row" id="faceid-code-row" for="faceid-code" hidden>
               <span>Recovery code (to add Face ID on this device)</span>
               <input id="faceid-code" type="text" autocomplete="one-time-code" maxlength="16" placeholder="XXXX-XXXX">
@@ -368,6 +368,7 @@
             <div class="vl-actions">
               <button id="faceid-enable" type="button" class="link-btn">Turn on Face ID lock</button>
               <button id="faceid-lock" type="button" class="link-btn" hidden>Lock Jarvis now</button>
+              <button id="faceid-lock-all" type="button" class="link-btn" hidden>Lock Jarvis on all devices</button>
               <button id="faceid-show-recovery" type="button" class="link-btn" hidden>Show recovery code</button>
               <button id="faceid-off" type="button" class="link-btn" hidden>Turn off Face ID lock</button>
             </div>

@@ -19,6 +19,7 @@
   const ON_KEY = 'jarvis.faceid.on';
   const SETUP_KEY = 'jarvis.faceid.setup';
   const DEV_KEY = 'jarvis.faceid.device';
+  const EPOCH_KEY = 'jarvis.faceid.epoch';
 
   let status = { enabled: false, count: 0, thisAddressSetUp: false, needsSetupHere: false, credentialIds: [] };
   let locked = false;
@@ -48,6 +49,43 @@
   function clearSetupToken() {
     setupToken = '';
     try { sessionStorage.removeItem(SETUP_KEY); } catch { /* ignore */ }
+  }
+
+  // Unlock is tied to the server's lockedAt value ("epoch"). When another
+  // device presses "Lock Jarvis on all devices", lockedAt changes and every
+  // unlocked browser locks again.
+  function getSessionUnlock() {
+    let on = false;
+    let epoch = 0;
+    try {
+      on = sessionStorage.getItem(UNLOCK_KEY) === '1';
+      epoch = Number(sessionStorage.getItem(EPOCH_KEY)) || 0;
+    } catch { on = false; }
+    return { on, epoch };
+  }
+  function setSessionUnlock() {
+    try {
+      sessionStorage.setItem(UNLOCK_KEY, '1');
+      sessionStorage.setItem(EPOCH_KEY, String(Number(status.lockedAt) || 0));
+    } catch { /* ignore */ }
+  }
+  function clearSessionUnlock() {
+    try {
+      sessionStorage.removeItem(UNLOCK_KEY);
+      sessionStorage.removeItem(EPOCH_KEY);
+    } catch { /* ignore */ }
+  }
+  function lockedOnAll() {
+    if (!status.enabled || locked) return false;
+    const s = getSessionUnlock();
+    const epoch = Number(status.lockedAt) || 0;
+    if (s.on && s.epoch !== epoch) {
+      clearSessionUnlock();
+      showLock();
+      lockMsg('Locked on all devices, sir. Unlock to continue.');
+      return true;
+    }
+    return false;
   }
 
   function b64urlToBuf(s) {
@@ -93,6 +131,7 @@
     const st = $('faceid-state');
     const en = $('faceid-enable');
     const lk = $('faceid-lock');
+    const lkAll = $('faceid-lock-all');
     const off = $('faceid-off');
     const show = $('faceid-show-recovery');
     if (!st) return;
@@ -108,6 +147,7 @@
     const codeRow = $('faceid-code-row');
     if (codeRow) codeRow.hidden = !canAddHere;
     if (lk) lk.hidden = !status.enabled;
+    if (lkAll) lkAll.hidden = !status.enabled;
     if (show) show.hidden = !status.enabled;
     if (off) off.hidden = !status.enabled;
     if (!status.enabled) { const box = $('faceid-recovery-box'); if (box) box.hidden = true; }
@@ -146,7 +186,7 @@
     locked = false;
     pendingSetup = false;
     if (el) el.hidden = true;
-    try { sessionStorage.setItem(UNLOCK_KEY, '1'); } catch { /* ignore */ }
+    setSessionUnlock();
     window.dispatchEvent(new Event('jarvis-unlocked'));
   }
 
@@ -154,9 +194,44 @@
 
   function lockNow() {
     if (!status.enabled) return false;
-    try { sessionStorage.removeItem(UNLOCK_KEY); } catch { /* ignore */ }
+    clearSessionUnlock();
     showLock();
     return true;
+  }
+
+  async function lockAll() {
+    if (busy) return false;
+    if (!status.enabled) {
+      msg('Face ID lock is off. Turn it on in Settings first.');
+      return false;
+    }
+    busy = true;
+    try {
+      const out = await call('/lock-all', {});
+      if (out && out.status) status = out.status;
+      refreshUI();
+      clearSessionUnlock();
+      showLock();
+      lockMsg('Locked on all devices, sir. Unlock to continue.');
+      return true;
+    } catch (err) {
+      msg((err && err.message) || 'I could not lock your other devices, sir.');
+      return false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function watchTick() {
+    if (document.hidden) return;
+    const ok = await refresh();
+    if (ok) lockedOnAll();
+  }
+
+  function startWatch() {
+    setInterval(watchTick, 5000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) watchTick(); });
+    window.addEventListener('focus', watchTick);
   }
 
   async function unlockWithPasskey() {
@@ -319,7 +394,7 @@
       if (box) box.hidden = true;
       if (codeEl) codeEl.textContent = '';
       try { localStorage.setItem(ON_KEY, '0'); } catch { /* ignore */ }
-      try { sessionStorage.removeItem(UNLOCK_KEY); } catch { /* ignore */ }
+      clearSessionUnlock();
       clearSetupToken();
       saveDeviceId('');
       msg('Face ID lock is off.');
@@ -359,6 +434,8 @@
       enable(false);
     });
     if (lk) lk.addEventListener('click', () => { lockNow(); });
+    const lkAll = $('faceid-lock-all');
+    if (lkAll) lkAll.addEventListener('click', () => { lockAll(); });
     if (off) off.addEventListener('click', disable);
     const show = $('faceid-show-recovery');
     if (show) show.addEventListener('click', async () => {
@@ -408,8 +485,18 @@
     try { deviceId = localStorage.getItem(DEV_KEY) || ''; } catch { deviceId = ''; }
     if (lastOn && !unlocked) showLock();
     const ok = await refresh();
-    if (status.enabled && !unlocked) showLock();
-    else if (ok && !status.enabled && locked) hideLock();
+    const s = getSessionUnlock();
+    const epoch = Number(status.lockedAt) || 0;
+    if (status.enabled && (!s.on || s.epoch !== epoch)) {
+      if (s.on && s.epoch !== epoch) {
+        clearSessionUnlock();
+        showLock();
+        lockMsg('Locked on all devices, sir. Unlock to continue.');
+      } else {
+        showLock();
+      }
+    } else if (ok && !status.enabled && locked) hideLock();
+    startWatch();
   }
 
   window.FaceId = {
@@ -419,6 +506,7 @@
     enable,
     disable,
     lockNow,
+    lockAll,
     unlockWithPasskey,
     unlockWithRecovery,
     isLocked,

@@ -2677,7 +2677,7 @@ function safeEqualBuf(a, b) {
 function loadFaceid() {
   try {
     const parsed = JSON.parse(fs.readFileSync(FACEID_FILE, 'utf8'));
-    if (!parsed || typeof parsed !== 'object') return { enabled: false, credentials: [], recovery: null, recoveryCode: '', enabledAt: 0 };
+    if (!parsed || typeof parsed !== 'object') return { enabled: false, credentials: [], recovery: null, recoveryCode: '', enabledAt: 0, lockedAt: 0 };
     const credentials = (Array.isArray(parsed.credentials) ? parsed.credentials : [])
       .map((c) => {
         if (!c || typeof c !== 'object' || !c.id || !c.publicKeyJwk || !c.origin || !c.rpId) return null;
@@ -2693,9 +2693,9 @@ function loadFaceid() {
       })
       .filter(Boolean);
     const rec = parsed.recovery && parsed.recovery.salt && parsed.recovery.hash ? { salt: String(parsed.recovery.salt), hash: String(parsed.recovery.hash) } : null;
-    return { enabled: Boolean(parsed.enabled) && Boolean(rec), credentials, recovery: rec, recoveryCode: typeof parsed.recoveryCode === 'string' ? parsed.recoveryCode : '', enabledAt: Number(parsed.enabledAt) || 0 };
+    return { enabled: Boolean(parsed.enabled) && Boolean(rec), credentials, recovery: rec, recoveryCode: typeof parsed.recoveryCode === 'string' ? parsed.recoveryCode : '', enabledAt: Number(parsed.enabledAt) || 0, lockedAt: Number(parsed.lockedAt) || 0 };
   } catch {
-    return { enabled: false, credentials: [], recovery: null, recoveryCode: '', enabledAt: 0 };
+    return { enabled: false, credentials: [], recovery: null, recoveryCode: '', enabledAt: 0, lockedAt: 0 };
   }
 }
 
@@ -2820,7 +2820,8 @@ function faceidStatus(origin) {
     count: faceidState.credentials.length,
     thisAddressSetUp: here.length > 0,
     needsSetupHere: Boolean(faceidState.enabled) && here.length === 0,
-    credentialIds: here.map((c) => c.id)
+    credentialIds: here.map((c) => c.id),
+    lockedAt: Number(faceidState.lockedAt) || 0
   };
 }
 
@@ -3142,8 +3143,19 @@ app.post('/api/faceid/recovery-code', (req, res) => {
   res.json({ ok: true, code: faceidState.recoveryCode });
 });
 
+// Lock Jarvis on every device that has it open. Each browser checks the status
+// every few seconds and shows its lock screen when lockedAt does not match the
+// value it saw when it was last unlocked.
+app.post('/api/faceid/lock-all', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!faceidState.enabled) return res.status(400).json(fail('faceid_not_on', 'Face ID lock is off, sir.', 'not enabled'));
+  faceidState.lockedAt = Date.now();
+  saveFaceid();
+  res.json({ ok: true, lockedAt: faceidState.lockedAt, status: faceidStatus(originOf(req)) });
+});
+
 app.post('/api/faceid/remove', (req, res) => {
-  faceidState = { enabled: false, credentials: [], recovery: null, recoveryCode: '', enabledAt: 0 };
+  faceidState = { enabled: false, credentials: [], recovery: null, recoveryCode: '', enabledAt: 0, lockedAt: 0 };
   faceidChallenges.clear();
   faceidSetupTokens.clear();
   saveFaceid();

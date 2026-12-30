@@ -3544,6 +3544,7 @@
   function parseLock(text) {
     let norm = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
     norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    if (/^(?:lock\s+(?:jarvis\s+)?(?:on\s+)?(?:all|every)(?:\s+(?:my|your|of\s+the))?\s+(?:devices?|screens?|computers?|phones?)|lock\s+(?:all|every)(?:\s+(?:my|your))?\s+(?:devices?|screens?))$/.test(norm)) return { kind: 'lock', all: true };
     if (/^(?:lock\s+(?:jarvis|the screen|my screen|the app|yourself)|lock\s+up)$/.test(norm)) return { kind: 'lock' };
     return null;
   }
@@ -4970,8 +4971,14 @@
     localSay(turn, said, url ? 'Photo taken' + addr() + '. Press “Save photo” in the camera panel to keep it on your device.' : (camMsgEl && camMsgEl.textContent) || ('I could not take a photo' + addr() + '.'));
   }
 
-  function handleLockIntent() {
+  async function handleLockIntent(intent) {
     if (!(window.FaceId && FaceId.lockNow)) return;
+    if (intent && intent.all && window.FaceId.lockAll) {
+      localSay(activeTurn, 'lock jarvis on all devices', 'Locking Jarvis on all your devices' + addr() + '.');
+      const ok = await FaceId.lockAll();
+      if (!ok) localSay(activeTurn, 'lock jarvis on all devices', 'Face ID lock is off' + addr() + '. Turn it on in Settings first.');
+      return;
+    }
     const ok = FaceId.lockNow();
     if (!ok) { localSay(activeTurn, 'lock jarvis', 'Face ID lock is off' + addr() + '. Turn it on in Settings first.'); return; }
     localSay(activeTurn, 'lock jarvis', 'Locking now' + addr() + '.');
