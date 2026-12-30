@@ -3880,7 +3880,8 @@ app.post('/api/snapchat/dismiss', (req, res) => {
 // ---------------------------------------------------------------------------
 // App maker: "Jarvis, make me a notes app".
 // Jarvis fills a fixed template, saves it under data/apps/ and opens it in a tab.
-// For any other idea ("make me a homework tracker") his brain writes the code.
+// For any other idea ("make me a homework tracker") or a game remake ("recreate Snake")
+// his brain writes the code. Games get extra rules and short mechanics notes.
 // ---------------------------------------------------------------------------
 const appMaker = require('./appmaker');
 
@@ -3895,8 +3896,73 @@ const APP_CODE_RULES = [
   'Reply with ONLY the HTML file: start with <!doctype html> and end with </html>. No explanation and no markdown fences.'
 ].join(' ');
 
+// Rules for games. A remake or an own game idea gets these extra rules so it
+// plays well and works with keys on a computer and buttons on a phone.
+const GAME_CODE_RULES = [
+  'You write one small, complete, playable video game as a single self-contained HTML file.',
+  'Use only HTML, CSS and JavaScript inside that one file. Draw everything in code with canvas or DOM shapes (rectangles, circles, simple text). No images, sprites, fonts or sounds from the internet, and no network calls (fetch, XMLHttpRequest, WebSocket, EventSource, sendBeacon, dynamic import).',
+  'Do not use cookies. Use localStorage for the best score if you want; it is provided.',
+  'Dark sci-fi style: near-black blue background, cyan and bright accents, crisp shapes. It must look right on a phone screen and on a computer.',
+  'Controls: support arrow keys and WASD, PLUS easy touch controls on screen (big on-screen buttons, or swipe) so it works on a phone. Use pointer events and stop the page from scrolling while playing.',
+  'Game loop: use requestAnimationFrame with a fixed or capped time step, so the game runs at the same speed on fast and slow screens.',
+  'Include a start screen, the score, a game over screen and a Restart button.',
+  'Sound effects with WebAudio are welcome, wrapped in try/catch so the game still works when audio is blocked.',
+  'Make the game feel complete and fun: clear goal, fair and rising difficulty, smooth movement, and a little juice (flashes, particles, screen shake). Stay compact.',
+  'Do not copy logos, artwork or long text from the original game. Use simple shapes and your own short title.',
+  'Keep the code compact and working: no placeholders, no TODOs, no instructions. Plain ASCII quotes only. No emoji.',
+  'Give the page a short plain <title> with the game name.',
+  'Reply with ONLY the HTML file: start with <!doctype html> and end with </html>. No explanation and no markdown fences.'
+].join(' ');
+
+// Short mechanics notes for well-known games, so a remake plays like the real one.
+const GAME_HINTS = [
+  [/\bpac[\s-]?man\b/, 'Pac-Man style: a maze grid with dots and 4 power pellets, a player that eats dots, 4 ghosts that chase and turn edible after a power pellet, wrap-around side tunnels, 3 lives, score.'],
+  [/\bsnake\b/, 'Snake style: a grid where a snake grows each time it eats food, dies on walls or itself, and moves faster as it grows.'],
+  [/\btetris\b/, 'Tetris style: falling blocks in 7 shapes that rotate and move sideways, full rows clear for points, speed rises with each level, show the next piece.'],
+  [/\b(?:pong|ping pong)\b/, 'Pong style: a ball bounces between two paddles; player paddle follows keys or touch, the other paddle is a simple computer player; first to 7 points wins.'],
+  [/\b(?:breakout|brick ?breaker|arkanoid)\b/, 'Breakout style: a ball bounces off a paddle and breaks rows of colored bricks; the player moves the paddle; a level is cleared when all bricks are gone.'],
+  [/\b(?:space invaders|invaders|galaga)\b/, 'Space Invaders style: rows of aliens move side to side and step down, the player moves a cannon and shoots up, aliens drop bombs, a few shields protect the player.'],
+  [/\b(?:asteroids?)\b/, 'Asteroids style: a ship rotates, thrusts and shoots; big rocks split into smaller rocks when hit; rocks wrap around the screen; the player has 3 lives.'],
+  [/\b(?:frogger|crossy road)\b/, 'Frogger style: the player hops across lanes of cars and floating logs to reach the top, and all the way back up again for more points.'],
+  [/\b(?:flappy|doodle jump)\b/, 'Flappy style: the player taps or presses to flap upward and passes gaps between moving pipes; one hit ends the game; show the best score.'],
+  [/\b2048\b/, '2048 style: a 4x4 grid where arrow keys or swipes slide all tiles; equal tiles merge and double; a new 2 or 4 appears after each move; reach 2048.'],
+  [/\b(?:minesweeper|mine ?sweeper)\b/, 'Minesweeper style: a grid with hidden mines; open cells show the number of nearby mines; right click or a flag button marks a mine; opening a mine loses; opening all safe cells wins.'],
+  [/\b(?:mario|platform(?:er)?)\b/, 'Platformer style: side-scrolling ground with gaps, floating platforms, moving enemies the player can jump on, coins to collect, a goal flag, and jump that feels responsive.'],
+  [/\b(?:mario kart|kart|racing|racer|car race)\b/, 'Racing style: a top-down or three-lane road with the player car, other cars to dodge or pass, rising speed, and a distance score.'],
+  [/\b(?:angry birds)\b/, 'Angry Birds style: drag back a launcher to aim and shoot a bird in an arc, knock down stacked blocks with simple physics, and clear the pigs or targets in a few shots.'],
+  [/\b(?:geometry dash)\b/, 'Geometry Dash style: an auto-running square that jumps on tap or key, spikes and blocks come from the right, one hit restarts the level, progress bar on top.'],
+  [/\b(?:connect ?four?|connect 4)\b/, 'Connect Four style: a 7x6 grid where players drop discs into columns; four in a row wins; the other player can be a simple computer.'],
+  [/\b(?:tic ?tac ?toe|noughts and crosses)\b/, 'Tic Tac Toe style: a 3x3 grid with X and O, a simple computer player with a block and win check, and a score tally.'],
+  [/\b(?:memory (?:match|game|cards?)|concentration)\b/, 'Memory match style: a grid of face-down cards with shapes drawn in code; flip two per turn, a match stays open, a miss flips back; count moves and time.'],
+  [/\b(?:hangman|wordle)\b/, 'Word game style: a hidden word from a short built-in list; the player types or taps letters, wrong guesses cost lives or tries, and the word is shown when won or lost.'],
+  [/\b(?:tower defense)\b/, 'Tower Defense style: enemies follow a path; the player taps a spot to place a tower that shoots the nearest enemy; kills give coins to buy more towers; lives drop when enemies reach the end.'],
+  [/\b(?:bomberman|pinball)\b/, 'Arcade style: clear goal, tight controls, score, 3 lives and rising speed.'],
+  [/\b(?:chess|checkers|draughts|othello|reversi|battleship|connect|sudoku|solitaire)\b/, 'Board game style: a clear board grid, tap a piece or cell to select, show legal moves, a simple computer reply where it fits, and a win or lose message.'],
+  [/\b(?:endless )?(?:runner|doodle)\b/, 'Endless runner style: the player jumps and ducks to pass obstacles that come from the right; speed rises; score is distance; one hit ends the game.'],
+  [/\b(?:space shooter|galaxy shooter|shooter|space war|star wars)\b/, 'Space shooter style: the player ship moves sideways and shoots up, waves of enemies dive or shoot back, power-ups drop, 3 lives, score and wave counter.'],
+  [/\b(?:darts|basketball|pool|billiards|bowling|golf|tennis|snooker|air hockey)\b/, 'Sports game style: aim by dragging (power and angle), simple physics for the ball, a score or target, and a clear win or time-up screen.']
+];
+
+function isGamePrompt(prompt) {
+  const p = String(prompt || '').toLowerCase();
+  return /\b(?:games?|gaming|arcade|recreate|remake|re-?make|remix|clone|replica|pac[\s-]?man|snake|tetris|ping pong|pong|breakout|brick ?breaker|arkanoid|invaders|galaga|asteroids?|frogger|centipede|dig ?dug|flappy|2048|minesweeper|mine ?sweeper|mario|sonic|angry birds|doodle|crossy road|geometry dash|subway surfers|temple run|candy crush|bejeweled|connect ?four?|connect 4|tic ?tac ?toe|checkers|draughts|chess|sudoku|solitaire|mahjong|memory match|concentration|hangman|wordle|pinball|bomberman|tower defense|dungeon|platformer|shooter|racer|racing|kart|runner|fighter|zelda|pokemon|minecraft|terraria|undertale|street fighter|mortal kombat|tekken|doom|wolfenstein|contra|metroid|castlevania|kirby|donkey kong|qbert|joust|missile command|tempest|fruit ninja|cut the rope|word search|darts|basketball|pool|billiards|billiard|bowling|golf|tennis|snooker|air hockey|ludo|carrom|dominoes|mancala|othello|reversi|battleship|blackjack|poker|uno|typing game|snakes and ladders|spot the difference)\b/.test(p);
+}
+
+function gameHint(prompt) {
+  const p = String(prompt || '').toLowerCase();
+  const found = [];
+  for (const [re, hint] of GAME_HINTS) {
+    if (re.test(p) && !found.includes(hint) && found.length < 2) found.push(hint);
+  }
+  return found.length ? 'Game notes: ' + found.join(' ') : '';
+}
+
 // Ask the brain (APInex first, then Groq) to write the code for a new app.
 async function writeAppCode(prompt, timeoutMs = 55000) {
+  const game = isGamePrompt(prompt);
+  const rules = game ? GAME_CODE_RULES : APP_CODE_RULES;
+  const hint = game ? gameHint(prompt) : '';
+  const maxTokens = game ? 7000 : 5000;
   if (!brainReady()) {
     const e = new Error('My reasoning engine is not connected, sir, so I cannot write new code yet.');
     e.spoken = e.message;
@@ -3911,11 +3977,11 @@ async function writeAppCode(prompt, timeoutMs = 55000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), remaining);
     try {
-      const history = [{ role: 'user', content: 'Build this app: ' + prompt }];
+      const history = [{ role: 'user', content: (game ? 'Build this playable game: ' : 'Build this app: ') + prompt + (hint ? '\n\n' + hint : '') }];
       const upstream = await fetch(provider.url, {
         method: 'POST',
         headers: { Authorization: `Bearer ${provider.key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(brainPayload(provider, APP_CODE_RULES, history, false, 5000, 'low')),
+        body: JSON.stringify(brainPayload(provider, rules, history, false, maxTokens, 'low')),
         signal: controller.signal
       });
       if (!upstream.ok) {

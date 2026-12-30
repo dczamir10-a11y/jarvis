@@ -2508,20 +2508,23 @@
       } else {
         // Permissions: making an app writes code, so it always needs your approval.
         const custom = intent.appKind === 'custom';
+        const game = custom && Boolean(intent.game);
         const hitKind = APP_KIND_WORDS.find((it) => it.kind === intent.appKind);
         const appWord = hitKind ? hitKind.words[0] : String(intent.appKind || 'small');
         const idea = String(intent.prompt || '').replace(/\s+/g, ' ').trim().slice(0, 160);
         if (window.Permissions && Permissions.guard) {
-          const ask = `Making an app writes code${addr()}. Please approve it on the screen first.`;
+          const ask = `Making ${game ? 'a game' : 'an app'} writes code${addr()}. Please approve it on the screen first.`;
           pushMsg('note', ask);
           showAssistant(ask);
           if (!settings.muted) { setState('thinking'); enqueueSpeech(ask); }
           const verdict = await Permissions.guard('code.write', {
-            summary: custom ? 'Write a new app: ' + idea.slice(0, 70) : 'Make a ' + appWord + ' app',
+            summary: custom ? (game ? 'Write a new game: ' : 'Write a new app: ') + idea.slice(0, 70) : 'Make a ' + appWord + ' app',
             lines: custom
               ? [
-                  'Write a new app for your idea: “' + idea + '”.',
-                  'Jarvis writes the code with his brain and saves it in his apps folder. The app runs offline in your browser.'
+                  (game ? 'Write a new game for your idea: “' : 'Write a new app for your idea: “') + idea + '”.',
+                  game
+                    ? 'Jarvis writes the game code with his brain and saves it in his apps folder. The game runs offline in your browser, with keys on a computer and buttons on a phone.'
+                    : 'Jarvis writes the code with his brain and saves it in his apps folder. The app runs offline in your browser.'
                 ]
               : [
                   'Make a new ' + appWord + ' app from a ready-made template.',
@@ -2539,19 +2542,21 @@
             return;
           }
           approval = verdict.token || '';
-          showAssistant(custom ? 'Writing the code…' : '…', { placeholder: true });
+          showAssistant(custom ? (game ? 'Writing the game code…' : 'Writing the code…') : '…', { placeholder: true });
         }
         const res = await fetch(custom ? '/api/apps/code' : '/api/apps/make', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(custom ? { prompt: idea, approval } : { kind: intent.appKind, approval })
         });
-        if (!res.ok) throw await readError(res, `I could not make that app${addr()}.`);
+        if (!res.ok) throw await readError(res, `I could not make that ${game ? 'game' : 'app'}${addr()}.`);
         const data = await res.json();
         app = data && data.app;
         if (!app) throw new Error('The server did not send the new app back.');
         reply = custom
-          ? `I wrote your ${app.title} app${addr()}. It is in the card on your screen. Press Open in new tab to use it.`
+          ? (game
+              ? `I made your ${app.title} game${addr()}. It is in the card on your screen. Press Open in new tab to play it.`
+              : `I wrote your ${app.title} app${addr()}. It is in the card on your screen. Press Open in new tab to use it.`)
           : `Your ${app.title} app is ready${addr()}. It is in the card on your screen. Press Open in new tab to use it.`;
         if (intent.extraKinds && intent.extraKinds.length) {
           const names = intent.extraKinds.map((k) => {
@@ -2574,7 +2579,13 @@
       // The tab may be blocked because no button was pressed. The card stays, so you can open it.
       let opened = null;
       try { opened = window.open(app.url, '_blank'); if (opened) opened.opener = null; } catch { opened = null; }
-      if (opened) reply = `Your ${app.title} app is ready${addr()}. I opened it in a new tab.`;
+      if (opened) {
+        reply = app.kind === 'custom'
+          ? (intent.game
+              ? `I made your ${app.title} game${addr()}. I opened it in a new tab.`
+              : `I wrote your ${app.title} app${addr()}. I opened it in a new tab.`)
+          : `Your ${app.title} app is ready${addr()}. I opened it in a new tab.`;
+      }
     }
     pushMsg('assistant', reply);
     showAssistant(reply);
@@ -3904,9 +3915,14 @@
       return null;
     }
 
-    const m = norm.match(/^(?:make|build|create|code|program|design|write)\s+(?:me\s+|us\s+)?(?:a\s+|an\s+|the\s+|my\s+)?(.+)$/);
+    // "recreate a game", "remake a game" with no name yet -> offer a list.
+    const GAME_SUGGEST = `I can recreate classic games${addr()}. Say “recreate Snake”, “remake Pac-Man”, “make me a Pong game” or “recreate Tetris”. You can also describe your own game, like “make me a game where a car dodges traffic”.`;
+    if (/^(?:recreate|remake|re-?make|rebuild|clone|remix)$/.test(norm)) return { kind: 'local', reply: GAME_SUGGEST };
+
+    const m = norm.match(/^(make|build|create|code|program|design|write|recreate|remake|re-?make|rebuild|clone|copy|port|redo)\s+(?:me\s+|us\s+)?(?:a\s+|an\s+|the\s+|my\s+)?(.+)$/);
     if (!m) return null;
-    let rest = m[1].trim();
+    const verb = m[1];
+    let rest = m[2].trim();
     if (!rest) return null;
     const hadApp = /\bapp(?:lication)?\b/.test(rest);
     rest = rest.replace(/^(?:app|application)\s+(?:for|to|that can|that does)\s+/, '');
@@ -3914,20 +3930,29 @@
     let prev = '';
     while (prev !== rest) {
       prev = rest;
-      rest = rest.replace(/^(?:simple|small|little|quick|basic|nice|cool|new|web|online|phone)\s+/, '').trim();
+      rest = rest.replace(/^(?:simple|small|little|quick|basic|nice|cool|new|some|web|online|phone)\s+/, '').trim();
       rest = rest.replace(/\s+(?:web\s+)?app(?:lication)?$/, '').trim();
     }
     rest = rest.replace(/\s+/g, ' ').trim();
     const hit = APP_KIND_WORDS.find((it) => it.words.includes(rest));
     if (hit) return { kind: 'make-app', appKind: hit.kind };
+    // Recreate a known game ("recreate Pac-Man", "make me a Flappy Bird game") or a new game.
+    const GAME_NAME_RE = /\b(?:pac[\s-]?man|ms\.?[\s-]?pac[\s-]?man|snake|tetris|ping pong|pong|breakout|brick ?breaker|arkanoid|space invaders|invaders|galaga|asteroids|frogger|centipede|dig ?dug|flappy bird|flappy|2048|minesweeper|mine ?sweeper|super mario|mario|sonic|angry birds|doodle jump|crossy road|geometry dash|subway surfers|temple run|candy crush|bejeweled|connect ?four?|connect 4|tic ?tac ?toe|noughts and crosses|checkers|draughts|chess|sudoku|solitaire|mahjong|memory (?:match|game|cards?)|concentration|hangman|wordle|pinball|bomberman|simon says|tower defense|dungeon crawler|endless runner|space shooter|galaxy shooter|zelda|pokemon|minecraft|terraria|undertale|street fighter|mortal kombat|tekken|doom|wolfenstein|contra|metroid|castlevania|kirby|donkey kong|qbert|joust|missile command|tempest|fruit ninja|cut the rope|homescapes|word search|darts|basketball|billiards|billiard|pool|bowling|golf|tennis|snooker|air hockey|racing|racer|kart|car race|snake game|galaxy|asteroid|bomber|space war|star wars|doodle|platform(?:er)?|endless|runner|shooter|fighter|arcade|duel|snakes and ladders|ludo|carrom|dominoes|mancala|othello|reversi|battleship|blackjack|poker|uno|typing game|speed typing|spot the difference)\b/;
+    const GAME_WORD_RE = /\b(?:games?|arcade|shooter|platformer)\b/;
+    const APP_FIRST_RE = /^(?:quiz|tracker|planner|list|notes?|calculator|dashboard|flash ?cards?|budget|timer|stopwatch|clock|calendar|form|sheet|reminder|to ?do)\b/;
+    const remakeVerb = /^(?:recreate|remake|re-?make|rebuild|clone|copy|port|redo)$/.test(verb);
+    const gameAsk = remakeVerb || GAME_NAME_RE.test(rest) || (!APP_FIRST_RE.test(rest) && GAME_WORD_RE.test(rest));
+    // "make me a game" with no game named yet -> offer a list.
+    const GENERIC_GAME_RE = /^(?:games?|arcade(?: game)?|video ?game|mobile game|phone game|browser game|classic game|old game|famous game|any game)$/;
+    if (gameAsk && GENERIC_GAME_RE.test(rest)) return { kind: 'local', reply: GAME_SUGGEST };
     // Any other idea: Jarvis writes new code for it (always with your approval).
     const CUSTOM_APP_RE = /\b(?:game|quiz|tracker|planner|dashboard|flash ?cards?|budget|tool|website|web ?page|page|program|script|simulator|converter|alarm|clock|calendar|puzzle|player|editor|trainer|assistant|organizer|organiser|sheet|board|center|centre|hub|manager|maker|generator|battle|adventure|timer|stopwatch)\b/;
     // Words that ask for writing, not an app ("make me a poem about a game").
     const WRITING_RE = /^(?:poem|story|song|rap|joke|letter|essay|email|e-mail|message|text|speech|paragraph|sentence|summary|note to|plan for|list of|name|idea)/;
-    if (hadApp && rest && !/^(?:app|application)$/.test(rest)) return { kind: 'make-app', appKind: 'custom', prompt: raw };
-    if (!WRITING_RE.test(rest) && CUSTOM_APP_RE.test(rest)) return { kind: 'make-app', appKind: 'custom', prompt: raw };
+    if (hadApp && rest && !/^(?:app|application)$/.test(rest)) return { kind: 'make-app', appKind: 'custom', prompt: raw, game: gameAsk };
+    if (!WRITING_RE.test(rest) && (CUSTOM_APP_RE.test(rest) || gameAsk)) return { kind: 'make-app', appKind: 'custom', prompt: raw, game: gameAsk };
     if (hadApp) {
-      return { kind: 'local', reply: `I can make ${APP_MAKER_LIST}${addr()}. I can also write a brand-new app for any idea: just describe it, like “make me a homework tracker”${addr()}.` };
+      return { kind: 'local', reply: `I can make ${APP_MAKER_LIST}${addr()}. I can also write a brand-new app for any idea: just describe it, like “make me a homework tracker” or “recreate Snake”${addr()}.` };
     }
     return null;
   }
