@@ -582,7 +582,11 @@
     } catch { try { delete el.dataset.primed; } catch { /* ignore */ } }
   }
 
-  const outGain = () => (settings.muted ? 0 : clamp(Number(settings.volume), 0, 1));
+  // Fish Audio clips are quiet (about -29 dB average). Boost the voice by 4x (about
+  // +12 dB) so it is easy to hear on phone and computer. The computer adds a limiter;
+  // phones boost the clip into a WAV file (boostedClip) at the same level.
+  const VOICE_BOOST = 4;
+  const outGain = () => (settings.muted ? 0 : clamp(Number(settings.volume), 0, 1) * VOICE_BOOST);
 
   function ensureAudio() {
     if (!audioCtx) {
@@ -590,10 +594,19 @@
       if (!AC) throw new Error('Web Audio API is not available in this browser.');
       audioCtx = new AC();
       out.gain = audioCtx.createGain();
+      out.limiter = audioCtx.createDynamicsCompressor();
+      try {
+        out.limiter.threshold.value = -3;
+        out.limiter.knee.value = 3;
+        out.limiter.ratio.value = 12;
+        out.limiter.attack.value = 0.002;
+        out.limiter.release.value = 0.1;
+      } catch { /* ignore */ }
       out.analyser = audioCtx.createAnalyser();
       out.analyser.fftSize = 512;
       out.analyser.smoothingTimeConstant = 0.72;
-      out.gain.connect(out.analyser);
+      out.gain.connect(out.limiter);
+      out.limiter.connect(out.analyser);
       out.analyser.connect(audioCtx.destination);
       out.gain.gain.value = outGain();
       Overlay.attachOutput(out.analyser);
@@ -811,6 +824,69 @@
     if (item.elSrc) { try { item.elSrc.disconnect(); } catch { /* ignore */ } item.elSrc = null; }
   }
 
+  // Encode mono float samples as a 16-bit WAV file.
+  function encodeWavBlob(samples, sampleRate) {
+    const len = samples.length;
+    const buf = new ArrayBuffer(44 + len * 2);
+    const dv = new DataView(buf);
+    const text = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+    text(0, 'RIFF'); dv.setUint32(4, 36 + len * 2, true); text(8, 'WAVE');
+    text(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, sampleRate, true); dv.setUint32(28, sampleRate * 2, true);
+    dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+    text(36, 'data'); dv.setUint32(40, len * 2, true);
+    let off = 44;
+    for (let i = 0; i < len; i++) {
+      let s = samples[i];
+      if (s > 1) s = 1; else if (s < -1) s = -1;
+      dv.setInt16(off, s < 0 ? Math.round(s * 32768) : Math.round(s * 32767), true);
+      off += 2;
+    }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  // Phones: boost the voice clip into a WAV file with the offline audio renderer.
+  // This only changes the data; the sound still plays straight from the audio element,
+  // so iPhone plays it with the ring switch on silent. The peak is kept below full
+  // scale so the louder clip never crackles. Returns null if the phone cannot do it.
+  async function boostedClip(blob) {
+    try {
+      const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!AC) return null;
+      const rate = 44100;
+      const raw = blob.arrayBuffer ? await blob.arrayBuffer() : await new Response(blob).arrayBuffer();
+      const dec = new AC(1, 1, rate);
+      const decoded = await new Promise((resolve, reject) => {
+        let p = null;
+        try { p = dec.decodeAudioData(raw, resolve, reject); } catch (e) { reject(e); }
+        if (p && typeof p.then === 'function') p.then(resolve, reject);
+      });
+      if (!decoded || !decoded.duration || !Number.isFinite(decoded.duration)) return null;
+      const len = Math.max(1, Math.ceil(decoded.duration * rate));
+      const ctx = new AC(1, len, rate);
+      const src = ctx.createBufferSource();
+      src.buffer = decoded;
+      const gain = ctx.createGain();
+      gain.gain.value = VOICE_BOOST;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(0);
+      const rendered = await new Promise((resolve, reject) => {
+        let p = null;
+        try { p = ctx.startRendering(); } catch (e) { reject(e); }
+        if (p && typeof p.then === 'function') p.then(resolve, reject);
+        else ctx.oncomplete = (e) => resolve(e.renderedBuffer);
+      });
+      const data = rendered.getChannelData(0);
+      let peak = 0;
+      for (let i = 0; i < data.length; i++) { const a = Math.abs(data[i]); if (a > peak) peak = a; }
+      const scale = peak > 0.95 ? 0.95 / peak : 1;
+      const samples = new Float32Array(data.length);
+      for (let i = 0; i < data.length; i++) samples[i] = data[i] * scale;
+      return encodeWavBlob(samples, rate);
+    } catch { return null; }
+  }
+
   // Phones: load the whole clip, then play it straight out of one audio element.
   async function phoneClip(item) {
     const el = getDirectEl();
@@ -834,7 +910,9 @@
       const blob = await res.blob();
       if (!blob || blob.size < 200) return { ok: false, err: null, technical: 'Fish Audio returned an empty audio body.' };
       if (stopped || item.gen !== out.gen) return { ok: true };
-      url = URL.createObjectURL(blob);
+      const loud = await boostedClip(blob);
+      if (stopped || item.gen !== out.gen) return { ok: true };
+      url = URL.createObjectURL(loud || blob);
       el.onended = null;
       el.onerror = null;
       try { el.pause(); } catch { /* ignore */ }
