@@ -7,8 +7,8 @@
  * answer (server.js, "Face ID lock").
  *
  * This is a screen lock for the page on this browser. It does not lock the
- * server API routes. A recovery code (shown once when the lock is turned on)
- * unlocks it if Face ID is not available.
+ * server API routes. A recovery code (shown at setup and under Show recovery
+ * code in Settings) unlocks it if Face ID is not available.
  */
 (function () {
   'use strict';
@@ -70,6 +70,7 @@
     const en = $('faceid-enable');
     const lk = $('faceid-lock');
     const off = $('faceid-off');
+    const show = $('faceid-show-recovery');
     if (!st) return;
     st.textContent = status.enabled ? (status.needsSetupHere ? 'On (this device not set up)' : 'On') : 'Off';
     st.classList.toggle('on', Boolean(status.enabled));
@@ -79,7 +80,9 @@
       en.disabled = !supported();
     }
     if (lk) lk.hidden = !status.enabled;
+    if (show) show.hidden = !status.enabled;
     if (off) off.hidden = !status.enabled;
+    if (!status.enabled) { const box = $('faceid-recovery-box'); if (box) box.hidden = true; }
   }
 
   async function refresh() {
@@ -238,9 +241,9 @@
         const codeEl = $('faceid-recovery');
         if (box) box.hidden = false;
         if (codeEl) codeEl.textContent = out.recoveryCode;
-        msg('Face ID lock is on. Write down the recovery code now; it is shown only this once.');
+        msg('Face ID lock is on. Write down your recovery code; you can see it again here under Show recovery code.');
       } else {
-        msg('Face ID is set up on this device.');
+        msg('Face ID is set up on this device. Press Show recovery code to see your recovery code.');
       }
     } catch (err) {
       msg((err && err.message) || 'Face ID setup did not work, sir.');
@@ -278,6 +281,19 @@
     if (en) en.addEventListener('click', enable);
     if (lk) lk.addEventListener('click', () => { lockNow(); });
     if (off) off.addEventListener('click', disable);
+    const show = $('faceid-show-recovery');
+    if (show) show.addEventListener('click', async () => {
+      try {
+        const out = await call('/recovery-code', {});
+        const box = $('faceid-recovery-box');
+        const codeEl = $('faceid-recovery');
+        if (codeEl) codeEl.textContent = out.code || '';
+        if (box) box.hidden = !out.code;
+        msg('');
+      } catch (err) {
+        msg((err && err.message) || 'I could not get the recovery code, sir.');
+      }
+    });
     const unlock = $('lock-unlock');
     if (unlock) unlock.addEventListener('click', unlockWithPasskey);
     const toggle = $('lock-recovery-toggle');

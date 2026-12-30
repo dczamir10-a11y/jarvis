@@ -2653,13 +2653,12 @@ app.post('/api/vision', async (req, res) => {
 // ---------------------------------------------------------------------------
 const FACEID_FILE = path.join(__dirname, 'data', 'faceid.json');
 // A free host (Render) wipes its disk on every restart or deploy, which turned
-// Face ID off by itself. When GITHUB_TOKEN is set, a private GitHub repository
-// keeps a copy of data/faceid.json and it is put back at start. Only public
-// keys and the hashed recovery code are in it; no secret from the device.
-const FACEID_BACKUP_REPO = (process.env.JARVIS_STATE_REPO || 'dczamir10-a11y/jarvis-state').trim();
-const FACEID_BACKUP_PATH = 'faceid.json';
-let faceidBackupSha = '';
-let faceidBackupChain = Promise.resolve();
+// Face ID and the voice lock off by themselves. When GITHUB_TOKEN is set, a
+// private GitHub repository keeps a copy of data/faceid.json and
+// data/voice-lock.json and puts them back at start.
+const STATE_BACKUP_REPO = (process.env.JARVIS_STATE_REPO || 'dczamir10-a11y/jarvis-state').trim();
+const stateBackupShas = new Map(); // file name -> last known sha in the repo
+let stateBackupChain = Promise.resolve();
 const faceidChallenges = new Map(); // challenge -> { kind, rpId, origin, exp }
 const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 let faceidRecoveryFails = 0;
@@ -2676,7 +2675,7 @@ function safeEqualBuf(a, b) {
 function loadFaceid() {
   try {
     const parsed = JSON.parse(fs.readFileSync(FACEID_FILE, 'utf8'));
-    if (!parsed || typeof parsed !== 'object') return { enabled: false, credentials: [], recovery: null, enabledAt: 0 };
+    if (!parsed || typeof parsed !== 'object') return { enabled: false, credentials: [], recovery: null, recoveryCode: '', enabledAt: 0 };
     const credentials = (Array.isArray(parsed.credentials) ? parsed.credentials : [])
       .map((c) => {
         if (!c || typeof c !== 'object' || !c.id || !c.publicKeyJwk || !c.origin || !c.rpId) return null;
@@ -2692,9 +2691,9 @@ function loadFaceid() {
       })
       .filter(Boolean);
     const rec = parsed.recovery && parsed.recovery.salt && parsed.recovery.hash ? { salt: String(parsed.recovery.salt), hash: String(parsed.recovery.hash) } : null;
-    return { enabled: Boolean(parsed.enabled) && Boolean(rec), credentials, recovery: rec, enabledAt: Number(parsed.enabledAt) || 0 };
+    return { enabled: Boolean(parsed.enabled) && Boolean(rec), credentials, recovery: rec, recoveryCode: typeof parsed.recoveryCode === 'string' ? parsed.recoveryCode : '', enabledAt: Number(parsed.enabledAt) || 0 };
   } catch {
-    return { enabled: false, credentials: [], recovery: null, enabledAt: 0 };
+    return { enabled: false, credentials: [], recovery: null, recoveryCode: '', enabledAt: 0 };
   }
 }
 
@@ -2710,38 +2709,39 @@ function ghBackupHeaders() {
   };
 }
 
-function ghBackupUrl() {
-  return 'https://api.github.com/repos/' + FACEID_BACKUP_REPO + '/contents/' + FACEID_BACKUP_PATH;
+function ghBackupUrl(file) {
+  return 'https://api.github.com/repos/' + STATE_BACKUP_REPO + '/contents/' + file;
 }
 
-async function ghBackupGet() {
-  if (!GITHUB_TOKEN || !FACEID_BACKUP_REPO) return '';
+async function ghBackupGet(file) {
+  if (!GITHUB_TOKEN || !STATE_BACKUP_REPO) return '';
   try {
-    const res = await fetch(ghBackupUrl(), { headers: ghBackupHeaders() });
+    const res = await fetch(ghBackupUrl(file), { headers: ghBackupHeaders() });
     if (!res.ok) return '';
     const data = await res.json();
     if (!data || typeof data.content !== 'string' || !data.sha) return '';
-    faceidBackupSha = String(data.sha);
+    stateBackupShas.set(file, String(data.sha));
     return Buffer.from(data.content.replace(/\s+/g, ''), 'base64').toString('utf8');
   } catch {
     return '';
   }
 }
 
-async function ghBackupPut(text) {
-  if (!GITHUB_TOKEN || !FACEID_BACKUP_REPO) return false;
+async function ghBackupPut(file, text) {
+  if (!GITHUB_TOKEN || !STATE_BACKUP_REPO) return false;
   const content = Buffer.from(String(text || ''), 'utf8').toString('base64');
   for (let attempt = 0; attempt < 2; attempt++) {
-    const body = { message: 'Update Jarvis Face ID state', content };
-    if (faceidBackupSha) body.sha = faceidBackupSha;
+    const body = { message: 'Update Jarvis state: ' + file, content };
+    const sha = stateBackupShas.get(file);
+    if (sha) body.sha = sha;
     try {
-      const res = await fetch(ghBackupUrl(), { method: 'PUT', headers: ghBackupHeaders(), body: JSON.stringify(body) });
+      const res = await fetch(ghBackupUrl(file), { method: 'PUT', headers: ghBackupHeaders(), body: JSON.stringify(body) });
       if (res.ok) {
         const data = await res.json().catch(() => null);
-        if (data && data.content && data.content.sha) faceidBackupSha = String(data.content.sha);
+        if (data && data.content && data.content.sha) stateBackupShas.set(file, String(data.content.sha));
         return true;
       }
-      if (res.status === 409 || res.status === 422) { await ghBackupGet(); continue; }
+      if (res.status === 409 || res.status === 422) { await ghBackupGet(file); continue; }
       return false;
     } catch {
       return false;
@@ -2750,41 +2750,46 @@ async function ghBackupPut(text) {
   return false;
 }
 
-// Save a copy away from this machine so a restart cannot turn Face ID off.
-function backupFaceidToRepo() {
-  if (!GITHUB_TOKEN || !FACEID_BACKUP_REPO) return;
-  const text = JSON.stringify(faceidState, null, 2);
-  faceidBackupChain = faceidBackupChain
-    .then(() => ghBackupPut(text))
+// Save a copy away from this machine so a restart or deploy cannot lose it.
+function backupStateToRepo(file, state) {
+  if (!GITHUB_TOKEN || !STATE_BACKUP_REPO) return;
+  const text = JSON.stringify(state, null, 2);
+  stateBackupChain = stateBackupChain
+    .then(() => ghBackupPut(file, text))
     .then(async (ok) => {
       if (ok) return;
       await new Promise((r) => setTimeout(r, 2500));
-      await ghBackupPut(text);
+      await ghBackupPut(file, text);
     })
     .catch(() => {});
 }
 
 // Put the saved copy back when the disk is empty or older (free hosts).
-async function restoreFaceidFromRepo() {
-  if (!GITHUB_TOKEN || !FACEID_BACKUP_REPO) return;
-  const text = await ghBackupGet();
-  if (!text) return;
+// Returns true when the copy in the repo replaced the disk file.
+async function restoreStateFromRepo(file, diskFile, logName) {
+  if (!GITHUB_TOKEN || !STATE_BACKUP_REPO) return false;
+  const text = await ghBackupGet(file);
+  if (!text) return false;
   let fresh = null;
   try { fresh = JSON.parse(text); } catch { fresh = null; }
-  if (!fresh || typeof fresh !== 'object') return;
-  const disk = (() => { try { return JSON.parse(fs.readFileSync(FACEID_FILE, 'utf8')); } catch { return null; } })();
+  if (!fresh || typeof fresh !== 'object') return false;
+  const disk = (() => { try { return JSON.parse(fs.readFileSync(diskFile, 'utf8')); } catch { return null; } })();
   const diskTime = disk ? (Number(disk.updatedAt) || Number(disk.enabledAt) || 0) : 0;
   const repoTime = Number(fresh.updatedAt) || Number(fresh.enabledAt) || 0;
-  if (disk && diskTime >= repoTime) return;
+  if (disk && diskTime >= repoTime) return false;
   try {
-    fs.mkdirSync(path.dirname(FACEID_FILE), { recursive: true });
-    fs.writeFileSync(FACEID_FILE, JSON.stringify(fresh, null, 2), { mode: 0o600 });
+    fs.mkdirSync(path.dirname(diskFile), { recursive: true });
+    fs.writeFileSync(diskFile, JSON.stringify(fresh, null, 2), { mode: 0o600 });
   } catch (err) {
-    console.error('Could not restore Face ID state: ' + ((err && err.message) || err));
-    return;
+    console.error('Could not restore ' + logName + ': ' + ((err && err.message) || err));
+    return false;
   }
-  faceidState = loadFaceid();
-  console.log('  Face ID lock : restored from the private backup copy');
+  console.log('  ' + logName + ' : restored from the private backup copy');
+  return true;
+}
+
+async function restoreFaceidFromRepo() {
+  if (await restoreStateFromRepo('faceid.json', FACEID_FILE, 'Face ID lock')) faceidState = loadFaceid();
 }
 
 function saveFaceid() {
@@ -2795,7 +2800,7 @@ function saveFaceid() {
   } catch (err) {
     console.error('Could not save Face ID state: ' + ((err && err.message) || err));
   }
-  backupFaceidToRepo();
+  backupStateToRepo('faceid.json', faceidState);
 }
 
 function originOf(req) {
@@ -3007,12 +3012,13 @@ app.post('/api/faceid/register/verify', (req, res) => {
     faceidState.enabled = true;
     faceidState.enabledAt = faceidState.enabledAt || Date.now();
     let recoveryCode = '';
-    if (!faceidState.recovery) {
+    if (!faceidState.recovery || !faceidState.recoveryCode) {
       recoveryCode = makeRecoveryCode();
       faceidState.recovery = hashRecovery(recoveryCode);
+      faceidState.recoveryCode = recoveryCode;
     }
     saveFaceid();
-    return res.json({ ok: true, enabled: true, recoveryCode: recoveryCode || undefined, status: faceidStatus(origin) });
+    return res.json({ ok: true, enabled: true, recoveryCode: faceidState.recoveryCode || recoveryCode || undefined, status: faceidStatus(origin) });
   } catch (err) {
     return bad((err && err.message) || 'bad request');
   }
@@ -3094,8 +3100,22 @@ app.post('/api/faceid/recovery', (req, res) => {
   res.json({ ok: true, status: faceidStatus(originOf(req)) });
 });
 
+// Show the recovery code again in Settings (a new code is made if the old
+// one was never kept, for example after an upgrade).
+app.post('/api/faceid/recovery-code', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!faceidState.enabled) return res.status(400).json(fail('faceid_not_on', 'Face ID lock is not on, sir.', 'not enabled'));
+  if (!faceidState.recovery || !faceidState.recoveryCode) {
+    const code = makeRecoveryCode();
+    faceidState.recovery = hashRecovery(code);
+    faceidState.recoveryCode = code;
+    saveFaceid();
+  }
+  res.json({ ok: true, code: faceidState.recoveryCode });
+});
+
 app.post('/api/faceid/remove', (req, res) => {
-  faceidState = { enabled: false, credentials: [], recovery: null, enabledAt: 0 };
+  faceidState = { enabled: false, credentials: [], recovery: null, recoveryCode: '', enabledAt: 0 };
   faceidChallenges.clear();
   saveFaceid();
   res.json({ ok: true, status: faceidStatus(originOf(req)) });
@@ -3958,10 +3978,17 @@ function loadVoiceLock() {
 }
 
 function saveVoiceLock() {
+  voiceLock.updatedAt = Date.now();
   try {
     fs.mkdirSync(path.dirname(VOICE_LOCK_FILE), { recursive: true });
     fs.writeFileSync(VOICE_LOCK_FILE, JSON.stringify(voiceLock, null, 2));
   } catch { /* keep it in process memory only */ }
+  backupStateToRepo('voice-lock.json', voiceLock);
+}
+
+// The voice lock PIN and voice numbers also survive a restart or deploy.
+async function restoreVoiceLockFromRepo() {
+  if (await restoreStateFromRepo('voice-lock.json', VOICE_LOCK_FILE, 'Voice lock')) voiceLock = loadVoiceLock();
 }
 
 function voiceLockOn() {
@@ -4166,7 +4193,7 @@ app.use((err, req, res, next) => {
 // ---------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------
-restoreFaceidFromRepo().catch(() => {}).finally(() => {
+Promise.all([restoreFaceidFromRepo(), restoreVoiceLockFromRepo()]).catch(() => {}).finally(() => {
 app.listen(PORT, '0.0.0.0', () => {
   console.log('');
   console.log(`J.A.R.V.I.S. is running:  http://localhost:${PORT}`);

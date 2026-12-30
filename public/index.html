@@ -360,14 +360,15 @@
               <span>Face ID lock</span>
               <span id="faceid-state" class="vl-state">…</span>
             </div>
-            <p class="panel-hint">Lock Jarvis when it opens, and open it again with Face ID, Touch ID, your fingerprint or your device screen lock. The face or fingerprint check is done by your own device; Jarvis never sees your face. If Face ID is not available, use the recovery code shown when you turn the lock on.</p>
+            <p class="panel-hint">Lock Jarvis when it opens, and open it again with Face ID, Touch ID, your fingerprint or your device screen lock. The face or fingerprint check is done by your own device; Jarvis never sees your face. If Face ID is not available, use the recovery code. Press “Show recovery code” to see it again at any time.</p>
             <div class="vl-actions">
               <button id="faceid-enable" type="button" class="link-btn">Turn on Face ID lock</button>
               <button id="faceid-lock" type="button" class="link-btn" hidden>Lock Jarvis now</button>
+              <button id="faceid-show-recovery" type="button" class="link-btn" hidden>Show recovery code</button>
               <button id="faceid-off" type="button" class="link-btn" hidden>Turn off Face ID lock</button>
             </div>
             <div id="faceid-recovery-box" class="faceid-recovery" hidden>
-              <p class="panel-hint">Your recovery code (shown once — write it down and keep it private):</p>
+              <p class="panel-hint">Your recovery code (keep it private):</p>
               <code id="faceid-recovery" class="brief-redirect"></code>
             </div>
             <p class="panel-hint" id="faceid-msg" role="status"></p>
