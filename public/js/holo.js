@@ -2885,7 +2885,7 @@
         '<div class="holo-actions">' +
           '<button id="holo-ar" type="button" aria-pressed="false">Project on camera</button>' +
           '<button id="holo-arfollow" type="button" aria-pressed="false" hidden>Follow my hand</button>' +
-          '<button id="holo-arm" type="button" aria-pressed="false">Boredom mode</button>' +
+          '<button id="holo-arm" type="button" aria-pressed="false">Projection</button>' +
           '<button id="holo-hand" type="button" aria-pressed="false">Hand control</button>' +
           '<button id="holo-reset" type="button">Reset view</button>' +
           '<button id="holo-dl" type="button" class="holo-primary">Download .stl</button>' +
@@ -3102,7 +3102,7 @@
   function setArButtons() {
     if (arBtn) {
       arBtn.setAttribute('aria-pressed', arOn ? 'true' : 'false');
-      arBtn.textContent = arOn ? 'Stop projection' : 'Project on camera';
+      arBtn.textContent = arOn ? 'Stop camera' : 'Project on camera';
       arBtn.classList.toggle('on', arOn);
     }
     if (arFollowBtn) {
@@ -3113,14 +3113,14 @@
     }
     if (arArmBtn) {
       arArmBtn.setAttribute('aria-pressed', armOn ? 'true' : 'false');
-      arArmBtn.textContent = armOn ? 'Stop boredom mode' : 'Boredom mode';
+      arArmBtn.textContent = armOn ? 'Stop projection' : 'Projection';
       arArmBtn.classList.toggle('on', armOn);
     }
     if (subEl) subEl.textContent = subLabel();
   }
 
   function subLabel() {
-    const head = (current.custom ? 'NEW DESIGN · ' : armOn ? 'BOREDOM MODE · ' : 'HOLOGRAM FILE · ') + current.name.toUpperCase();
+    const head = (current.custom ? 'NEW DESIGN · ' : armOn ? 'PROJECTION · ' : 'HOLOGRAM FILE · ') + current.name.toUpperCase();
     const list = SUITS[current.id];
     const s = suitDef(current.id, currentSuitId(current.id));
     // Show the suit name when the hero has more than one suit and it is not the first.
@@ -3343,7 +3343,7 @@
   }
 
   function armInfo() {
-    return 'Boredom mode on. Move your arm: the suit follows it.';
+    return 'Projection on. Move your arm: the suit follows it.';
   }
 
   function stopArm(silent) {
@@ -3385,7 +3385,7 @@
       video: arVideo,
       stream: arStream,
       mirror: arMirror,
-      hint: 'Boredom mode: move your arm, the suit follows it',
+      hint: 'Projection: move your arm, the suit follows it',
       onState: (text) => { if (armOn && arOn) arHint(text); },
       onHand: (hand) => {
         if (!armOn || !arOn) return;
