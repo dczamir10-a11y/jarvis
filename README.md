@@ -110,6 +110,8 @@ You can also open the **gear** icon in the app. The **Settings** panel shows the
 
 ## 3. How to use Jarvis
 
+The assistant is called **Boris** in the app, in the deck and in his answers. The wake word is “Boris” or “Computer” (he still answers to “Jarvis”).
+
 | Action | How |
 | --- | --- |
 | Talk | Say **“Jarvis”** or **“Computer”** (like “Computer, what time is it?”). Jarvis answers “Yes, sir?” and starts listening for your request. Say the request, and Jarvis stops listening when you go quiet, then answers. **After a spoken answer, Jarvis keeps listening for about nine seconds, so you can answer back without saying “Jarvis” again** (a natural conversation window; it ends by itself when you are quiet, and then the wake word “Jarvis” is needed again). You can also say it in one breath: “Jarvis, what time is it?” or “Computer, what time is it?”. The microphone listens by itself from the moment the page loads; no click is needed. The browser asks once for microphone permission. |

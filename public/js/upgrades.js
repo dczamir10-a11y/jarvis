@@ -1,7 +1,7 @@
 /*
- * J.A.R.V.I.S. self-upgrades.
+ * BORIS self-upgrades.
  *
- * Small visual extras that Jarvis can add to his own screen by voice:
+ * Small visual extras that Boris can add to his own screen by voice:
  *   "add Christmas lights", "add snow", "add fireworks", "add rainbow",
  *   "add shooting stars", "add disco lights", "add hearts".
  *

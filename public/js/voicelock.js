@@ -1,13 +1,13 @@
 /*
- * J.A.R.V.I.S. voice lock (browser side).
+ * BORIS voice lock (browser side).
  *
- * Voice lock checks WHO is speaking before Jarvis acts on a spoken request.
+ * Voice lock checks WHO is speaking before Boris acts on a spoken request.
  *  - You set a PIN and record your voice a few times (Settings panel).
- *  - For each spoken request Jarvis makes a small number list from the sound
+ *  - For each spoken request Boris makes a small number list from the sound
  *    (24 sound-shape values + pitch and tone values = 32 numbers). No recording
  *    is kept or sent anywhere; only this number list goes to the server.
  *  - The server compares the list with your saved lists. If it is not your
- *    voice, Jarvis asks for the PIN on screen before it does anything.
+ *    voice, Boris asks for the PIN on screen before it does anything.
  *
  * This is a light check, not strong security: it is built from the sound
  * itself, without any paid service. A person who knows the PIN can always
@@ -26,7 +26,7 @@
   const MAX_HZ = 8000;
   const RECORD_MS = 3600;
   const PHRASES = [
-    'Jarvis, this is my voice.',
+    'Boris, this is my voice.',
     'Set a timer for five minutes.',
     'Open the workshop, please.'
   ];
@@ -321,7 +321,7 @@
         input.focus();
       }
     } catch {
-      errEl.textContent = 'I cannot reach Jarvis. Check the connection and try again.';
+      errEl.textContent = 'I cannot reach Boris. Check the connection and try again.';
     }
     pinBusy = false;
   }
@@ -418,7 +418,7 @@
   }
 
   async function refresh() {
-    try { state = await getState(); refreshUI(); } catch { msg('Cannot read the voice lock state. Check that Jarvis is running.'); }
+    try { state = await getState(); refreshUI(); } catch { msg('Cannot read the voice lock state. Check that Boris is running.'); }
   }
 
   async function savePinFromUI() {

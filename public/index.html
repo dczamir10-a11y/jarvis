@@ -5,30 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#01070d">
-  <title>J.A.R.V.I.S. — AI Assistant</title>
+  <title>BORIS — AI Assistant</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2301070d'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%237fe6ff' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='8' fill='%237fe6ff'/%3E%3C/svg%3E">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="JARVIS">
+  <meta name="apple-mobile-web-app-title" content="BORIS">
   <link rel="stylesheet" href="./css/style.css">
   <link rel="stylesheet" href="./css/boredom.css">
 </head>
 <body>
   <div id="viewport">
     <!-- The stage always keeps the exact aspect ratio of the interface photo (see config.js). -->
-    <div id="stage" class="state-boot theme-orb" aria-label="J.A.R.V.I.S. interface">
+    <div id="stage" class="state-boot theme-orb" aria-label="BORIS interface">
 
       <!-- 1. The interface photo itself. Never redrawn, never cropped. Used in the "Original photo" style. -->
-      <img id="interface-img" src="./assets/interface.png" alt="J.A.R.V.I.S. neon space HUD: a glowing circular core in the centre, a control bar on the left and Earth below." draggable="false">
+      <img id="interface-img" src="./assets/interface.png" alt="BORIS neon space HUD: a glowing circular core in the centre, a control bar on the left and Earth below." draggable="false">
 
       <!-- 1b. New default style: a living ball of blue light on deep space (see orb.js). -->
       <canvas id="orb-canvas" class="orb-only" aria-hidden="true"></canvas>
       <div id="orb-vignette" class="orb-only" aria-hidden="true"></div>
 
-      <!-- Visual upgrades Jarvis adds by voice (for example "add Christmas lights"). -->
+      <!-- Visual upgrades Boris adds by voice (for example "add Christmas lights"). -->
       <canvas id="upgrade-canvas" aria-hidden="true"></canvas>
 
       <!-- 2. Transparent animation layer that sits exactly on top of the photo. -->
@@ -36,12 +36,12 @@
       <div id="core-glow" aria-hidden="true"></div>
 
       <!-- Small header that belongs to the orb style only. -->
-      <div id="brand" class="orb-only" aria-hidden="true"><span class="brand-dot"></span><span class="brand-name">J.A.R.V.I.S.</span></div>
+      <div id="brand" class="orb-only" aria-hidden="true"><span class="brand-dot"></span><span class="brand-name">BORIS</span></div>
       <div id="hud-frame" class="orb-only" aria-hidden="true"></div>
 
       <!-- Film-style start-up readout: shows for a moment at boot, then fades. -->
       <div id="boot-readout" class="orb-only" aria-hidden="true">
-        <p class="br-title">J.A.R.V.I.S.</p>
+        <p class="br-title">BORIS</p>
         <p class="br-sub">Just A Rather Very Intelligent System</p>
         <p class="br-line">Powering up core</p>
         <p class="br-line">Voice interface · online</p>
@@ -58,9 +58,9 @@
       <div id="status-dot" class="reveal circle" aria-hidden="true"></div>
 
       <!-- Invisible click areas over the sidebar icons in the photo. -->
-      <nav id="sidebar" class="reveal" aria-label="Jarvis controls">
+      <nav id="sidebar" class="reveal" aria-label="Boris controls">
         <button class="icon-hit" type="button" data-icon="home" data-area="icon-home" data-label="Home" aria-label="Home: start a new conversation" title="Home — new conversation"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg><span class="nav-label">Home</span></button>
-        <button class="icon-hit" type="button" data-icon="grid" data-area="icon-grid" data-label="Hands-free" aria-label="Hands-free mode on or off" title="Hands-free mode — say &quot;Jarvis&quot;" aria-pressed="false"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h2.2l2.1-6 3.1 12 2.8-13 2.3 9 1.4-2h4.1"/></svg><span class="nav-label">Hands-free</span></button>
+        <button class="icon-hit" type="button" data-icon="grid" data-area="icon-grid" data-label="Hands-free" aria-label="Hands-free mode on or off" title="Hands-free mode — say &quot;Boris&quot;" aria-pressed="false"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h2.2l2.1-6 3.1 12 2.8-13 2.3 9 1.4-2h4.1"/></svg><span class="nav-label">Hands-free</span></button>
         <button class="icon-hit" type="button" data-icon="computer" data-area="icon-computer" data-label="Computer" aria-label="Computer helper" title="Computer helper" aria-expanded="false"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16v4"/><path d="m9 10-1.8 2L9 14M15 10l1.8 2L15 14"/></svg><span class="nav-label">Computer</span></button>
         <button class="icon-hit" type="button" data-icon="calendar" data-area="icon-calendar" data-label="Timers &amp; reminders" aria-label="Timers and reminders" title="Timers and reminders" aria-expanded="false"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="nav-label">Timers</span></button>
         <button class="icon-hit" type="button" data-icon="tasks" data-area="icon-tasks" data-label="Tasks" aria-label="Tasks from your promises" title="Tasks — promises from your sent mail" aria-expanded="false"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6.5 1.5 1.5L8.5 5M4 12.5l1.5 1.5L8.5 11M4 18.5l1.5 1.5L8.5 17M11 6.5h9M11 12.5h9M11 18.5h9"/></svg><span class="nav-label">Tasks</span></button>
@@ -70,10 +70,10 @@
       </nav>
 
       <!-- Click area over the core in the photo. -->
-      <button id="core-hit" class="circle" type="button" data-area="coreHit" data-label="Core · talk" aria-label="Talk to Jarvis. Say “Jarvis” or “Computer”, or press Space." title="Say “Jarvis” or “Computer” to talk"></button>
+      <button id="core-hit" class="circle" type="button" data-area="coreHit" data-label="Core · talk" aria-label="Talk to Boris. Say “Boris” or “Computer”, or press Space." title="Say “Boris” or “Computer” to talk"></button>
 
       <!-- Hands-free notice: shown whenever hands-free mode is on. -->
-      <div id="hf-badge" data-area="hf" data-label="Hands-free notice" role="status" hidden>Listening for “Jarvis” · microphone audio is sent to Groq for transcription</div>
+      <div id="hf-badge" data-area="hf" data-label="Hands-free notice" role="status" hidden>Listening for “Boris” · microphone audio is sent to Groq for transcription</div>
 
       <!-- Combat mode: red alert screen and a badge. Say "combat mode" or "stand down". -->
       <div id="combat-overlay" aria-hidden="true"></div>
@@ -88,7 +88,7 @@
         <p id="assistant-caption" class="cap assistant" aria-live="polite"></p>
       </section>
 
-      <!-- Song player: say "Jarvis, play <song name>". The song plays from YouTube inside the screen. -->
+      <!-- Song player: say "Boris, play <song name>". The song plays from YouTube inside the screen. -->
       <section id="music-player" aria-label="Music player" hidden>
         <div class="music-top">
           <span class="music-label">Now playing</span>
@@ -112,7 +112,7 @@
         <p id="music-note" class="music-note"></p>
       </section>
 
-      <!-- New app card: say "Jarvis, make me a notes app". The app opens here and in a new tab. -->
+      <!-- New app card: say "Boris, make me a notes app". The app opens here and in a new tab. -->
       <section id="app-card" aria-label="Your new app" hidden>
         <div class="app-head">
           <span class="app-label">Your new app</span>
@@ -148,7 +148,7 @@
       <section id="panel-tasks" class="panel" data-area="panel" data-label="Tasks panel" aria-label="Tasks from your promises" aria-hidden="true">
         <h2>Tasks <button class="panel-close" type="button" data-close-panel aria-label="Close tasks">×</button></h2>
         <div class="panel-body">
-          <p class="panel-hint">Say “check my commitments” or press the button below. Jarvis reads your recent sent mail (read only), finds promises like “I'll send that Friday” and lists them here. You choose which ones to keep. Open tasks appear in the morning briefing.</p>
+          <p class="panel-hint">Say “check my commitments” or press the button below. Boris reads your recent sent mail (read only), finds promises like “I'll send that Friday” and lists them here. You choose which ones to keep. Open tasks appear in the morning briefing.</p>
           <div class="vl-actions">
             <button id="tasks-scan" type="button" class="btn-primary">Scan sent mail for promises</button>
           </div>
@@ -161,7 +161,7 @@
       <section id="panel-scan" class="panel" data-area="panel" data-label="Contract scanner panel" aria-label="Contract and terms scanner" aria-hidden="true">
         <h2>Contract scanner <button class="panel-close" type="button" data-close-panel aria-label="Close contract scanner">×</button></h2>
         <div class="panel-body">
-          <p class="panel-hint">Paste a contract, a lease or some terms of service below, then press <b>Scan for red flags</b>. Jarvis checks for common traps: automatic renewal, liability, data sharing, rights you give away, one-sided changes, cancellation, fees and more. Each one gets a plain-words note and a question to ask. Or say “check this clause: …”. <b>The text is not saved.</b> This is not legal advice.</p>
+          <p class="panel-hint">Paste a contract, a lease or some terms of service below, then press <b>Scan for red flags</b>. Boris checks for common traps: automatic renewal, liability, data sharing, rights you give away, one-sided changes, cancellation, fees and more. Each one gets a plain-words note and a question to ask. Or say “check this clause: …”. <b>The text is not saved.</b> This is not legal advice.</p>
           <textarea id="scan-text" class="scan-text" rows="6" maxlength="20000" placeholder="Paste contract or terms text here…" aria-label="Contract text to check"></textarea>
           <div class="vl-actions">
             <button id="scan-run" type="button" class="btn-primary">Scan for red flags</button>
@@ -182,7 +182,7 @@
         <div class="panel-body">
           <div class="desk-state"><span id="desk-dot" class="svc-dot bad"></span><span id="desk-status">Checking for the helper…</span></div>
           <div id="desk-pair-box">
-            <p class="panel-hint">Jarvis can move your mouse, press keys and open apps with a small helper on your computer. Nothing runs until you confirm each action.</p>
+            <p class="panel-hint">Boris can move your mouse, press keys and open apps with a small helper on your computer. Nothing runs until you confirm each action.</p>
             <ol class="desk-steps">
               <li>On your computer, open a terminal in this folder and run <code>npm run helper</code> (or double-click <code>helper\start-helper.bat</code> on Windows).</li>
               <li>Enter the server address below, then the 6-digit code.</li>
@@ -194,17 +194,17 @@
             <p id="desk-server-note" class="panel-hint" hidden></p>
           </div>
           <details class="desk-help">
-            <summary>What can Jarvis do?</summary>
+            <summary>What can Boris do?</summary>
             <p>Say: “open notepad”, “type hello”, “press enter”, “press control c”, “move the mouse up”, “scroll down”, “right click” or “double click”.</p>
           </details>
           <details class="desk-help">
             <summary>On a Chromebook</summary>
             <p>Use the Chrome extension in <code>jarvis-chromebook-helper.zip</code> (unzip it first) instead of the Node helper. Open <code>chrome://extensions</code>, turn on <b>Developer mode</b>, press <b>Load unpacked</b> and pick the unzipped folder that contains <code>manifest.json</code>. Open the extension, paste the server address above and the 6-digit code, then press <b>Connect this Chromebook</b>.</p>
-            <p>The Chromebook must be able to open this address. <b>localhost</b> points to the Chromebook itself, and a <b>.freebuff.site</b> address only works inside this chat. If the extension says it cannot connect, press <b>Test</b> next to the address to see why. Use the address that opens Jarvis in a normal Chromebook tab.</p>
-            <p>On a Chromebook, Jarvis controls a glowing pointer inside web pages and opens sites or apps in new tabs. Chrome does not let an extension move the real Chromebook pointer or open the launcher.</p>
-            <p><b>Snapchat (extension version 1.2 or newer):</b> keep <code>web.snapchat.com</code> open and signed in in a Chrome tab. New text chats come to Jarvis for your OK before a reply is sent. Snapchat's rules do not allow plugins, so your account could be locked. Use it only on your own account, at your own risk.</p>
+            <p>The Chromebook must be able to open this address. <b>localhost</b> points to the Chromebook itself, and a <b>.freebuff.site</b> address only works inside this chat. If the extension says it cannot connect, press <b>Test</b> next to the address to see why. Use the address that opens Boris in a normal Chromebook tab.</p>
+            <p>On a Chromebook, Boris controls a glowing pointer inside web pages and opens sites or apps in new tabs. Chrome does not let an extension move the real Chromebook pointer or open the launcher.</p>
+            <p><b>Snapchat (extension version 1.2 or newer):</b> keep <code>web.snapchat.com</code> open and signed in in a Chrome tab. New text chats come to Boris for your OK before a reply is sent. Snapchat's rules do not allow plugins, so your account could be locked. Use it only on your own account, at your own risk.</p>
           </details>
-          <p class="panel-hint" id="snap-status">Snapchat: open web.snapchat.com in a Chrome tab on your computer or Chromebook with the helper. New chats come to Jarvis for your OK. On a phone, pick a screenshot in the camera panel instead.</p>
+          <p class="panel-hint" id="snap-status">Snapchat: open web.snapchat.com in a Chrome tab on your computer or Chromebook with the helper. New chats come to Boris for your OK. On a phone, pick a screenshot in the camera panel instead.</p>
           <p class="panel-hint">Keep the helper window or extension open. To stop computer control at any time, close that window or press Ctrl+C in it (or press Disconnect in the extension).</p>
         </div>
       </section>
@@ -212,26 +212,26 @@
       <section id="panel-camera" class="panel" data-area="panel" data-label="Camera panel" aria-label="Camera" aria-hidden="true">
         <h2>Camera <button class="panel-close" type="button" data-close-panel aria-label="Close camera">×</button></h2>
         <div class="panel-body">
-          <p class="panel-hint">The camera is off until you press <b>Start camera</b> or say “open the camera”. Your browser asks for camera permission the first time. Press <b>Ask Jarvis what I see</b>, or say “what do you see”, and Jarvis looks at the current camera picture and tells you in a few words. You can also type a question, like “read the text” or “what is the price?”, or say it: “read the text on this page”, “what is the price on this label”. For that one request the picture goes to Groq (the service that runs Jarvis's brain); it is not saved or logged. A photo stays on this page until you press <b>Save photo</b>.</p>
-          <p class="panel-hint"><b>Snapchat reply from a screenshot:</b> press <b>Pick a screenshot</b> (or say “reply to my Snapchat message”) and choose a picture of the chat. Jarvis reads the newest message and writes a short reply. Press <b>Copy reply</b> and paste it into Snapchat yourself. Nothing is sent by Jarvis this way.</p>
+          <p class="panel-hint">The camera is off until you press <b>Start camera</b> or say “open the camera”. Your browser asks for camera permission the first time. Press <b>Ask Boris what I see</b>, or say “what do you see”, and Boris looks at the current camera picture and tells you in a few words. You can also type a question, like “read the text” or “what is the price?”, or say it: “read the text on this page”, “what is the price on this label”. For that one request the picture goes to Groq (the service that runs Boris's brain); it is not saved or logged. A photo stays on this page until you press <b>Save photo</b>.</p>
+          <p class="panel-hint"><b>Snapchat reply from a screenshot:</b> press <b>Pick a screenshot</b> (or say “reply to my Snapchat message”) and choose a picture of the chat. Boris reads the newest message and writes a short reply. Press <b>Copy reply</b> and paste it into Snapchat yourself. Nothing is sent by Boris this way.</p>
           <div class="cam-stage">
             <video id="cam-video" playsinline muted autoplay aria-label="Camera preview" hidden></video>
             <img id="cam-photo" alt="Photo you just took" hidden>
             <p id="cam-placeholder" class="cam-placeholder">Camera is off</p>
           </div>
-          <input id="cam-question" class="cam-question" type="text" maxlength="160" placeholder="Ask about the picture: “read the text”, “what is the price?”" autocomplete="off" enterkeyhint="send" aria-label="Ask Jarvis about the picture" hidden>
+          <input id="cam-question" class="cam-question" type="text" maxlength="160" placeholder="Ask about the picture: “read the text”, “what is the price?”" autocomplete="off" enterkeyhint="send" aria-label="Ask Boris about the picture" hidden>
           <input id="cam-file" type="file" accept="image/*" hidden aria-label="Choose a screenshot or photo">
           <div class="vl-actions">
             <button id="cam-start" type="button" class="btn-primary">Start camera</button>
             <button id="cam-stop" type="button" class="link-btn" hidden>Stop camera</button>
             <button id="cam-snap" type="button" class="link-btn" hidden>Take photo</button>
             <a id="cam-save" class="link-btn" download="jarvis-photo.png" hidden>Save photo</a>
-            <button id="cam-ask" type="button" class="link-btn" hidden>Ask Jarvis what I see</button>
+            <button id="cam-ask" type="button" class="link-btn" hidden>Ask Boris what I see</button>
             <button id="cam-pick" type="button" class="link-btn">Pick a screenshot</button>
           </div>
           <p class="cam-answer" id="cam-answer" role="status" hidden></p>
           <div class="chat-reply" id="chat-reply" hidden>
-            <p class="chat-reply-label">Jarvis's reply for you to copy</p>
+            <p class="chat-reply-label">Boris's reply for you to copy</p>
             <p class="chat-reply-text" id="chat-reply-text"></p>
             <button id="chat-reply-copy" type="button" class="btn-primary" hidden>Copy reply</button>
             <p class="panel-hint" id="chat-reply-msg" role="status"></p>
@@ -259,15 +259,15 @@
               <span>Add to your devices</span>
               <span id="install-state" class="vl-state">…</span>
             </div>
-            <p class="panel-hint">Put Jarvis on your phone, tablet, laptop or Chromebook as an app: it opens full screen from its own icon.</p>
+            <p class="panel-hint">Put Boris on your phone, tablet, laptop or Chromebook as an app: it opens full screen from its own icon.</p>
             <div class="vl-actions">
-              <button id="install-app" type="button" class="link-btn">Install Jarvis on this device</button>
-              <button id="copy-device-link" type="button" class="link-btn">Copy the Jarvis link</button>
+              <button id="install-app" type="button" class="link-btn">Install Boris on this device</button>
+              <button id="copy-device-link" type="button" class="link-btn">Copy the Boris link</button>
             </div>
             <p class="panel-hint" id="install-msg" role="status"></p>
-            <p class="panel-hint"><b>Phone or tablet:</b> open the Jarvis link in Chrome or Safari → menu (⋮ or Share) → <b>Add to Home screen</b> → Add.</p>
-            <p class="panel-hint"><b>Computer:</b> open the Jarvis link in Chrome or Edge → press the Install icon at the right end of the address bar → Install.</p>
-            <p class="panel-hint"><b>Meta glasses:</b> Ray-Ban Meta glasses have no browser, so Jarvis cannot be installed on them. Pair the glasses to your phone with Bluetooth and open Jarvis on the phone: Jarvis speaks and plays music through the glasses, and listens through the phone microphone. Meta does not let other apps use the glasses' own microphones.</p>
+            <p class="panel-hint"><b>Phone or tablet:</b> open the Boris link in Chrome or Safari → menu (⋮ or Share) → <b>Add to Home screen</b> → Add.</p>
+            <p class="panel-hint"><b>Computer:</b> open the Boris link in Chrome or Edge → press the Install icon at the right end of the address bar → Install.</p>
+            <p class="panel-hint"><b>Meta glasses:</b> Ray-Ban Meta glasses have no browser, so Boris cannot be installed on them. Pair the glasses to your phone with Bluetooth and open Boris on the phone: Boris speaks and plays music through the glasses, and listens through the phone microphone. Meta does not let other apps use the glasses' own microphones.</p>
           </div>
           <label class="row" for="set-address">
             <span>Form of address</span>
@@ -279,7 +279,7 @@
           </label>
           <label class="row check" for="set-mute">
             <input id="set-mute" type="checkbox">
-            <span>Mute Jarvis (captions only)</span>
+            <span>Mute Boris (captions only)</span>
           </label>
           <div class="vl-actions">
             <button id="voice-test" type="button" class="link-btn">Test the voice</button>
@@ -290,13 +290,13 @@
           </label>
           <label class="row check" for="set-handsfree">
             <input id="set-handsfree" type="checkbox">
-            <span>Wake word: listen for “Jarvis” or “Computer”</span>
+            <span>Wake word: listen for “Boris” or “Computer”</span>
           </label>
           <label class="row check" for="set-combat">
             <input id="set-combat" type="checkbox">
             <span>Combat mode: red alert screen and short tactical replies</span>
           </label>
-          <p class="panel-hint">The wake word is on by default. The microphone stays active and each phrase you speak is recorded and sent to Groq for transcription. Say “Jarvis” or “Computer” alone and Jarvis answers, then listens for your request. Or say it in one breath: “Jarvis, what time is it?” or “Computer, what time is it?”. Say “stop” or “goodbye” to stop listening. Turn this off to stop the microphone. The notice at the top of the screen stays visible while it is on.</p>
+          <p class="panel-hint">The wake word is on by default. The microphone stays active and each phrase you speak is recorded and sent to Groq for transcription. Say “Boris” or “Computer” alone and Boris answers, then listens for your request. Or say it in one breath: “Boris, what time is it?” or “Computer, what time is it?”. Say “stop” or “goodbye” to stop listening. Turn this off to stop the microphone. The notice at the top of the screen stays visible while it is on.</p>
           <div class="vl" id="mic-test">
             <div class="vl-head">
               <span>Microphone</span>
@@ -308,11 +308,11 @@
                 <option value="">Default microphone</option>
               </select>
             </label>
-            <p class="panel-hint">Allow the microphone in your browser first. Then pick your microphone here. On a phone, “Default microphone” is the phone microphone, or the Bluetooth headset when it is on. For Meta glasses paired to the phone, Jarvis listens through the phone microphone.</p>
+            <p class="panel-hint">Allow the microphone in your browser first. Then pick your microphone here. On a phone, “Default microphone” is the phone microphone, or the Bluetooth headset when it is on. For Meta glasses paired to the phone, Boris listens through the phone microphone.</p>
             <div class="mic-meter" aria-hidden="true"><div class="mic-meter-fill" id="mic-meter-fill"></div></div>
             <div class="vl-actions">
               <button id="mic-live" type="button" class="link-btn">Test the microphone (live level)</button>
-              <button id="mic-say" type="button" class="link-btn">Record, then show what Jarvis hears</button>
+              <button id="mic-say" type="button" class="link-btn">Record, then show what Boris hears</button>
               <button id="mic-report" type="button" class="link-btn">Copy the test report</button>
             </div>
             <p class="panel-hint" id="mic-msg" role="status"></p>
@@ -330,7 +330,7 @@
             </div>
             <label class="row check" for="set-autobrief">
               <input id="set-autobrief" type="checkbox">
-              <span>Brief me by myself when I open Jarvis (morning before 12, evening after 5 pm)</span>
+              <span>Brief me by myself when I open Boris (morning before 12, evening after 5 pm)</span>
             </label>
             <div class="brief-redirect-row" id="brief-redirect-row" hidden>
               <code id="brief-redirect" class="brief-redirect"></code>
@@ -343,7 +343,7 @@
               <span>Voice lock</span>
               <span id="vl-state" class="vl-state">Off</span>
             </div>
-            <p class="panel-hint">When voice lock is on, Jarvis checks who is speaking. If the voice is not yours, Jarvis asks for your PIN before it does anything. Set a PIN, then record your voice 3 times on each device you use.</p>
+            <p class="panel-hint">When voice lock is on, Boris checks who is speaking. If the voice is not yours, Boris asks for your PIN before it does anything. Set a PIN, then record your voice 3 times on each device you use.</p>
             <label class="row" for="vl-pin">
               <span>New PIN (4 to 8 digits)</span>
               <input id="vl-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••">
@@ -364,15 +364,15 @@
               <span>Face ID lock</span>
               <span id="faceid-state" class="vl-state">…</span>
             </div>
-            <p class="panel-hint">Lock Jarvis when it opens, and open it again with Face ID, Touch ID, your fingerprint or your device screen lock. The face or fingerprint check is done by your own device; Jarvis never sees your face. To add Face ID on another device, open the same link there, press “Set up Face ID on this device” and type your recovery code. Press “Lock Jarvis on all devices” to lock every device that has Jarvis open; each device then needs Face ID or the recovery code to open again. If Face ID is not available, use the recovery code. Press “Show recovery code” to see it again at any time.</p>
+            <p class="panel-hint">Lock Boris when it opens, and open it again with Face ID, Touch ID, your fingerprint or your device screen lock. The face or fingerprint check is done by your own device; Boris never sees your face. To add Face ID on another device, open the same link there, press “Set up Face ID on this device” and type your recovery code. Press “Lock Boris on all devices” to lock every device that has Boris open; each device then needs Face ID or the recovery code to open again. If Face ID is not available, use the recovery code. Press “Show recovery code” to see it again at any time.</p>
             <label class="row" id="faceid-code-row" for="faceid-code" hidden>
               <span>Recovery code (to add Face ID on this device)</span>
               <input id="faceid-code" type="text" autocomplete="one-time-code" maxlength="16" placeholder="XXXX-XXXX">
             </label>
             <div class="vl-actions">
               <button id="faceid-enable" type="button" class="link-btn">Turn on Face ID lock</button>
-              <button id="faceid-lock" type="button" class="link-btn" hidden>Lock Jarvis now</button>
-              <button id="faceid-lock-all" type="button" class="link-btn" hidden>Lock Jarvis on all devices</button>
+              <button id="faceid-lock" type="button" class="link-btn" hidden>Lock Boris now</button>
+              <button id="faceid-lock-all" type="button" class="link-btn" hidden>Lock Boris on all devices</button>
               <button id="faceid-show-recovery" type="button" class="link-btn" hidden>Show recovery code</button>
               <button id="faceid-off" type="button" class="link-btn" hidden>Turn off Face ID lock</button>
             </div>
@@ -399,7 +399,7 @@
       <!-- Confirm dialog before opening a website. -->
       <div id="open-dialog" data-area="dialog" data-label="Open link dialog" role="dialog" aria-modal="true" aria-labelledby="open-title">
         <h2 id="open-title">Open link</h2>
-        <p id="open-lead" class="dialog-label">Jarvis will open this address in a new tab:</p>
+        <p id="open-lead" class="dialog-label">Boris will open this address in a new tab:</p>
         <div id="open-url" class="dialog-url"></div>
         <p class="dialog-alt" id="open-alt"><a id="open-link" href="#" target="_blank" rel="noopener noreferrer">Open it yourself instead</a></p>
         <div class="dialog-actions">
@@ -415,14 +415,14 @@
     </div>
   </div>
 
-  <noscript>J.A.R.V.I.S. needs JavaScript to run. Enable JavaScript in your browser and reload this page.</noscript>
+  <noscript>BORIS needs JavaScript to run. Enable JavaScript in your browser and reload this page.</noscript>
 
   <!-- Face ID / screen lock overlay: shown when the lock is on and this tab is locked. -->
   <div id="lock-screen" class="lock-screen" role="dialog" aria-modal="true" aria-labelledby="lock-title" hidden>
     <div class="lock-box">
-      <div class="lock-brand">J.A.R.V.I.S.</div>
+      <div class="lock-brand">BORIS</div>
       <h2 id="lock-title" class="lock-title">Locked</h2>
-      <p class="lock-sub">Use Face ID, your fingerprint or your device screen lock to open Jarvis.</p>
+      <p class="lock-sub">Use Face ID, your fingerprint or your device screen lock to open Boris.</p>
       <button id="lock-unlock" type="button" class="btn-primary lock-btn">Unlock with Face ID</button>
       <button id="lock-setup" type="button" class="link-btn lock-setup-btn" hidden>Set up Face ID on this device</button>
       <p id="lock-msg" class="lock-msg" role="status"></p>
@@ -455,11 +455,11 @@
     </div>
   </div>
 
-  <!-- Command deck: a JARVIS-style home screen with a greeting, a command box and quick actions. -->
+  <!-- Command deck: a BORIS-style home screen with a greeting, a command box and quick actions. -->
   <section id="deck" role="dialog" aria-modal="true" aria-label="Command deck" hidden>
     <div class="deck-wrap">
       <header class="deck-head">
-        <span class="deck-brand"><span class="deck-dot"></span>J.A.R.V.I.S.<span class="deck-sub">COMMAND DECK</span></span>
+        <span class="deck-brand"><span class="deck-dot"></span>BORIS<span class="deck-sub">COMMAND DECK</span></span>
         <button id="deck-close" type="button" aria-label="Close the command deck">Close</button>
       </header>
       <div class="deck-main">
@@ -468,7 +468,7 @@
         <p id="deck-date" class="deck-date"></p>
         <p id="deck-status" class="deck-status" role="status"></p>
         <form id="deck-form" class="deck-form" autocomplete="off">
-          <input id="deck-input" type="text" maxlength="500" placeholder="Ask Jarvis anything, or type a command…" aria-label="Command" enterkeyhint="send">
+          <input id="deck-input" type="text" maxlength="500" placeholder="Ask Boris anything, or type a command…" aria-label="Command" enterkeyhint="send">
           <button id="deck-send" type="submit">Send</button>
         </form>
         <div id="deck-suggest" class="deck-suggest" role="group" aria-label="Suggested commands">
@@ -492,7 +492,7 @@
           <button type="button" data-act="camera"><b>Camera</b><span>See and ask about a picture</span></button>
           <button type="button" data-act="holo"><b>Hologram</b><span>3D heroes, hand control and camera projection</span></button>
           <button type="button" data-act="boredom"><b>Boredom mode</b><span>Glass panes, live screen, hand guitar</span></button>
-          <button type="button" data-act="skills"><b>Skills</b><span>Teach Jarvis any skill</span></button>
+          <button type="button" data-act="skills"><b>Skills</b><span>Teach Boris any skill</span></button>
           <button type="button" data-act="combat"><b>Combat mode</b><span>Red alert screen and sharp replies</span></button>
           <button type="button" data-act="music"><b>Music</b><span>Play a song on YouTube</span></button>
           <button type="button" data-act="timers"><b>Timers</b><span>Timers and reminders</span></button>
@@ -500,7 +500,7 @@
           <button type="button" data-act="settings"><b>Settings</b><span>Address, locks, Google</span></button>
         </div>
       </div>
-      <p class="deck-foot">Voice works too: say “Jarvis …” or “Computer …”. Press Esc to close.</p>
+      <p class="deck-foot">Voice works too: say “Boris …” or “Computer …”. Press Esc to close.</p>
     </div>
   </section>
 
@@ -508,7 +508,7 @@
   <section id="weather" role="dialog" aria-modal="true" aria-label="Weather" hidden>
     <div class="wx-wrap">
       <header class="wx-head">
-        <span class="wx-brand"><span class="wx-dot" aria-hidden="true"></span>J.A.R.V.I.S.<span class="wx-sub">WEATHER</span></span>
+        <span class="wx-brand"><span class="wx-dot" aria-hidden="true"></span>BORIS<span class="wx-sub">WEATHER</span></span>
         <div class="wx-tools">
           <form id="wx-form" class="wx-form" autocomplete="off">
             <input id="wx-city" type="text" maxlength="60" placeholder="Type a city…" aria-label="City" enterkeyhint="search">

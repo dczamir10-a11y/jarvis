@@ -1,5 +1,5 @@
 /*
- * J.A.R.V.I.S. permissions (browser side).
+ * BORIS permissions (browser side).
  *
  * Some things are always safe and run without a question: reading your inbox,
  * your calendar or files (when connected), opening apps and routine computer
@@ -37,7 +37,7 @@
   const MONEY_RE = /\b(pay|pays|paying|payment|buy|buys|buying|purchase|purchasing|order|ordering|checkout|check out|transfer|transferring|spend|spending|donate|donating|donation|subscribe|subscribing|subscription|top ?up|pre-?order|refund|tip)\b/i;
   const SEND_RE = /\b(send|sends|sending|reply|replying|respond|respond to|write to|forward|tweet|post|posting|post a|dm|text|texting|whatsapp|telegram|message|messaging|email|e-mail|mail|contact)\b/i;
   // "check my email", "read my messages", "open gmail": looking only, not sending.
-  const READ_ONLY_START_RE = /^(?:(?:hey|ok|okay|please)[\s,]+)*(?:jarvis[\s,]+)?(?:can you\s+|could you\s+|would you\s+|will you\s+|please\s+)?(?:check|read|show|open|see|list|triage|sort|look at|look through|what'?s|whats|what is|any|give me|tell me)\b/i;
+  const READ_ONLY_START_RE = /^(?:(?:hey|ok|okay|please)[\s,]+)*(?:(?:jarvis|boris)[\s,]+)?(?:can you\s+|could you\s+|would you\s+|will you\s+|please\s+)?(?:check|read|show|open|see|list|triage|sort|look at|look through|what'?s|whats|what is|any|give me|tell me)\b/i;
   const SEND_VERB_RE = /\b(send|sending|reply|replying|respond|write|forward|post|posting|tweet|dm|text|texting|message|messaging|contact|tell)\b/i;
   const DELETE_RE = /\b(delete|deleting|remove|removing|erase|erasing|wipe|wiping|trash|trashing|get rid of|clear out)\b/i;
   const FILE_RE = /\b(files?|folders?|documents?|photos?|pictures?|downloads?|videos?|drive)\b/i;
@@ -51,7 +51,7 @@
     if (!t) return null;
     const low = t.toLowerCase();
     if (MONEY_RE.test(low)) return 'money.spend';
-    const stripped = low.replace(/^(?:(?:hey|ok|okay|please)[\s,]+)*(?:jarvis[\s,]+)?/, '');
+    const stripped = low.replace(/^(?:(?:hey|ok|okay|please)[\s,]+)*(?:(?:jarvis|boris)[\s,]+)?/, '');
     const readOnly = READ_ONLY_START_RE.test(low) && !SEND_VERB_RE.test(stripped);
     if (SEND_RE.test(low) && !readOnly) return 'message.send';
     if (DELETE_RE.test(low) && FILE_RE.test(low)) return 'files.delete';
@@ -105,7 +105,7 @@
     d.setAttribute('aria-hidden', 'true');
     d.innerHTML =
       '<h2 id="approval-title">Approval needed</h2>' +
-      '<p class="dialog-label" id="approval-lead">Jarvis needs your approval first.</p>' +
+      '<p class="dialog-label" id="approval-lead">Boris needs your approval first.</p>' +
       '<div class="perm-what" id="approval-what"></div>' +
       '<p class="perm-warn" id="approval-note"></p>' +
       '<p class="vl-error" id="approval-error" role="alert"></p>' +
@@ -148,7 +148,7 @@
       p.textContent = String(line);
       what.appendChild(p);
     }
-    d.querySelector('#approval-lead').textContent = o.lead || 'Jarvis needs your approval first.';
+    d.querySelector('#approval-lead').textContent = o.lead || 'Boris needs your approval first.';
     d.querySelector('#approval-note').textContent = 'This is always asked, every time. Press Approve once to let this one action run.';
     d.querySelector('#approval-error').textContent = '';
     d.classList.add('show');
@@ -266,7 +266,7 @@
     } catch {
       const stEl = $('perm-state');
       if (stEl) stEl.textContent = 'offline';
-      msg('I cannot read the permission list. Check that Jarvis is running.');
+      msg('I cannot read the permission list. Check that Boris is running.');
     }
   }
 

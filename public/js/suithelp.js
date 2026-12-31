@@ -1,5 +1,5 @@
 /*
- * J.A.R.V.I.S. built-in answers for suit parts and formulas.
+ * BORIS built-in answers for suit parts and formulas.
  * No network, no model and no keys: fixed facts and simple maths.
  * Used by app.js for questions such as "what battery do I need for a 12 volt motor".
  */
@@ -43,7 +43,7 @@
 
   function clean(text) {
     let s = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/[–—]/g, ' ').replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
-    s = s.replace(/^(?:(?:hey|hi|ok|okay)[ ,]+)?(?:jarvis[ ,]+)?(?:please )?/, '');
+    s = s.replace(/^(?:(?:hey|hi|ok|okay)[ ,]+)?(?:(?:jarvis|boris)[ ,]+)?(?:please )?/, '');
     s = s.replace(/[ ,]+please$/, '').replace(/[.?!]+$/g, '').trim();
     return normalizeNumbers(s);
   }

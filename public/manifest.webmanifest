@@ -1,7 +1,7 @@
 {
-  "name": "J.A.R.V.I.S. — AI Assistant",
-  "short_name": "JARVIS",
-  "description": "Your own J.A.R.V.I.S.: voice assistant, command deck, weather, music, camera, holograms and computer control.",
+  "name": "BORIS — AI Assistant",
+  "short_name": "BORIS",
+  "description": "Your own BORIS: voice assistant, command deck, weather, music, camera, holograms and computer control.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

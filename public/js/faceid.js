@@ -1,6 +1,6 @@
-/* J.A.R.V.I.S. Face ID lock (WebAuthn)
+/* BORIS Face ID lock (WebAuthn)
  *
- * Locks the page when Jarvis opens and unlocks it with the device's own check:
+ * Locks the page when Boris opens and unlocks it with the device's own check:
  * Face ID or Touch ID (iPhone, iPad, Mac), fingerprint or screen lock (Android),
  * Windows Hello (Windows), screen lock (Chromebook). The device does the face or
  * fingerprint check; the server only stores a public key and checks the signed
@@ -52,7 +52,7 @@
   }
 
   // Unlock is tied to the server's lockedAt value ("epoch"). When another
-  // device presses "Lock Jarvis on all devices", lockedAt changes and every
+  // device presses "Lock Boris on all devices", lockedAt changes and every
   // unlocked browser locks again.
   function getSessionUnlock() {
     let on = false;
@@ -324,7 +324,7 @@
     if (busy) return false;
     const say = (text) => { if (fromLock) lockMsg(text); else msg(text); };
     if (!supported()) {
-      say('This browser cannot use Face ID or a screen lock. Open Jarvis in Safari, Chrome or Edge on your phone or computer.');
+      say('This browser cannot use Face ID or a screen lock. Open Boris in Safari, Chrome or Edge on your phone or computer.');
       return false;
     }
     busy = true;
@@ -467,7 +467,7 @@
       if (f) f.hidden = false;
       const inp = $('lock-recovery-code');
       if (inp) inp.focus();
-      lockMsg('Type your recovery code, sir. Jarvis will then add Face ID to this device.');
+      lockMsg('Type your recovery code, sir. Boris will then add Face ID to this device.');
     });
     const go = $('lock-recovery-go');
     if (go) go.addEventListener('click', unlockWithRecovery);

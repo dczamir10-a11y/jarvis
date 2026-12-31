@@ -1,6 +1,6 @@
 /*
- * J.A.R.V.I.S. Boredom mode.
- * Hand-tracked glass panes in front of the camera, like the Jarvis interface in the video:
+ * BORIS Boredom mode.
+ * Hand-tracked glass panes in front of the camera, like the Boris interface in the video:
  *   - ask anything out loud (or type): the answer streams onto a glass pane
  *   - pinch a pane to grab it and move it, pull your hand closer to open it into a diagram
  *   - fling a pane away to throw it out

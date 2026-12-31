@@ -1,11 +1,11 @@
 /*
- * J.A.R.V.I.S. animation layer.
+ * BORIS animation layer.
  * Draws only light effects on a transparent layer above the untouched interface photo:
  *   - slow rotating arcs over the photo's rings
  *   - a breathing core glow (screen blend)
  *   - drifting star particles in the sky area
- *   - short data flickers while Jarvis thinks
- *   - a waveform driven by the real output audio while Jarvis speaks
+ *   - short data flickers while Boris thinks
+ *   - a waveform driven by the real output audio while Boris speaks
  * All positions come from config.js. Respects prefers-reduced-motion.
  */
 (() => {

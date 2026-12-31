@@ -1,7 +1,7 @@
 /*
- * J.A.R.V.I.S. frontend logic.
+ * BORIS frontend logic.
  *   - boot sequence and live clock
- *   - microphone recording with silence detection (manual + optional hands-free "Jarvis" / "Computer" wake word)
+ *   - microphone recording with silence detection (manual + optional hands-free "Boris" / "Computer" wake word)
  *   - chat streaming from the backend, sentence by sentence voice playback
  *   - timers, reminders, "open website" confirmation, settings and panels
  * No API key is present in this file. All service calls go to /api/* on the backend.
@@ -177,7 +177,7 @@
   let appState = 'boot';
 
   const SETTINGS_KEY = 'jarvis.settings.v1';
-  // Wake-word mode (hands-free) is on from the start: say "Jarvis" or "Computer", then your request.
+  // Wake-word mode (hands-free) is on from the start: say "Boris" or "Computer", then your request.
   // wakeV lets an older saved setting (where hands-free was off) switch to the new default once.
   const defaults = { address: 'sir', volume: 0.9, muted: false, sfx: true, handsFree: true, theme: 'orb', wakeV: 2, autoBrief: false, weatherCity: '', weatherUnit: 'c', combat: false, micId: '', meterDead: false };
   const storedSettings = loadJSON(SETTINGS_KEY, {});
@@ -195,25 +195,25 @@
   settings.combat = Boolean(settings.combat);
   settings.micId = String(settings.micId || '');
   settings.meterDead = Boolean(settings.meterDead);
-  // Visual upgrades Jarvis added by voice (for example "add Christmas lights").
+  // Visual upgrades Boris added by voice (for example "add Christmas lights").
   settings.upgrades = Array.from(new Set((Array.isArray(settings.upgrades) ? settings.upgrades : []).filter((id) => UPGRADE_API && UPGRADE_API.find(id))));
 
   const title = () => (String(settings.address || '').trim() || 'sir');
   const addr = () => ', ' + title();
 
   // Movie-style lines: {a} becomes ", sir" (or the chosen form of address).
-  // Each call picks one line at random, so Jarvis does not repeat himself.
+  // Each call picks one line at random, so Boris does not repeat himself.
   const jarvisPick = (lines) => lines[Math.floor(Math.random() * lines.length)];
   const jarvisLine = (...lines) => jarvisPick(lines).replace(/\{a\}/g, addr());
 
   // One shared conversation for every device: the phone and the computer talk to
-  // the same Jarvis. The server keeps the last 20 messages under this key.
+  // the same Boris. The server keeps the last 20 messages under this key.
   const sessionId = 'jarvis-home';
 
   const messages = []; // local transcript for the Transcript panel
   let turnSeq = 0;
   let activeTurn = 0;
-  let lastLink = ''; // the last web link Jarvis gave, so "open it" can open that link
+  let lastLink = ''; // the last web link Boris gave, so "open it" can open that link
 
   // Find the first web link in a reply, without trailing punctuation.
   function linkInText(text) {
@@ -264,11 +264,11 @@
   let hfTimer = 0;
   let audioUnlocked = false;
   let pendingGreeting = '';
-  let awaitingCommand = false; // heard "Jarvis" alone: the next phrase is the request
+  let awaitingCommand = false; // heard "Boris" alone: the next phrase is the request
   let convoAfterTurn = false; // the last request came by voice: allow a natural reply after the answer
   let followUpUntil = 0; // after a spoken answer, a quick reply needs no wake word until this time
   const CONVO_WINDOW_MS = 6000; // after a spoken answer, a quick reply gets one more listening turn (about 9 s) without the wake word
-  let pendingWeatherCity = false; // Jarvis asked "Which city?": the next short reply is the city
+  let pendingWeatherCity = false; // Boris asked "Which city?": the next short reply is the city
   let pendingWeatherAt = 0;
   let hfNeedsTap = false; // phone blocked the microphone on load: try again after the first tap
 
@@ -277,7 +277,7 @@
   }
 
   // Some phones give a level of zero from the browser's sound meter even when you talk.
-  // When a recording has words, remember it on this device: Jarvis then trusts recordings.
+  // When a recording has words, remember it on this device: Boris then trusts recordings.
   function meterIsDead() { return Boolean(settings.meterDead || mic.meterDead); }
   function markMeterDead() {
     mic.meterDead = true;
@@ -444,7 +444,7 @@
       box.className = 'msg ' + m.role;
       const tag = document.createElement('span');
       tag.className = 'role';
-      tag.textContent = m.tag ? m.tag : (m.role === 'user' ? 'YOU' : m.role === 'assistant' ? 'JARVIS' : 'NOTICE');
+      tag.textContent = m.tag ? m.tag : (m.role === 'user' ? 'YOU' : m.role === 'assistant' ? 'BORIS' : 'NOTICE');
       const p = document.createElement('p');
       setRichText(p, m.text);
       box.append(tag, p);
@@ -549,7 +549,7 @@
   // Phones (iPhone, Android): play the voice straight from one audio element.
   // iPhone Safari stays silent when a Web Audio clip plays with the ring switch on
   // silent, and iPhone Safari often cannot play a clip that is still being made.
-  // So on phones Jarvis loads the whole clip first, then plays it straight out.
+  // So on phones Boris loads the whole clip first, then plays it straight out.
   const directClips = (() => {
     try {
       const ua = navigator.userAgent || '';
@@ -633,8 +633,8 @@
 
   function markSpeaking(item) {
     if (item.gen !== out.gen) return;
-    // Let the microphone go before Jarvis speaks. On iPhone an open microphone sends
-    // the sound to the small earpiece and makes Jarvis very quiet.
+    // Let the microphone go before Boris speaks. On iPhone an open microphone sends
+    // the sound to the small earpiece and makes Boris very quiet.
     if (!rec.active && !ear.active) releaseMic();
     musicDuck(true);
     if (appState !== 'speaking') setState('speaking');
@@ -1200,27 +1200,27 @@
     }, waitSec * 1000);
   }
 
-  // Wake word: the phrase starts with "Jarvis" or "Computer" (also the close spellings that
-  // speech-to-text often returns). A few friendly words may come first: "OK Jarvis, ...", "Hey Computer, ...".
-  // Close spellings that speech-to-text often returns for "Jarvis" and "Computer".
-  const WAKE_WORD_SRC = "(?:jarvis|jervis|javis|jarvas|jarvez|jarves|jarvus|jarviss|charvis|garvis|computer|computor|computa|computah|compuder|komputer|komputor)(?:['\u2019]s)?";
+  // Wake word: the phrase starts with "Boris" or "Computer" (also the close spellings that
+  // speech-to-text often returns). A few friendly words may come first: "OK Boris, ...", "Hey Computer, ...".
+  // Close spellings that speech-to-text often returns for "Boris" and "Computer".
+  const WAKE_WORD_SRC = "(?:jarvis|boris|borris|boriss|borice|borys|jervis|javis|jarvas|jarvez|jarves|jarvus|jarviss|charvis|garvis|computer|computor|computa|computah|compuder|komputer|komputor)(?:['\u2019]s)?";
   const WAKE_RE = new RegExp('^\\s*(?:(?:ok(?:ay)?|hey|hi|hello|yo|um|uh)[\\s,]+)*' + WAKE_WORD_SRC + '\\b[\\s,.:;!?-]*(.*)$', 'i');
   const isAuto = (mode) => mode === 'handsFree' || mode === 'followUp';
 
-  // Which wake word the phrase started with: "Computer" or "Jarvis" (the default).
+  // Which wake word the phrase started with: "Computer" or "Boris" (the default).
   function wakeName(text) {
     const m = String(text || '').match(new RegExp('^\\s*(?:(?:ok(?:ay)?|hey|hi|hello|yo|um|uh)[\\s,]+)*(' + WAKE_WORD_SRC + ')', 'i'));
-    return m && /^(?:com|kom)/i.test(m[1]) ? 'Computer' : 'Jarvis';
+    return m && /^(?:com|kom)/i.test(m[1]) ? 'Computer' : 'Boris';
   }
 
-  // "Jarvis, set a timer" -> "set a timer". A phrase without the wake word stays as it is.
+  // "Boris, set a timer" -> "set a timer". A phrase without the wake word stays as it is.
   function stripWake(text) {
     const m = String(text || '').match(WAKE_RE);
     return m ? (m[1] || '').trim() : String(text || '').trim();
   }
 
   // "stop" and "goodbye": stop listening and turn the wake word off until the user turns it on again.
-  // These phrases work on their own, after "Jarvis", and as the request after "Yes, sir?".
+  // These phrases work on their own, after "Boris", and as the request after "Yes, sir?".
   const SLEEP_RE = /^(?:(?:please\s+)?(?:stop(?:\s+(?:listening|it|talking|everything|now))*|be\s+quiet|quiet|silence|shut\s+up|good[\s-]?bye(?:\s+now)?|bye(?:[\s-]?bye)?|see\s+you|good\s+night|that(?:'| i)?s\s+all)|(?:ok(?:ay)?\s+|hey\s+)?(?:stop|good[\s-]?bye|bye))$/i;
 
   function isSleepPhrase(text) {
@@ -1228,7 +1228,7 @@
     if (!s) return false;
     s = stripWake(s).replace(/[.!?,;:]+$/g, '').replace(/^[\s,.!?]+/g, '').trim();
     s = s.replace(new RegExp('^' + WAKE_WORD_SRC + '\\b[\\s,]*', 'i'), '');
-    s = s.replace(/\b(?:jarvis|jervis|javis|jarvas|jarvez|jarves|jarvus|jarviss|charvis|garvis|computer|computor|computa|computah|compuder|komputer|komputor|please|now)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    s = s.replace(/\b(?:jarvis|boris|borris|boriss|borice|borys|jervis|javis|jarvas|jarvez|jarves|jarvus|jarviss|charvis|garvis|computer|computor|computa|computah|compuder|komputer|komputor|please|now)\b/g, ' ').replace(/\s+/g, ' ').trim();
     return SLEEP_RE.test(s);
   }
 
@@ -1304,7 +1304,7 @@
     }, ms);
   }
 
-  // Heard the wake word on its own ("Jarvis" or "Computer"): answer, then listen for the request.
+  // Heard the wake word on its own ("Boris" or "Computer"): answer, then listen for the request.
   function ackWake(spoken) {
     awaitingCommand = true;
     convoAfterTurn = false;
@@ -1721,8 +1721,8 @@
   // ---------------------------------------------------------------------------
   // Free backup ears: the browser's built-in speech recognition.
   // Used only while the Groq daily listening limit is used up (both Whisper
-  // models), so Jarvis can still hear you. Chrome, Edge and Safari have it.
-  // Firefox does not, so there Jarvis keeps the old wait-and-answer behaviour.
+  // models), so Boris can still hear you. Chrome, Edge and Safari have it.
+  // Firefox does not, so there Boris keeps the old wait-and-answer behaviour.
   // ---------------------------------------------------------------------------
   function startSrListening(mode = 'manual') {
     if (!SpeechRec) return false;
@@ -1928,7 +1928,7 @@
     const cancelled = Boolean(snap.cancelled);
     const autoResume = Boolean(snap.autoResume) && settings.handsFree;
 
-    // ----- Wake word: transcribe every spoken phrase; reply after "Jarvis" or "Computer" -----
+    // ----- Wake word: transcribe every spoken phrase; reply after "Boris" or "Computer" -----
     // handsFree = listening for the wake word; followUp = the wake word was heard, now listening for the request.
     if (isAuto(snap.mode)) {
       if (appState === 'listening') setState('idle');
@@ -2044,7 +2044,7 @@
             srBackupNoteShown = true;
             note(`${e.technical} Using the browser's built-in speech recognition as the free backup.`);
           }
-          showToast("The Groq listening limit is used up. Jarvis is using the browser's free listening until it clears.", 7000, 'info');
+          showToast("The Groq listening limit is used up. Boris is using the browser's free listening until it clears.", 7000, 'info');
           startSrListening('manual');
           return;
         }
@@ -2123,7 +2123,7 @@
       if (ch === '.') {
         const before = buf.slice(start, i);
         const token = (before.match(/(\S+)$/) || ['', ''])[1];
-        if (/[A-Za-z]\.[A-Za-z.]*\.$/.test(token + '.')) { i = j; continue; } // J.A.R.V.I.S. / e.g. / U.S.
+        if (/[A-Za-z]\.[A-Za-z.]*\.$/.test(token + '.')) { i = j; continue; } // BORIS / e.g. / U.S.
         if (ABBREV.test(token)) { i = j; continue; }
         const after = buf.slice(j + 1).match(/^\s+(\S)/);
         if (/^[A-Z]$/.test(token) && after && /[A-Z]/.test(after[1])) { i = j; continue; } // initial like "F. Kennedy"
@@ -2359,7 +2359,7 @@
       return;
     }
 
-    // Jarvis just asked which city: a short answer like "London" means the weather there.
+    // Boris just asked which city: a short answer like "London" means the weather there.
     if (wasPendingCity && /^[a-z][a-z .'-]{1,40}$/i.test(text.replace(/[.?!]+$/g, '').trim())) {
       const cityText = text.replace(/[.?!]+$/g, '').trim();
       handleWeatherIntent({ city: cityText, when: 'today' }, text);
@@ -2447,9 +2447,9 @@
   }
 
   // ---------------------------------------------------------------------------
-  // "Jarvis, call my phone" -> the server rings your phone. Twilio gives a
-  // two-way talk in Jarvis's voice. Without Twilio it uses the free WakeCall
-  // test call (a short fixed message, not Jarvis's voice).
+  // "Boris, call my phone" -> the server rings your phone. Twilio gives a
+  // two-way talk in Boris's voice. Without Twilio it uses the free WakeCall
+  // test call (a short fixed message, not Boris's voice).
   // ---------------------------------------------------------------------------
   async function callMyPhone() {
     const turn = activeTurn;
@@ -2533,7 +2533,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Skills: Jarvis can learn any skill the user names. The server keeps the
+  // Skills: Boris can learn any skill the user names. The server keeps the
   // skill cards in data/skills.json and sends them to the brain with every chat.
   // ---------------------------------------------------------------------------
   async function handleSkillsIntent(intent, said) {
@@ -2624,12 +2624,12 @@
               ? [
                   (game ? 'Write a new game for your idea: “' : 'Write a new app for your idea: “') + idea + '”.',
                   game
-                    ? 'Jarvis writes the game code with his brain and saves it in his apps folder. The game runs offline in your browser, with keys on a computer and buttons on a phone.'
-                    : 'Jarvis writes the code with his brain and saves it in his apps folder. The app runs offline in your browser.'
+                    ? 'Boris writes the game code with his brain and saves it in his apps folder. The game runs offline in your browser, with keys on a computer and buttons on a phone.'
+                    : 'Boris writes the code with his brain and saves it in his apps folder. The app runs offline in your browser.'
                 ]
               : [
                   'Make a new ' + appWord + ' app from a ready-made template.',
-                  'Jarvis writes the app code and saves it in its apps folder.'
+                  'Boris writes the app code and saves it in its apps folder.'
                 ]
           });
           if (turn !== activeTurn) return;
@@ -2697,7 +2697,7 @@
 
   // ---------------------------------------------------------------------------
   // Music: "play <song>" -> YouTube search -> on-screen player
-  // Songs play from YouTube inside the Jarvis screen, with no keys or accounts.
+  // Songs play from YouTube inside the Boris screen, with no keys or accounts.
   // The wake word pauses while a song plays, so the microphone does not hear
   // the music. Press Space or click the orb to talk during a song.
   // ---------------------------------------------------------------------------
@@ -2727,7 +2727,7 @@
     try { MUSIC.player.setVolume(musicVolume()); } catch { /* ignore */ }
   }
 
-  // Lower the song while Jarvis speaks, then bring it back.
+  // Lower the song while Boris speaks, then bring it back.
   function musicDuck(on) {
     on = Boolean(on);
     if (MUSIC.ducked === on) return;
@@ -2858,7 +2858,7 @@
     }
     else if (MUSIC.needsTap) text = 'Press Play to start the sound.';
     else if (MUSIC.playing && settings.handsFree) text = 'Wake word is paused while the song plays. Press Space or click the orb to talk.';
-    else if (MUSIC.playing) text = 'Press Space or click the orb to talk to Jarvis.';
+    else if (MUSIC.playing) text = 'Press Space or click the orb to talk to Boris.';
     else if (MUSIC.message) text = MUSIC.message;
     musicNoteEl.textContent = text;
   }
@@ -2959,7 +2959,7 @@
   }
 
   // Pressing Space or the orb during a song pauses it for the talk turn. It comes
-  // back by itself after Jarvis answers, unless the request was about the music.
+  // back by itself after Boris answers, unless the request was about the music.
   function musicPauseForTalk() {
     if (!MUSIC.playing && !MUSIC.wantPlay) return;
     clearTimeout(MUSIC.autoplayTimer);
@@ -2968,7 +2968,7 @@
     MUSIC.wantPlay = false;
     MUSIC.playing = false;
     if (MUSIC.source === 'spotify') {
-      // The Spotify box has no pause from outside: clear it while Jarvis talks.
+      // The Spotify box has no pause from outside: clear it while Boris talks.
       MUSIC.ducked = false;
       MUSIC.message = '';
       musicSpotifyClear();
@@ -3171,7 +3171,7 @@
   function parseMusic(text) {
     let t = String(text || '').replace(/[’]/g, "'").replace(/\s+/g, ' ').trim().replace(/[.?!]+$/g, '');
     if (!t) return null;
-    t = t.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/i, '').replace(/\s*,?\s*please$/i, '').trim();
+    t = t.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/i, '').replace(/\s*,?\s*please$/i, '').trim();
     if (!t) return null;
     const low = t.toLowerCase();
     const active = Boolean(MUSIC.player && MUSIC.videoId);
@@ -3387,7 +3387,7 @@
       if (source === 'spotify') {
         // Spotify search needs the optional Spotify keys and Spotify Premium on
         // the app owner's account. When they are not set or not allowed, the
-        // same song plays on YouTube and Jarvis says so.
+        // same song plays on YouTube and Boris says so.
         try {
           const res = await fetch('/api/music/search?q=' + encodeURIComponent(query) + '&source=spotify', { headers: { 'ngrok-skip-browser-warning': '1' } });
           if (res.status === 503) { spotifyFallback = true; source = 'youtube'; }
@@ -3563,7 +3563,7 @@
 
   function parseDesktop(text) {
     const original = String(text || '').trim();
-    const lead = "^(?:(?:hey|ok|okay)[\\s,]+)?(?:jarvis[\\s,]+)?(?:please\\s+)?";
+    const lead = "^(?:(?:hey|ok|okay)[\\s,]+)?(?:(?:jarvis|boris)[\\s,]+)?(?:please\\s+)?";
 
     // Typing keeps the exact words, case and punctuation. Do not trim "please" from typed text.
     let m = original.match(new RegExp(lead + "(?:type|type out)\\s+([\\s\\S]+)$", 'i'));
@@ -3708,7 +3708,7 @@
     const raw = String(text || '').trim();
     if (!raw) return null;
     let norm = raw.toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (!norm) return null;
     // Drop a polite lead-in: "give me my morning briefing" -> "morning briefing".
     let body = norm.replace(/^(?:(?:give|show|tell|read|get)\s+me\s+|what(?:'s| is)\s+)/, '').trim();
@@ -3727,7 +3727,7 @@
   // Command deck: "open the command deck", "open command center", "show my dashboard".
   function parseDeck(text) {
     let norm = String(text || '').toLowerCase().replace(/[\u2019]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (norm.length > 60) return null;
     if (/^(?:(?:open|show|bring up|pull up)\s+)?(?:the\s+|my\s+)?(?:command\s+(?:deck|center|centre)|dashboard)$/.test(norm)) return { kind: 'deck' };
     return null;
@@ -3792,13 +3792,13 @@
   // "show the Flash emblem". Returns the hero id and, when named, a suit part.
   function parseHolo(text) {
     let norm = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (!norm || norm.length > 90) return null;
     if (!/^(?:(?:can|could|would)\s+you\s+)?(?:pull up|bring up|put up|open|show me|show|display|load|give me|a hologram of|hologram of)\b/.test(norm)) return null;
     const sm = holoSuitMatch(norm);
     const base = sm ? sm.text : norm;
     const HEAD_OK = /^(?:can|could|would|you|we|please|pull|up|put|bring|open|show|me|display|load|give|a|an|the|my|your|hologram|holo|file|files|model|everything|all|info|information|record|records|detail|details|have|on|about|of|for|to|arc|reactor|helmet|mask|cowl|suit|armou?r|emblem|ring|belt|claws?|cloak|gauntlets?|thrusters?|repulsors?|shooters?|web)$/;
-    const TAIL_OK = /^(?:hologram|holo|file|model|records?|info|information|details?|please|now|sir|jarvis|the|of|a|an|my|your|arc|reactor|helmet|mask|cowl|suit|armou?r|emblem|ring|belt|claws?|cloak|gauntlets?|thrusters?|repulsors?|shooters?|web)$/;
+    const TAIL_OK = /^(?:hologram|holo|file|model|records?|info|information|details?|please|now|sir|jarvis|boris|the|of|a|an|my|your|arc|reactor|helmet|mask|cowl|suit|armou?r|emblem|ring|belt|claws?|cloak|gauntlets?|thrusters?|repulsors?|shooters?|web)$/;
     for (const [hre, id] of HOLO_HEROES) {
       const m = base.match(new RegExp('(?:^|\\b)(?:' + hre + ')(?:\\b|$)'));
       if (!m) continue;
@@ -3830,7 +3830,7 @@
   // The hologram viewer opens the camera and draws the design over the live picture.
   function parseAr(text) {
     let norm = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (!norm || norm.length > 90) return null;
     const handPlace = /\b(?:on|onto|over|to|in|at|by)\s+(?:my|the|your|this|that|a)\s+(?:hand|hands|arm|arms|wrist|forearm|palm|finger|fingers|body|chest|face|leg|suit)\b/.test(norm);
     // "on my arm" / "to my arms" / "suit up": the armor is drawn over the tracked arm.
@@ -3889,7 +3889,7 @@
   // step between the HUD screens (weather, command deck, hologram).
   function parseHud(text) {
     let norm = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (!norm || norm.length > 90) return null;
     const wxTalk = parseWeatherTalk(norm);
     if (wxTalk) return wxTalk;
@@ -3907,9 +3907,9 @@
   // Full screen by voice or text: "full screen", "go full screen", "exit full screen".
   function parseFullscreen(text) {
     let norm = String(text || '').toLowerCase().replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (!norm || norm.length > 60) return null;
-    if (/^(?:(?:go|open|enter|switch to|turn on|start)\s+|make\s+(?:jarvis\s+|it\s+))?(?:the\s+)?full\s?screen(?:\s+mode)?$/.test(norm)) return { kind: 'fullscreen', on: true };
+    if (/^(?:(?:go|open|enter|switch to|turn on|start)\s+|make\s+(?:(?:jarvis|boris)\s+|it\s+))?(?:the\s+)?full\s?screen(?:\s+mode)?$/.test(norm)) return { kind: 'fullscreen', on: true };
     if (/^(?:exit|leave|stop|close|end|turn off|quit)\s+(?:the\s+)?full\s?screen(?:\s+mode)?$/.test(norm)) return { kind: 'fullscreen', on: false };
     if (/^(?:windowed|normal\s+(?:window|size)|back\s+to\s+(?:a\s+)?normal\s+(?:window|size))$/.test(norm)) return { kind: 'fullscreen', on: false };
     return null;
@@ -3920,7 +3920,7 @@
   // Boredom mode has its own button on the home screen (floating glass panes and hand guitar).
   function parseProjection(text) {
     let norm = String(text || '').toLowerCase().replace(/[\u2019]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (!norm || norm.length > 50) return null;
     if (/^(?:stop|turn off|switch off|end|exit|close|deactivate)\s+(?:the\s+)?projection(?:\s+mode)?$/.test(norm)) return { kind: 'projection-off' };
     if (/^(?:projection|projection\s+mode)$/.test(norm)) return { kind: 'projection' };
@@ -3932,12 +3932,12 @@
     return null;
   }
 
-  // Skills: Jarvis can learn any skill the user names. "learn how to …",
+  // Skills: Boris can learn any skill the user names. "learn how to …",
   // "learn a new skill", "what skills do you know", "forget the … skill".
   function parseSkills(text) {
     const raw = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.?!]+$/g, '');
     let norm = raw.toLowerCase().replace(/[’]/g, "'");
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/i, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/i, '').trim();
     norm = norm.replace(/^(?:i want (?:you )?to|i'd like (?:you )?to|i would like (?:you )?to|can you|could you|will you|would you)\s+/, '').trim();
     if (!norm || norm.length > 400) return null;
 
@@ -3974,10 +3974,10 @@
   }
 
   // Snapchat reply from a screenshot: "reply to my snapchat message".
-  // Jarvis only reads the picture and writes a reply to copy. Nothing is sent.
+  // Boris only reads the picture and writes a reply to copy. Nothing is sent.
   function parseSnapchat(text) {
     let norm = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (!norm || norm.length > 70) return null;
     if (/^(?:reply|respond|answer|write\s+a\s+reply)\s+(?:to\s+)?(?:this\s+|that\s+|the\s+|my\s+|a\s+)?(?:snapchat|snap)(?:\s+(?:messages?|msgs?|chats?))?$/.test(norm)) return { kind: 'snapchat-reply' };
     if (/^(?:reply|respond|answer)\s+(?:to\s+)?(?:my\s+)?(?:snapchat\s+)?(?:messages?|chats?)$/.test(norm)) return { kind: 'snapchat-reply' };
@@ -3988,16 +3988,16 @@
   // Face ID / screen lock by voice: "lock jarvis", "lock the screen".
   function parseLock(text) {
     let norm = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
-    if (/^(?:lock\s+(?:jarvis\s+)?(?:on\s+)?(?:all|every)(?:\s+(?:my|your|of\s+the))?\s+(?:devices?|screens?|computers?|phones?)|lock\s+(?:all|every)(?:\s+(?:my|your))?\s+(?:devices?|screens?))$/.test(norm)) return { kind: 'lock', all: true };
-    if (/^(?:lock\s+(?:jarvis|the screen|my screen|the app|yourself)|lock\s+up)$/.test(norm)) return { kind: 'lock' };
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    if (/^(?:lock\s+(?:(?:jarvis|boris)\s+)?(?:on\s+)?(?:all|every)(?:\s+(?:my|your|of\s+the))?\s+(?:devices?|screens?|computers?|phones?)|lock\s+(?:all|every)(?:\s+(?:my|your))?\s+(?:devices?|screens?))$/.test(norm)) return { kind: 'lock', all: true };
+    if (/^(?:lock\s+(?:jarvis|boris|the screen|my screen|the app|yourself)|lock\s+up)$/.test(norm)) return { kind: 'lock' };
     return null;
   }
 
   // Camera voice: "open the camera", "take a photo", "what do you see", "stop the camera".
   function parseCamera(text) {
     let norm = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (!norm || norm.length > 60) return null;
     if (/^(?:open|start|turn on|switch on|use)\s+(?:the\s+|my\s+)?(?:camera|webcam|selfie camera)$/.test(norm)) return { kind: 'camera', action: 'start' };
     if (/^(?:turn off|switch off|stop|close)\s+(?:the\s+)?(?:camera|webcam)$/.test(norm)) return { kind: 'camera', action: 'stop' };
@@ -4050,10 +4050,10 @@
   }
 
   // New design voice: "design a new suit", "design me a weapon", "make a new armor design".
-  // Jarvis makes a new 3D suit or weapon design and opens it in the hologram viewer.
+  // Boris makes a new 3D suit or weapon design and opens it in the hologram viewer.
   function parseDesign(text) {
     let norm = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (!norm || norm.length > 90) return null;
     if (/\b(?:plan|app|checklist|guide|list|formula|diagram|name)\b/.test(norm)) return null;
     if (/^(?:what|why|how|who|when|where|which|is|are|do|does|did|tell|pull up|bring up|show|display|project|put|open|close)\b/.test(norm)) return null;
@@ -4091,7 +4091,7 @@
   function parseMakeApp(text) {
     const raw = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.?!]+$/g, '');
     if (!raw) return null;
-    const lead = "^(?:(?:hey|ok|okay)[\\s,]+)?(?:jarvis[\\s,]+)?(?:please\\s+)?";
+    const lead = "^(?:(?:hey|ok|okay)[\\s,]+)?(?:(?:jarvis|boris)[\\s,]+)?(?:please\\s+)?";
     const norm = raw.toLowerCase().replace(/[’]/g, "'").replace(/[-_]/g, ' ')
       .replace(new RegExp(lead, 'i'), '').replace(/[\s,]+please$/i, '').replace(/[\s,]+/g, ' ').trim();
     if (!norm) return null;
@@ -4145,7 +4145,7 @@
     // "make me a game" with no game named yet -> offer a list.
     const GENERIC_GAME_RE = /^(?:games?|arcade(?: game)?|video ?game|mobile game|phone game|browser game|classic game|old game|famous game|any game)$/;
     if (gameAsk && GENERIC_GAME_RE.test(rest)) return { kind: 'local', reply: GAME_SUGGEST };
-    // Any other idea: Jarvis writes new code for it (always with your approval).
+    // Any other idea: Boris writes new code for it (always with your approval).
     const CUSTOM_APP_RE = /\b(?:game|quiz|tracker|planner|dashboard|flash ?cards?|budget|tool|website|web ?page|page|program|script|simulator|converter|alarm|clock|calendar|puzzle|player|editor|trainer|assistant|organizer|organiser|sheet|board|center|centre|hub|manager|maker|generator|battle|adventure|timer|stopwatch)\b/;
     // Words that ask for writing, not an app ("make me a poem about a game").
     const WRITING_RE = /^(?:poem|story|song|rap|joke|letter|essay|email|e-mail|message|text|speech|paragraph|sentence|summary|note to|plan for|list of|name|idea)/;
@@ -4206,7 +4206,7 @@
   // sums, a coin toss, a dice roll, and a few friendly words.
   function parseQuickAnswer(text) {
     const t = text.trim().toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '');
-    const lead = "(?:(?:hey|ok|okay) )?(?:jarvis[ ,]+)?(?:please )?";
+    const lead = "(?:(?:hey|ok|okay) )?(?:(?:jarvis|boris)[ ,]+)?(?:please )?";
     const tail = "(?: (?:right now|now|today|please|thanks|thank you))*";
     const re = (s) => new RegExp('^' + lead + s + tail + '$');
     if (re("(?:what(?:'s|s| is) the (?:time|current time)|what time is it|tell me the time|do you have the time|got the time|time,? please)").test(t)) {
@@ -4223,7 +4223,7 @@
     }
     // Friendly words.
     if (re("(?:who are you|what are you|what(?:'s|s| is) your name|introduce yourself|what should i call you)").test(t)) {
-      return { kind: 'local', reply: `I am Jarvis${addr()}. Just A Rather Very Intelligent System, and entirely at your service. I can tell you the time, the date and the weather, play music, set timers and reminders, and much more.` };
+      return { kind: 'local', reply: `I am Boris${addr()}. Your personal assistant, and entirely at your service. I can tell you the time, the date and the weather, play music, set timers and reminders, and much more.` };
     }
     if (re("(?:status report|give me a status report|system status|systems check|run a diagnostic|diagnostics|how are the systems)").test(t)) {
       return { kind: 'local', reply: jarvisLine('All systems nominal{a}. Core online, voice interface ready, and morale in excellent order.', 'All systems green{a}. Power steady, voice ready, and I am keeping an eye on everything.', 'At one hundred percent{a}. Nothing to report but good news.') };
@@ -4237,10 +4237,10 @@
     if (re("(?:are you (?:there|awake|online|listening|with me)|you (?:there|awake|online|listening)|still (?:there|with me)|is anyone there|anyone home)").test(t)) {
       return { kind: 'local', reply: jarvisLine('Always{a}.', 'At your service{a}.', 'Right here{a}.', 'Standing by{a}.') };
     }
-    if (re("(?:thanks|thank you|thanks a lot|thank you very much|cheers|nice one|well done|good job)(?: jarvis)?").test(t)) {
+    if (re("(?:thanks|thank you|thanks a lot|thank you very much|cheers|nice one|well done|good job)(?: (?:jarvis|boris))?").test(t)) {
       return { kind: 'local', reply: jarvisLine('A pleasure{a}, as always.', 'You are most welcome{a}.', 'At your service{a}.', 'My pleasure{a}.') };
     }
-    if (re("(?:hello|hi|hey|yo|greetings|good (?:morning|afternoon|evening))(?:[ ,]+jarvis)?").test(t)) {
+    if (re("(?:hello|hi|hey|yo|greetings|good (?:morning|afternoon|evening))(?:[ ,]+(?:jarvis|boris))?").test(t)) {
       const h = new Date().getHours();
       const part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
       const tail = jarvisPick(['How may I be of service?', 'What can I do for you?', 'At your service.', 'What do you need?']);
@@ -4270,7 +4270,7 @@
   function parseMemory(text) {
     const t = text.trim();
     const norm = t.toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '');
-    const lead = "(?:(?:hey|ok|okay) )?(?:jarvis[ ,]+)?(?:please )?";
+    const lead = "(?:(?:hey|ok|okay) )?(?:(?:jarvis|boris)[ ,]+)?(?:please )?";
     if (new RegExp('^' + lead + "(?:tell me )?what (?:do you remember|have you remembered|do you know about me)(?: about me)?$").test(norm)
       || new RegExp('^' + lead + "do you remember (?:anything|something)(?: about me)?$").test(norm)
       || new RegExp('^' + lead + "tell me what you remember(?: about me)?$").test(norm)) {
@@ -4283,10 +4283,10 @@
     if (forget) {
       const what = forget[1].trim();
       if (/^(?:it|this|that|nothing|never mind|nevermind)$/.test(what)) return null;
-      const shown = t.replace(/^(?:(?:hey|ok|okay)\s+)?(?:jarvis[,\s]+)?(?:please\s+)?forget\s+(?:that\s+|about\s+)?/i, '').replace(/[.?!]+$/, '').trim();
+      const shown = t.replace(/^(?:(?:hey|ok|okay)\s+)?(?:(?:jarvis|boris)[,\s]+)?(?:please\s+)?forget\s+(?:that\s+|about\s+)?/i, '').replace(/[.?!]+$/, '').trim();
       return { kind: 'forget', text: shown.slice(0, 240) };
     }
-    const rem = t.match(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[,\s]+)?(?:please\s+)?(?:remember|keep in mind|don't forget|do not forget|make a note|note)\s+(?:that\s+)?(.+?)[.?!]*$/i);
+    const rem = t.match(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[,\s]+)?(?:please\s+)?(?:remember|keep in mind|don't forget|do not forget|make a note|note)\s+(?:that\s+)?(.+?)[.?!]*$/i);
     if (rem) {
       const what = rem[1].replace(/\s+/g, ' ').trim();
       if (what.length < 2) return null;
@@ -4458,7 +4458,7 @@
   // ---------------------------------------------------------------------------
   function parseCombat(text) {
     let norm = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (!norm || norm.length > 50) return null;
     if (/^(?:(?:activate|enable|enter|engage|initiate|go to|switch to|turn on|start|run|launch|on)\s+)?(?:combat|battle)\s+mode$/.test(norm)
       || /^(?:enter|engage|go to)\s+(?:combat|battle)$/.test(norm)
@@ -4546,7 +4546,7 @@
 
   function parseCallPhone(text) {
     const t = text.trim();
-    if (!/^(?:hey\s+|ok\s+)?(?:jarvis[,\s]+)?(?:please\s+)?(?:call|ring|phone|dial)\s+(?:me|my phone|my mobile|my cell|my number)\b/i.test(t)) return null;
+    if (!/^(?:hey\s+|ok\s+)?(?:(?:jarvis|boris)[,\s]+)?(?:please\s+)?(?:call|ring|phone|dial)\s+(?:me|my phone|my mobile|my cell|my number)\b/i.test(t)) return null;
     return { kind: 'call' };
   }
 
@@ -4640,7 +4640,7 @@
   //   "open youtube"  "open youtube and github"  "open a new tab"
   //   "search for best pizza"  "google best pizza"  "search YouTube for lofi beats"
   function parseOpenSite(text) {
-    const t = text.trim().replace(/^(?:hey\s+|ok(?:ay)?\s+)?(?:jarvis[,\s]+)?(?:please\s+)?/i, '')
+    const t = text.trim().replace(/^(?:hey\s+|ok(?:ay)?\s+)?(?:(?:jarvis|boris)[,\s]+)?(?:please\s+)?/i, '')
       .replace(/^(?:can|could|would|will)\s+you\s+(?:please\s+)?/i, '')
       .replace(/^please\s+/i, '');
     if (!t) return null;
@@ -4652,7 +4652,7 @@
       return { kind: 'open', items: [{ url: 'about:blank', label: 'a new blank tab', blank: true }] };
     }
 
-    // "Open it", "open that link", "open the map": open the last link Jarvis gave you.
+    // "Open it", "open that link", "open the map": open the last link Boris gave you.
     if (/^(?:open|go\s+to|launch|visit|show\s+me|pull\s+up)\s+(?:it|that|this|(?:that|this|the)\s+(?:link|page|site|website|map|video|result|address))?(?:\s+(?:for\s+me|now|please))*$/i.test(clean)
       && /(?:it|that|this|link|page|site|website|map|video|result|address)/i.test(clean)) {
       if (lastLink) return { kind: 'open', items: [{ url: lastLink, label: 'the last link I gave you' }] };
@@ -4809,7 +4809,7 @@
       if (appState !== 'speaking') setState('thinking');
       enqueueSpeech(spoken);
     }
-    // While the user is talking or Jarvis is thinking, the toast is enough.
+    // While the user is talking or Boris is thinking, the toast is enough.
   }
 
   // ---------------------------------------------------------------------------
@@ -4831,8 +4831,8 @@
     }
     openTitleEl.textContent = one ? (blank ? 'New tab' : 'Open link') : `Open ${items.length} tabs`;
     openLeadEl.textContent = one
-      ? (blank ? 'Jarvis will open a new blank tab:' : 'Jarvis will open this address in a new tab:')
-      : 'Jarvis will open these addresses in new tabs:';
+      ? (blank ? 'Boris will open a new blank tab:' : 'Boris will open this address in a new tab:')
+      : 'Boris will open these addresses in new tabs:';
     openConfirmBtn.textContent = one ? (blank ? 'Open tab' : 'Open link') : `Open ${items.length} tabs`;
     openLinkEl.href = one && !blank ? items[0].url : '#';
     openAltEl.hidden = !one || blank;
@@ -4852,7 +4852,7 @@
     try { openConfirmBtn.focus({ preventScroll: true }); } catch { /* ignore */ }
   }
 
-  // Ask before Jarvis touches the computer. Opening an app is a routine safe
+  // Ask before Boris touches the computer. Opening an app is a routine safe
   // action and runs at once. A request that mentions sending a message or
   // spending money always needs the approval box first, and the server refuses
   // the action without the one-time token you approve there.
@@ -4903,7 +4903,7 @@
       openUrlEl.appendChild(p);
     }
     openTitleEl.textContent = 'Computer action';
-    openLeadEl.textContent = 'Jarvis will do this on your computer:';
+    openLeadEl.textContent = 'Boris will do this on your computer:';
     openConfirmBtn.textContent = 'Do it';
     openLinkEl.href = '#';
     openAltEl.hidden = true;
@@ -5025,14 +5025,14 @@
     if (camStopBtn) camStopBtn.hidden = true;
     if (camSnapBtn) camSnapBtn.hidden = true;
     if (camSaveBtn) camSaveBtn.hidden = true;
-    if (camAskBtn) { camAskBtn.hidden = true; camAskBtn.disabled = false; camAskBtn.textContent = 'Ask Jarvis what I see'; }
+    if (camAskBtn) { camAskBtn.hidden = true; camAskBtn.disabled = false; camAskBtn.textContent = 'Ask Boris what I see'; }
     if (camQuestion) { camQuestion.hidden = true; camQuestion.disabled = false; camQuestion.value = ''; }
     if (camAnswer) { camAnswer.hidden = true; camAnswer.textContent = ''; camAnswer.classList.remove('thinking'); }
   }
 
   async function startCamera() {
     if (!panelCamera) return false;
-    if (!camSupported()) { camSay('This browser cannot use the camera. Open Jarvis in Safari, Chrome or Edge.'); return false; }
+    if (!camSupported()) { camSay('This browser cannot use the camera. Open Boris in Safari, Chrome or Edge.'); return false; }
     if (camStream) return true;
     camSay('Waiting for camera permission…');
     try {
@@ -5062,7 +5062,7 @@
     if (camQuestion) camQuestion.hidden = false;
     if (chatReplyBox) chatReplyBox.hidden = true;
     if (camAnswer) { camAnswer.hidden = true; camAnswer.textContent = ''; camAnswer.classList.remove('thinking'); }
-    camSay('Camera is on. Press “Take photo” or “Ask Jarvis what I see”, or say “what do you see” or “read the text on this page”.');
+    camSay('Camera is on. Press “Take photo” or “Ask Boris what I see”, or say “what do you see” or “read the text on this page”.');
     return true;
   }
 
@@ -5103,7 +5103,7 @@
     if (camPlaceholder) camPlaceholder.hidden = true;
     if (camSaveBtn) { camSaveBtn.href = url; camSaveBtn.hidden = false; }
     if (camAnswer) { camAnswer.hidden = true; camAnswer.textContent = ''; camAnswer.classList.remove('thinking'); }
-    camSay('Photo taken. Press “Save photo” to keep it on your device, or “Ask Jarvis what I see”.');
+    camSay('Photo taken. Press “Save photo” to keep it on your device, or “Ask Boris what I see”.');
     return url;
   }
 
@@ -5138,7 +5138,7 @@
     if (camQuestion) camQuestion.disabled = Boolean(on);
     if (!camAskBtn) return;
     camAskBtn.disabled = Boolean(on);
-    camAskBtn.textContent = on ? 'Looking…' : 'Ask Jarvis what I see';
+    camAskBtn.textContent = on ? 'Looking…' : 'Ask Boris what I see';
   }
 
   async function askWhatISee(opts) {
@@ -5174,7 +5174,7 @@
       }
       const text = data.description || 'I see something, sir, but I cannot put it into words.';
       if (camAnswer) { camAnswer.hidden = false; camAnswer.classList.remove('thinking'); camAnswer.textContent = text; }
-      camSay('Jarvis looked at the picture.');
+      camSay('Boris looked at the picture.');
       return { ok: true, message: text };
     } catch {
       const text = 'I cannot reach my eyes right now, sir. Check the connection and try again.';
@@ -5187,13 +5187,13 @@
   }
 
   // Snapchat reply from a screenshot (phone or computer): pick a picture of the
-  // chat, Jarvis reads the newest message and writes a short reply to copy.
-  // Nothing is sent by Jarvis this way; the user pastes the reply themselves.
+  // chat, Boris reads the newest message and writes a short reply to copy.
+  // Nothing is sent by Boris this way; the user pastes the reply themselves.
   let lastSnapShot = '';
   let lastSnapReply = '';
 
   function pickScreenshot() {
-    if (!camFile) { camSay('This browser cannot pick a picture. Open Jarvis in Chrome, Edge or Safari.'); return; }
+    if (!camFile) { camSay('This browser cannot pick a picture. Open Boris in Chrome, Edge or Safari.'); return; }
     camFile.value = '';
     try { camFile.click(); } catch { camSay('Press “Pick a screenshot” to choose the picture.'); }
   }
@@ -5381,12 +5381,12 @@
 
   function renderSnapStatus(data) {
     if (!snapStatusEl) return;
-    if (data && data.watching) snapStatusEl.textContent = 'Snapchat: watching web.snapchat.com. New chats and Jarvis\'s replies wait for your OK here.';
+    if (data && data.watching) snapStatusEl.textContent = 'Snapchat: watching web.snapchat.com. New chats and Boris\'s replies wait for your OK here.';
     else if (data && data.helper && data.helper.online) snapStatusEl.textContent = 'Snapchat: helper connected. Open web.snapchat.com in a Chrome tab and sign in.';
-    else snapStatusEl.textContent = 'Snapchat: open web.snapchat.com in a Chrome tab on your computer or Chromebook with the helper. New chats come to Jarvis for your OK. On a phone, press “Pick a screenshot” in the camera panel.';
+    else snapStatusEl.textContent = 'Snapchat: open web.snapchat.com in a Chrome tab on your computer or Chromebook with the helper. New chats come to Boris for your OK. On a phone, press “Pick a screenshot” in the camera panel.';
   }
 
-  // Every device with Jarvis open checks the same waiting Snapchat replies, so
+  // Every device with Boris open checks the same waiting Snapchat replies, so
   // a chat that came in on the computer shows up on the phone too. The shared
   // Transcript is pulled on the same beat, so the message appears there as well.
   async function pollSnapchat() {
@@ -5445,7 +5445,7 @@
   async function handleLockIntent(intent) {
     if (!(window.FaceId && FaceId.lockNow)) return;
     if (intent && intent.all && window.FaceId.lockAll) {
-      localSay(activeTurn, 'lock jarvis on all devices', 'Locking Jarvis on all your devices' + addr() + '.');
+      localSay(activeTurn, 'lock jarvis on all devices', 'Locking Boris on all your devices' + addr() + '.');
       const ok = await FaceId.lockAll();
       if (!ok) localSay(activeTurn, 'lock jarvis on all devices', 'Face ID lock is off' + addr() + '. Turn it on in Settings first.');
       return;
@@ -5481,7 +5481,7 @@
   }
 
   // Ask the server for the brief. Every item is tagged; the transcript shows one
-  // line per tag and Jarvis speaks the short version.
+  // line per tag and Boris speaks the short version.
   async function handleBriefingIntent(intent, said) {
     const turn = activeTurn;
     const now = Date.now();
@@ -5550,7 +5550,7 @@
       if (briefGoogleBtn) briefGoogleBtn.hidden = true;
       if (briefGoogleOffBtn) briefGoogleOffBtn.hidden = true;
       if (briefMsgEl) {
-        briefMsgEl.textContent = 'To turn Google on: put GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env, and add the redirect address above to your Google sign-in client (see the guide “Google link guide”). Then restart Jarvis and reload this page. Reminders and tasks work now.';
+        briefMsgEl.textContent = 'To turn Google on: put GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env, and add the redirect address above to your Google sign-in client (see the guide “Google link guide”). Then restart Boris and reload this page. Reminders and tasks work now.';
       }
       return;
     }
@@ -5564,7 +5564,7 @@
     briefStateEl.textContent = 'Not connected';
     if (briefGoogleBtn) briefGoogleBtn.hidden = false;
     if (briefGoogleOffBtn) briefGoogleOffBtn.hidden = true;
-    if (briefMsgEl) briefMsgEl.textContent = 'Press Connect Google and sign in once. Jarvis only reads your mail and calendar; it never sends or changes anything.';
+    if (briefMsgEl) briefMsgEl.textContent = 'Press Connect Google and sign in once. Boris only reads your mail and calendar; it never sends or changes anything.';
   }
 
   // Copy the redirect address for the Google Cloud client form.
@@ -5659,7 +5659,7 @@
     const raw = String(text || '').trim();
     if (!raw) return null;
     let norm = raw.toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
-    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (!norm) return null;
     let body = norm.replace(/^(?:(?:give|show|tell|read|get)\s+me\s+|what(?:'s| is)\s+)/, '').trim();
     body = body.replace(/^(?:my|the)\s+/, '').trim();
@@ -6018,11 +6018,11 @@
     if (!raw) return null;
     const norm = raw.toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
     if (!norm) return null;
-    if (/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?(?:open\s+)?(?:the\s+)?(?:contract|terms?|clause)\s+scanner$/.test(norm)
-      || /^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?open\s+(?:the\s+)?(?:scanner|contract\s+checker)$/.test(norm)) {
+    if (/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?(?:open\s+)?(?:the\s+)?(?:contract|terms?|clause)\s+scanner$/.test(norm)
+      || /^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?open\s+(?:the\s+)?(?:scanner|contract\s+checker)$/.test(norm)) {
       return { kind: 'contract', action: 'open' };
     }
-    const m = /^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?(?:check|scan|review|read)\s+(?:this|the|these|my|following)\s+(?:clause|contract|terms|agreement|terms of service|lease|policy)(?:\s+(?:for\s+(?:me|red flags|problems|traps|risks)))?(?:[\s,]+please)?\s*[:,—–-]\s*(.+)$/i.exec(raw);
+    const m = /^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?(?:check|scan|review|read)\s+(?:this|the|these|my|following)\s+(?:clause|contract|terms|agreement|terms of service|lease|policy)(?:\s+(?:for\s+(?:me|red flags|problems|traps|risks)))?(?:[\s,]+please)?\s*[:,—–-]\s*(.+)$/i.exec(raw);
     if (m && m[1] && m[1].trim().length >= 20) return { kind: 'contract', action: 'scan', text: m[1].trim() };
     return null;
   }
@@ -6164,7 +6164,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Command deck: a JARVIS-style home screen. Greeting by time of day, the date,
+  // Command deck: a BORIS-style home screen. Greeting by time of day, the date,
   // service status, a command box, suggested commands and quick actions.
   // ---------------------------------------------------------------------------
   const weatherEl = $('#weather');
@@ -6481,7 +6481,7 @@
     if (fullscreenBtn) fullscreenBtn.textContent = fsElement() ? 'Exit full screen' : 'Full screen';
   }
 
-  // Add to your devices: install Jarvis as an app (manifest + service worker).
+  // Add to your devices: install Boris as an app (manifest + service worker).
   function isInstalledApp() {
     try {
       return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
@@ -6492,21 +6492,21 @@
     const installed = isInstalledApp();
     if (installStateEl) installStateEl.textContent = installed ? 'Installed' : (deferredInstall ? 'Ready to install' : 'Not installed');
     if (installBtn) {
-      installBtn.textContent = installed ? 'Jarvis is installed on this device' : (deferredInstall ? 'Install Jarvis on this device' : 'How to install Jarvis on this device');
+      installBtn.textContent = installed ? 'Boris is installed on this device' : (deferredInstall ? 'Install Boris on this device' : 'How to install Boris on this device');
       installBtn.disabled = installed;
     }
   }
 
   async function installJarvis() {
     const msg = (t) => { if (installMsgEl) installMsgEl.textContent = t; };
-    if (isInstalledApp()) { msg('Jarvis is already installed here. Open it from your home screen or app list.'); return; }
+    if (isInstalledApp()) { msg('Boris is already installed here. Open it from your home screen or app list.'); return; }
     if (deferredInstall) {
       const promptEvent = deferredInstall;
       deferredInstall = null;
       try {
         promptEvent.prompt();
         const choice = await promptEvent.userChoice;
-        if (choice && choice.outcome === 'accepted') msg('Installing Jarvis. Its icon will appear on your home screen or app list.');
+        if (choice && choice.outcome === 'accepted') msg('Installing Boris. Its icon will appear on your home screen or app list.');
         else msg('Install was cancelled. You can press the button again when you want.');
       } catch { msg('This browser did not open the install box. Follow the steps below for your device.'); }
       updateInstallUI();
@@ -6514,8 +6514,8 @@
     }
     const coarse = (() => { try { return window.matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
     msg(coarse
-      ? 'This browser has no one-tap install. On a phone or tablet: open the Jarvis link in Chrome or Safari, press the menu (⋮ or Share), then Add to Home screen.'
-      : 'This browser has no one-tap install. On a computer: open the Jarvis link in Chrome or Edge, then press the Install icon at the right end of the address bar.');
+      ? 'This browser has no one-tap install. On a phone or tablet: open the Boris link in Chrome or Safari, press the menu (⋮ or Share), then Add to Home screen.'
+      : 'This browser has no one-tap install. On a computer: open the Boris link in Chrome or Edge, then press the Install icon at the right end of the address bar.');
   }
 
   async function copyDeviceLink() {
@@ -6523,15 +6523,15 @@
     let copied = false;
     try { await navigator.clipboard.writeText(link); copied = true; } catch { copied = false; }
     if (installMsgEl) installMsgEl.textContent = copied
-      ? 'Link copied. Send it to your other device, open it there, then add Jarvis to the home screen or install it.'
+      ? 'Link copied. Send it to your other device, open it there, then add Boris to the home screen or install it.'
       : 'Copy this link and open it on your other device: ' + link;
     if (copyDeviceLinkBtn) {
-      copyDeviceLinkBtn.textContent = copied ? 'Copied' : 'Copy the Jarvis link';
-      if (copied) setTimeout(() => { if (copyDeviceLinkBtn) copyDeviceLinkBtn.textContent = 'Copy the Jarvis link'; }, 1800);
+      copyDeviceLinkBtn.textContent = copied ? 'Copied' : 'Copy the Boris link';
+      if (copied) setTimeout(() => { if (copyDeviceLinkBtn) copyDeviceLinkBtn.textContent = 'Copy the Boris link'; }, 1800);
     }
   }
 
-  // Microphone test and picker: check that Jarvis hears you, and choose which
+  // Microphone test and picker: check that Boris hears you, and choose which
   // microphone to use (phone microphone, headset, or Bluetooth glasses).
   const micTest = { mode: '', stream: null, ctx: null, source: null, zero: null, analyser: null, data: null, proc: null, procLevel: 0, procAt: 0, raf: 0, timer: 0, recorder: null, chunks: [], startedAt: 0, heardAt: 0, peak: 0, maxRms: 0, lastMsgAt: 0 };
 
@@ -6560,7 +6560,7 @@
     if (name === 'NotFoundError' || name === 'DevicesNotFoundError') return 'I cannot find a microphone. Connect one, or pick another microphone above.';
     if (name === 'NotReadableError' || name === 'TrackStartError') return 'The microphone is busy in another app. Close that app and try again.';
     if (name === 'OverconstrainedError') return 'That microphone is not available now. Pick another microphone above.';
-    return 'The microphone test could not start. Open Jarvis in Chrome or Safari and try again.';
+    return 'The microphone test could not start. Open Boris in Chrome or Safari and try again.';
   }
 
   function micAudioConstraint() {
@@ -6640,14 +6640,14 @@
     micTest.peak = 0; micTest.heardAt = 0;
     if (micMeterFill) micMeterFill.style.width = '0%';
     if (micLiveBtn) micLiveBtn.textContent = 'Test the microphone (live level)';
-    if (micSayBtn) { micSayBtn.disabled = false; micSayBtn.textContent = 'Record, then show what Jarvis hears'; }
+    if (micSayBtn) { micSayBtn.disabled = false; micSayBtn.textContent = 'Record, then show what Boris hears'; }
     if (!keepMsg) setMicMsg('');
   }
 
-  // Open the chosen microphone for the test. Jarvis pauses listening while the test runs.
+  // Open the chosen microphone for the test. Boris pauses listening while the test runs.
   async function openMicTestStream() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      return { ok: false, error: 'This browser cannot test the microphone. Open Jarvis in Chrome or Safari.' };
+      return { ok: false, error: 'This browser cannot test the microphone. Open Boris in Chrome or Safari.' };
     }
     cancelHF();
     if (rec.active) stopListening('cancel', true);
@@ -6672,15 +6672,15 @@
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) {
       try { stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
-      return { ok: false, error: 'This browser cannot show the sound level. Open Jarvis in Chrome or Safari.' };
+      return { ok: false, error: 'This browser cannot show the sound level. Open Boris in Chrome or Safari.' };
     }
-    // Use the same sound engine as Jarvis himself. It was already started by the tap on the
+    // Use the same sound engine as Boris himself. It was already started by the tap on the
     // button, so the phone keeps it running even after the microphone permission box.
     let ctx = null;
     try { ctx = ensureAudio(); } catch { ctx = null; }
     if (!ctx) {
       try { stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
-      return { ok: false, error: 'This browser cannot show the sound level. Open Jarvis in Chrome or Safari.' };
+      return { ok: false, error: 'This browser cannot show the sound level. Open Boris in Chrome or Safari.' };
     }
     if (ctx.state === 'suspended') { try { await ctx.resume(); } catch { /* ignore */ } }
     micTest.stream = stream;
@@ -6758,7 +6758,7 @@
         const track = micTest.stream && micTest.stream.getAudioTracks ? micTest.stream.getAudioTracks()[0] : null;
         const micLine = track ? `${track.label || 'microphone'} (${track.readyState}${track.muted ? ', muted' : ''})` : 'unknown';
         const zeroHint = now - micTest.startedAt > 7000 && micTest.maxRms < 0.0005
-          ? ' The bar stays near zero after a few seconds. On some phones this meter reads zero even when the microphone works. Press “Record, then show what Jarvis hears” below: it checks the recording itself, and Jarvis hears you from recordings. Also try Chrome or Safari (not another app\'s browser), allow the microphone for this site, close other apps that use the microphone, and pick “Default microphone” above.'
+          ? ' The bar stays near zero after a few seconds. On some phones this meter reads zero even when the microphone works. Press “Record, then show what Boris hears” below: it checks the recording itself, and Boris hears you from recordings. Also try Chrome or Safari (not another app\'s browser), allow the microphone for this site, close other apps that use the microphone, and pick “Default microphone” above.'
           : '';
         setMicMsg(`I do not hear you yet. Loudest sound so far: ${micTest.maxRms.toFixed(3)}; I need above 0.006. Sound system: ${ctxState}. Microphone: ${micLine}. Say something now.${zeroHint}`);
       }
@@ -6785,7 +6785,7 @@
     micTest.peak = 0;
     setMicState('Listening…');
     if (micLiveBtn) micLiveBtn.textContent = 'Stop the microphone test';
-    setMicMsg('Say something now. The bar moves when Jarvis hears you.');
+    setMicMsg('Say something now. The bar moves when Boris hears you.');
     micTest.raf = requestAnimationFrame(micTestMeter);
   }
 
@@ -6796,7 +6796,7 @@
     micTest.timer = 0;
     micTest.mode = 'busy';
     setMicState('Checking…');
-    if (micSayBtn) micSayBtn.textContent = 'Checking what Jarvis heard…';
+    if (micSayBtn) micSayBtn.textContent = 'Checking what Boris heard…';
     try { if (mr.state !== 'inactive') mr.stop(); else micTestRecDone(mr); } catch { micTestRecDone(mr); }
   }
 
@@ -6804,7 +6804,7 @@
     if (micTest.mode === 'busy') return;
     if (micTest.mode === 'record') { stopMicRecord(); return; }
     if (micTest.mode === 'live') stopMicTest();
-    if (!window.MediaRecorder) { setMicMsg('This browser cannot record sound. Open Jarvis in Chrome or Safari.'); return; }
+    if (!window.MediaRecorder) { setMicMsg('This browser cannot record sound. Open Boris in Chrome or Safari.'); return; }
     setMicMsg('Starting the microphone test…');
     const r = await openMicTestStream();
     if (!r.ok) { setMicState('Test failed'); setMicMsg(r.error); return; }
@@ -6815,7 +6815,7 @@
       catch { mr = new MediaRecorder(micTest.stream); }
     } catch {
       stopMicTest();
-      setMicMsg('This browser cannot record sound. Open Jarvis in Chrome or Safari.');
+      setMicMsg('This browser cannot record sound. Open Boris in Chrome or Safari.');
       return;
     }
     micTest.chunks = [];
@@ -6828,12 +6828,12 @@
     mr.onstop = () => micTestRecDone(mr);
     try { mr.start(200); } catch {
       stopMicTest();
-      setMicMsg('This browser cannot record sound. Open Jarvis in Chrome or Safari.');
+      setMicMsg('This browser cannot record sound. Open Boris in Chrome or Safari.');
       return;
     }
     setMicState('Recording…');
     if (micSayBtn) micSayBtn.textContent = 'Stop recording now';
-    setMicMsg('Say a short phrase now, like “Jarvis, test the microphone”. Recording stops by itself in 5 seconds.');
+    setMicMsg('Say a short phrase now, like “Boris, test the microphone”. Recording stops by itself in 5 seconds.');
     micTest.timer = setTimeout(() => { if (micTest.mode === 'record' && micTest.recorder === mr) stopMicRecord(); }, 5000);
     micTest.raf = requestAnimationFrame(micTestMeter);
   }
@@ -6875,7 +6875,7 @@
     micTest.mode = 'busy';
     const finish = () => {
       micTest.mode = '';
-      if (micSayBtn) { micSayBtn.disabled = false; micSayBtn.textContent = 'Record, then show what Jarvis hears'; }
+      if (micSayBtn) { micSayBtn.disabled = false; micSayBtn.textContent = 'Record, then show what Boris hears'; }
       refreshMicList(true);
       if (settings.handsFree && appState === 'idle' && !listeningActive()) scheduleHF(350);
     };
@@ -6886,7 +6886,7 @@
       return;
     }
     setMicState('Checking…');
-    setMicMsg('Sending the recording to Jarvis…');
+    setMicMsg('Sending the recording to Boris…');
     const quietMeter = peak <= 0.003;
     const recRms = await recordingRms(blob);
     if (quietMeter && recRms > 0.004) markMeterDead(); // the recording has sound though the bar read zero
@@ -6895,18 +6895,18 @@
       if (text) {
         setMicState('I hear you', true);
         if (quietMeter) markMeterDead(); // the recording has words even though the meter read zero
-        setMicMsg(`Jarvis heard: “${text}”. Recording loudness: ${recRms.toFixed(3)} (the bar read ${maxRms.toFixed(3)}). ${quietMeter && recRms > 0.004 ? 'The bar on this phone reads zero, but your recording has sound. Jarvis uses recordings, so he can hear you.' : ''}`.trim());
+        setMicMsg(`Boris heard: “${text}”. Recording loudness: ${recRms.toFixed(3)} (the bar read ${maxRms.toFixed(3)}). ${quietMeter && recRms > 0.004 ? 'The bar on this phone reads zero, but your recording has sound. Boris uses recordings, so he can hear you.' : ''}`.trim());
       } else {
         setMicState('Sound, but no words');
         setMicMsg(quietMeter
-          ? `Jarvis could not make out words in that recording (recording loudness: ${recRms.toFixed(3)}). Speak a little louder and slower, and try again.`
-          : 'The bar moved, so the microphone works. Jarvis could not make out words in that recording. Try again and speak a little louder and slower.');
+          ? `Boris could not make out words in that recording (recording loudness: ${recRms.toFixed(3)}). Speak a little louder and slower, and try again.`
+          : 'The bar moved, so the microphone works. Boris could not make out words in that recording. Try again and speak a little louder and slower.');
       }
     } catch (err) {
       if (err && err.name === 'AbortError') { finish(); return; }
       const e = normalizeErr(err, `I could not make out that recording${addr()}.`);
       setMicState('Test failed');
-      setMicMsg(e.message || 'The recording reached Jarvis, but the speech service could not check it. Try again in a moment.');
+      setMicMsg(e.message || 'The recording reached Boris, but the speech service could not check it. Try again in a moment.');
     }
     finish();
   }
@@ -7014,7 +7014,7 @@
       if (musicBlocksWake()) {
         showToast('Wake word is on. It will listen again when the music stops. Press Space or click the orb to talk now.', 8000, 'info');
       } else {
-        showToast('Wake word is on. Say "Jarvis" or "Computer", then your request. Microphone audio is sent to Groq for transcription.', 8000, 'info');
+        showToast('Wake word is on. Say "Boris" or "Computer", then your request. Microphone audio is sent to Groq for transcription.', 8000, 'info');
         if (appState === 'idle') startListening('handsFree');
       }
     } else {
@@ -7125,9 +7125,9 @@
     const notes = Number(services.memories) || 0;
     add(true, `Memory: ${notes} note${notes === 1 ? '' : 's'} saved`);
     const phoneLine = services.callMe
-      ? `Phone: ready (talk with Jarvis in his voice; “call my phone” on ${services.phoneNumber || 'your Twilio number'})`
+      ? `Phone: ready (talk with Boris in his voice; “call my phone” on ${services.phoneNumber || 'your Twilio number'})`
       : services.freeCall
-        ? 'Phone: free test call only (short WakeCall message, not Jarvis’s voice; add Twilio for real calls)'
+        ? 'Phone: free test call only (short WakeCall message, not Boris’s voice; add Twilio for real calls)'
         : services.phone
           ? `Phone: Twilio is set up on ${services.phoneNumber || 'your Twilio number'}, but MY_PHONE_NUMBER is missing in .env`
           : 'Phone: MY_PHONE_NUMBER is missing in .env';
@@ -7200,9 +7200,9 @@
         const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|$)/i.test(deskServerUrl);
         deskServerNoteEl.hidden = !deskServerUrl;
         deskServerNoteEl.textContent = preview
-          ? 'This is a private chat preview address. It works in this chat, not from a Chromebook. For a Chromebook, set PUBLIC_URL in .env to a public address of this Jarvis server.'
+          ? 'This is a private chat preview address. It works in this chat, not from a Chromebook. For a Chromebook, set PUBLIC_URL in .env to a public address of this Boris server.'
           : local
-            ? 'This address only works on this computer. For a Chromebook, set PUBLIC_URL in .env to a public address of this Jarvis server.'
+            ? 'This address only works on this computer. For a Chromebook, set PUBLIC_URL in .env to a public address of this Boris server.'
             : 'Copy this address into the helper on your computer. On a Chromebook, press Test in the extension first.';
       }
       showAssistant(`Your pairing code is ${code.split('').join(' ')}. Enter it in the helper on your computer within ten minutes${addr()}.`);
@@ -7320,7 +7320,7 @@
       if (window.Sfx) Sfx.unlock();
       if (!audioUnlocked) unlockAudio();
       primeDirectAudio();
-      // The phone wanted a tap before it played Jarvis's voice: try the line again.
+      // The phone wanted a tap before it played Boris's voice: try the line again.
       if (out.pausedForTap) { out.pausedForTap = false; startQueue(); }
       // On phones the browser can block the microphone until the first tap.
       // When that happens, start hands-free listening again after the tap.
@@ -7471,7 +7471,7 @@
     });
     window.addEventListener('appinstalled', () => {
       deferredInstall = null;
-      if (installMsgEl) installMsgEl.textContent = 'Jarvis is now installed on this device. Open it from your home screen or app list.';
+      if (installMsgEl) installMsgEl.textContent = 'Boris is now installed on this device. Open it from your home screen or app list.';
       updateInstallUI();
     });
     if (installBtn) installBtn.addEventListener('click', installJarvis);
@@ -7650,7 +7650,7 @@
     pollSnapchat();
 
     if (settings.handsFree) {
-      showToast('Listening for "Jarvis" or "Computer" is on. Say either one, then your request. Microphone audio is sent to Groq for transcription until you turn it off.', 8000, 'info');
+      showToast('Listening for "Boris" or "Computer" is on. Say either one, then your request. Microphone audio is sent to Groq for transcription until you turn it off.', 8000, 'info');
     }
     boot();
     maybeAutoBriefing();

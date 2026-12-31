@@ -1,6 +1,6 @@
 /*
- * J.A.R.V.I.S. hologram viewer.
- * Say "Jarvis, pull up everything you have on Spider-Man" (or Iron Man, Black Panther,
+ * BORIS hologram viewer.
+ * Say "Boris, pull up everything you have on Spider-Man" (or Iron Man, Black Panther,
  * Flash, Reverse Flash, Doctor Doom).
  * A 3D hologram of the character is drawn with canvas 2D.
  * Drag to turn it, pinch or scroll to zoom, tap a part to look at it.
@@ -855,7 +855,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // New designs made by Jarvis: "design a new suit", "design a new weapon".
+  // New designs made by Boris: "design a new suit", "design a new weapon".
   // Each one is a new 3D model with its own name, colours and parts. It opens
   // in the same viewer, so "Project on camera" and "project it on my hand"
   // work with it like the hero holograms. Designs live in this browser tab.
@@ -1217,12 +1217,12 @@
     if (f.cloak) parts.push({ id: 'cloak', name: 'Cloak', file: 'cloak', note: 'Long cloak that hangs from the shoulders.' });
     const extras = [f.gauntlets ? 'gauntlets' : '', f.thrusters ? 'boot thrusters' : '', f.cloak ? 'cloak' : ''].filter(Boolean);
     return {
-      id: id, name: name, file: id, subject: 'J.A.R.V.I.S. DESIGN', custom: true, kind: 'suit',
-      fact: 'New suit design made by Jarvis on ' + new Date().toLocaleDateString('en-GB') + '.',
-      brief: 'A new suit design made by Jarvis: ' + theme.name.toLowerCase() + ' colours, a ' + helmetLabel.toLowerCase() + ', a glowing chest core' + (extras.length ? ', and ' + extras.join(', ') : '') + '.',
+      id: id, name: name, file: id, subject: 'BORIS DESIGN', custom: true, kind: 'suit',
+      fact: 'New suit design made by Boris on ' + new Date().toLocaleDateString('en-GB') + '.',
+      brief: 'A new suit design made by Boris: ' + theme.name.toLowerCase() + ' colours, a ' + helmetLabel.toLowerCase() + ', a glowing chest core' + (extras.length ? ', and ' + extras.join(', ') : '') + '.',
       records: [
         ['Design', name],
-        ['Type', 'Suit (new design by Jarvis)'],
+        ['Type', 'Suit (new design by Boris)'],
         ['Colour', theme.name + ' finish'],
         ['Helmet', helmetNote],
         ['Chest', coreNote],
@@ -1241,12 +1241,12 @@
     const id = 'design-' + designCount;
     const name = prefix + ' ' + wk.label;
     return {
-      id: id, name: name, file: id, subject: 'J.A.R.V.I.S. DESIGN', custom: true, kind: 'weapon',
-      fact: 'New weapon design made by Jarvis on ' + new Date().toLocaleDateString('en-GB') + '.',
-      brief: 'A new weapon design made by Jarvis: ' + theme.name.toLowerCase() + ' colours. ' + wk.brief,
+      id: id, name: name, file: id, subject: 'BORIS DESIGN', custom: true, kind: 'weapon',
+      fact: 'New weapon design made by Boris on ' + new Date().toLocaleDateString('en-GB') + '.',
+      brief: 'A new weapon design made by Boris: ' + theme.name.toLowerCase() + ' colours. ' + wk.brief,
       records: [
         ['Design', name],
-        ['Type', 'Weapon (new design by Jarvis)'],
+        ['Type', 'Weapon (new design by Boris)'],
         ['Colour', theme.name + ' finish'],
         ['Parts', wk.parts.map((p) => p.name).join(', ')],
         ['Note', 'Made on this device. It is a drawing, not a real product.']
@@ -2813,7 +2813,7 @@
     const n = tris.length;
     const buf = new ArrayBuffer(84 + n * 50);
     const dv = new DataView(buf);
-    const head = new TextEncoder().encode('J.A.R.V.I.S. hologram print file - simple stand-in shape, size in mm');
+    const head = new TextEncoder().encode('BORIS hologram print file - simple stand-in shape, size in mm');
     new Uint8Array(buf, 0, 80).set(head.slice(0, 80));
     dv.setUint32(80, n, true);
     let o = 84;
@@ -2909,10 +2909,10 @@
     root.hidden = true;
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-modal', 'true');
-    root.setAttribute('aria-label', 'J.A.R.V.I.S. hologram viewer');
+    root.setAttribute('aria-label', 'BORIS hologram viewer');
     root.innerHTML =
       '<div class="holo-head">' +
-        '<div class="holo-title"><span class="holo-dot"></span>J.A.R.V.I.S.<span class="holo-sub" id="holo-sub">HOLOGRAM FILE</span></div>' +
+        '<div class="holo-title"><span class="holo-dot"></span>BORIS<span class="holo-sub" id="holo-sub">HOLOGRAM FILE</span></div>' +
         '<div id="holo-heroes" class="holo-heroes" role="tablist" aria-label="Characters"></div>' +
         '<div id="holo-suits" class="holo-suits" role="group" aria-label="Suits" hidden></div>' +
         '<div class="holo-head-btns">' +
@@ -3381,7 +3381,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Suit on my arm: the camera follows your forearm and hand, and Jarvis draws
+  // Suit on my arm: the camera follows your forearm and hand, and Boris draws
   // armor over them that moves with your arm and fingers, like the reel.
   // The camera picture stays on this device: nothing is sent to the server.
   // ---------------------------------------------------------------------------
@@ -3763,9 +3763,9 @@
     linkEl.hidden = true;
     linkEl.href = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(h.wiki || h.name);
 
-    // New designs made by Jarvis are not real characters: no Wikipedia lookup.
+    // New designs made by Boris are not real characters: no Wikipedia lookup.
     if (h.custom) {
-      srcEl.textContent = 'made by Jarvis on this device';
+      srcEl.textContent = 'made by Boris on this device';
       liveEl.textContent = 'New ' + (h.kind === 'weapon' ? 'weapon' : 'suit') + ' design made in your browser. It is a drawing, not a real product.';
       return;
     }

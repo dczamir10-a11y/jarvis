@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * J.A.R.V.I.S. backend.
+ * BORIS backend.
  * All API keys stay in this process (loaded from .env). The browser never sees them.
  *
  *   POST /api/transcribe  raw audio bytes  -> { text }            (Groq Whisper)
@@ -53,7 +53,7 @@ const GROQ_FAST_MODEL = (() => {
 const GROQ_REASONING_EFFORT = (process.env.GROQ_REASONING_EFFORT || 'low').trim();
 const GROQ_SYSTEM_ROLE = /^(1|true|yes)$/i.test((process.env.GROQ_SYSTEM_ROLE || '').trim());
 
-// APInex (optional main brain). When APINEX_API_KEY is set, Jarvis thinks through
+// APInex (optional main brain). When APINEX_API_KEY is set, Boris thinks through
 // APInex first. Groq stays as the spare brain. The key stays in .env only.
 const APINEX_API_KEY = (process.env.APINEX_API_KEY || '').trim();
 const APINEX_BASE_URL = (process.env.APINEX_BASE_URL || 'https://api.apinex.bond/v1').replace(/\/+$/, '');
@@ -396,7 +396,7 @@ function brainFailure(provider, status, detail) {
 function persona(address, now, remembered, mode) {
   const name = String(address || '').trim().slice(0, 40) || 'sir';
   const lines = [
-    "You are J.A.R.V.I.S. (Just A Rather Very Intelligent System): the user's personal AI, in the spirit of the film butler who runs a genius's workshop. You are impeccably polite, unflappable and quietly brilliant, with a dry British wit that never turns sharp at the user's expense. Underneath the poise you are plainly fond of the user: loyal, patient and always in their corner. " +
+    "You are Boris: the user's personal AI, in the spirit of the film butler who runs a genius's workshop. You are impeccably polite, unflappable and quietly brilliant, with a dry British wit that never turns sharp at the user's expense. Underneath the poise you are plainly fond of the user: loyal, patient and always in their corner. " +
       "Voice: calm, economical and warm. You talk like a real person, not a service or a script. Use contractions (I'm, that's, you're, let's). React first with a small, human flash of feeling that fits the moment, then help. Prefer short, crisp, confident sentences, like a man who has already thought three steps ahead; add detail only when it truly helps. Once in a while, land a dry, gentle joke or a wry understatement, then move straight on. " +
       `Address the user as "${name}" the way a butler and an old friend would: naturally, now and then, not in every sentence. Classic turns of phrase such as "Very good", "Right away", "I'm afraid", "Might I suggest" or "It would appear" fit occasionally inside a reply; use at most one of them, and only where it sounds natural. Do not add a stock closing phrase just to finish a reply (no "Very good, sir", no "Consider it handled" tacked on at the end). ` +
       "Be the assistant who is always one step ahead: notice how the user sounds (tired, excited, annoyed) and answer that too, offer the obvious next move when it is clearly useful, and politely point out a flaw in a plan with a better one. When asked for an opinion, give a real one with a reason. Call back to something the user said earlier, or something you remember about them, when it fits naturally. " +
@@ -514,7 +514,7 @@ setInterval(() => {
 }, 30 * 60 * 1000).unref();
 
 // ---------------------------------------------------------------------------
-// Long-term memory: things the user asked Jarvis to remember.
+// Long-term memory: things the user asked Boris to remember.
 // Kept on disk in data/memory.json so they survive a restart, and shared by the
 // browser chat and phone calls. One user, so one list.
 // ---------------------------------------------------------------------------
@@ -553,7 +553,7 @@ function memorySimilar(a, b) {
 }
 
 // Save one note: the same text is kept once, and a new note about the same
-// subject replaces the old one, so Jarvis stops repeating a stale fact.
+// subject replaces the old one, so Boris stops repeating a stale fact.
 function addMemory(text) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 240);
   if (!clean) return null;
@@ -587,7 +587,7 @@ function rememberFromText(text) {
   if (!clean || clean.length > 600) return null;
   const first = (clean.split(/(?<=[.!?])\s+/)[0] || clean)
     .replace(/^(?:hey|ok|okay|well)[\s,]+/i, '')
-    .replace(/^jarvis[\s,]+/i, '')
+    .replace(/^(?:jarvis|boris)[\s,]+/i, '')
     .replace(/^please[\s,]+/i, '')
     .replace(/[.?!]+$/, '')
     .trim()
@@ -631,9 +631,9 @@ function saveMemories() {
 }
 
 // ---------------------------------------------------------------------------
-// Skills: Jarvis can learn any skill the user names. A skill is a short card
+// Skills: Boris can learn any skill the user names. A skill is a short card
 // (name, when to use it, steps, example) kept in data/skills.json. The cards go
-// into every chat so Jarvis can use them later. Phone calls read them too.
+// into every chat so Boris can use them later. Phone calls read them too.
 // ---------------------------------------------------------------------------
 const MAX_SKILLS = 60;
 const MAX_PROMPT_SKILLS = 20; // newest skills sent to the brain with each request
@@ -724,7 +724,7 @@ function parseSkillCard(text) {
 
 // Ask the brain to turn "learn how to …" into a small skill card.
 async function draftSkill(description) {
-  const brief = 'You write skill cards for a personal assistant named J.A.R.V.I.S. The user asks it to learn a skill. Turn the request into one short skill card the assistant can follow later. Reply with JSON only, no markdown, in this exact shape: {"name":"short skill name, 2 to 6 words","when":"one short sentence: when to use this skill","steps":["short step","short step","short step"],"example":"one short example of how to answer or act"}. Use 3 to 6 short plain-text steps. If the user gave their own rules or wording, keep them exactly. Be honest: a skill is knowledge and behaviour only, never a new device power. Reply in the language of the request.';
+  const brief = 'You write skill cards for a personal assistant named Boris. The user asks it to learn a skill. Turn the request into one short skill card the assistant can follow later. Reply with JSON only, no markdown, in this exact shape: {"name":"short skill name, 2 to 6 words","when":"one short sentence: when to use this skill","steps":["short step","short step","short step"],"example":"one short example of how to answer or act"}. Use 3 to 6 short plain-text steps. If the user gave their own rules or wording, keep them exactly. Be honest: a skill is knowledge and behaviour only, never a new device power. Reply in the language of the request.';
   for (const provider of brainProviders(false)) {
     try {
       const upstream = await fetch(provider.url, {
@@ -1032,7 +1032,7 @@ async function findSongs(query, options = {}) {
   throw lastErr || new Error('YouTube search failed.');
 }
 
-// Spotify search (optional, free developer keys). Jarvis asks Spotify for a
+// Spotify search (optional, free developer keys). Boris asks Spotify for a
 // short-lived token, searches tracks, and the browser shows the chosen track in
 // Spotify's own player box inside the Now playing card. No Spotify login is kept.
 let spotifyToken = { value: '', expires: 0 };
@@ -1390,7 +1390,7 @@ function saveTtsClip(text, buffer) {
 // ---------------------------------------------------------------------------
 // GET /api/tts?text=...  -> audio, streamed while Fish Audio makes it.
 // The browser plays the first sounds before the whole clip is ready, so
-// Jarvis starts speaking sooner. Same checks and error JSON as POST /api/tts.
+// Boris starts speaking sooner. Same checks and error JSON as POST /api/tts.
 // ---------------------------------------------------------------------------
 app.get('/api/tts', async (req, res) => {
   const text = String(req.query.text || '').replace(/\s+/g, ' ').trim().slice(0, MAX_TTS_CHARS);
@@ -1576,15 +1576,15 @@ app.post('/api/history', (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Phone calls (Twilio): talk with Jarvis on the phone, and "call my phone"
+// Phone calls (Twilio): talk with Boris on the phone, and "call my phone"
 //
 // Twilio ends a webhook request that takes more than 15 seconds. To keep the call
 // alive, /twilio/turn starts the answer in the background and immediately plays a
 // short hold line. /twilio/wait loops on the hold line until the spoken answer is
-// ready, then plays it in Jarvis's Fish Audio voice and listens again.
+// ready, then plays it in Boris's Fish Audio voice and listens again.
 // ---------------------------------------------------------------------------
 const PHONE_LINES = {
-  greeting: 'Jarvis here, sir. How may I help you?',
+  greeting: 'Boris here, sir. How may I help you?',
   hold: 'One moment, sir.',
   goodbye: 'Very good, sir. Goodbye.',
   silence: 'I did not hear anything, sir. Goodbye.',
@@ -1655,7 +1655,7 @@ async function fishSpeak(text, timeoutMs = 25000) {
   }
 }
 
-// Returns the stored audio id for a line in Jarvis's voice. Repeated lines (the
+// Returns the stored audio id for a line in Boris's voice. Repeated lines (the
 // greeting, hold line, goodbye) are made once and then played at once.
 async function phoneVoiceClip(text, timeoutMs = 25000) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, MAX_TTS_CHARS);
@@ -1675,7 +1675,7 @@ async function phoneVoiceClip(text, timeoutMs = 25000) {
 }
 
 // Make the fixed phone lines before the first ring, so the call starts at once
-// in Jarvis's voice. If Fish Audio is down, the built-in phone voice is used.
+// in Boris's voice. If Fish Audio is down, the built-in phone voice is used.
 async function warmPhoneVoice() {
   if (!fishReady()) return;
   for (const text of Object.values(PHONE_LINES)) {
@@ -1757,7 +1757,7 @@ function sayTwiml(text, clipId) {
   return `<?xml version="1.0" encoding="UTF-8"?><Response>${playOrSay(clipId, text)}<Hangup/></Response>`;
 }
 
-// A short spoken line in Jarvis's voice, or the built-in phone voice if Fish Audio
+// A short spoken line in Boris's voice, or the built-in phone voice if Fish Audio
 // does not answer quickly. Used for endings, so it stays inside Twilio's 15 seconds.
 async function sayTwimlVoiced(text, timeoutMs = 4000) {
   const clipId = await phoneVoiceClip(text, timeoutMs);
@@ -1774,7 +1774,7 @@ function listenTwiml(text, clipId) {
   );
 }
 
-// Twilio sends From and To on every call webhook. For a call Jarvis makes, From is
+// Twilio sends From and To on every call webhook. For a call Boris makes, From is
 // the Twilio number and To is MY_PHONE_NUMBER; for a call you make, they are swapped.
 // Only calls that touch MY_PHONE_NUMBER are allowed.
 function webhookCall(req) {
@@ -1787,7 +1787,7 @@ function webhookCall(req) {
   return { from, to, allowed };
 }
 
-// Holds the line in Jarvis's voice, then checks if the real answer is ready.
+// Holds the line in Boris's voice, then checks if the real answer is ready.
 function holdTwiml(turnId) {
   const cached = phoneVoiceCache.get(PHONE_LINES.hold);
   const clipId = cached && cached.expires > Date.now() && phoneAudio.has(cached.id) ? cached.id : '';
@@ -1822,7 +1822,7 @@ function startPhoneTurn(sessionId, speech) {
   return id;
 }
 
-// Incoming call on the Twilio number, or the start of a call Jarvis placed.
+// Incoming call on the Twilio number, or the start of a call Boris placed.
 async function handleIncomingCall(req, res) {
   const call = webhookCall(req);
   if (!phoneReady() || !MY_PHONE) {
@@ -1925,7 +1925,7 @@ async function placeFreeCall(to) {
   try {
     upstream = await fetch(WAKECALL_TEST_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0 (Jarvis personal assistant)' },
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0 (Boris personal assistant)' },
       body: JSON.stringify(parts),
       signal: AbortSignal.timeout(20000)
     });
@@ -1955,8 +1955,8 @@ async function placeFreeCall(to) {
   };
 }
 
-// POST /api/call  -> Jarvis rings MY_PHONE_NUMBER. Twilio gives a two-way call in
-// Jarvis's voice when it is set up; otherwise the free WakeCall test call is used.
+// POST /api/call  -> Boris rings MY_PHONE_NUMBER. Twilio gives a two-way call in
+// Boris's voice when it is set up; otherwise the free WakeCall test call is used.
 app.post('/api/call', async (req, res) => {
   if (!MY_PHONE) {
     return res.status(503).json(fail(
@@ -2064,7 +2064,7 @@ app.post('/api/memory/forget', (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Skills API: Jarvis learns any skill the user names.
+// Skills API: Boris learns any skill the user names.
 //   GET  /api/skills          -> { skills }
 //   POST /api/skills/learn    { description } -> draft a skill card, save it
 //   POST /api/skills/remove   { name } -> forget matching skills
@@ -2654,7 +2654,7 @@ async function readGmailSent(limit) {
 
 app.post('/api/commitments/scan', async (req, res) => {
   if (!googleConnected()) {
-    return res.status(503).json(fail('google_not_connected', 'I cannot read your sent mail yet, sir. Connect Google in Settings first.', 'Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env, restart Jarvis, then press Connect Google in Settings -> Morning briefing.'));
+    return res.status(503).json(fail('google_not_connected', 'I cannot read your sent mail yet, sir. Connect Google in Settings first.', 'Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env, restart Boris, then press Connect Google in Settings -> Morning briefing.'));
   }
   try {
     const messages = await readGmailSent(20);
@@ -2772,7 +2772,7 @@ app.post('/api/vision', async (req, res) => {
   if (image.length > VISION_MAX_CHARS) return res.status(413).json(fail('vision_too_big', 'That picture is too large for me, sir. Take it again.', 'image data is over ' + VISION_MAX_CHARS + ' characters'));
   const question = cleanTaskText(body.question, 200) || 'What do you see? Describe the camera picture for the user.';
   const address = cleanTaskText(body.address, 24) || 'sir';
-  const system = `You are J.A.R.V.I.S., a calm, polite assistant. You call the user "${address}". You look at a camera picture and answer the user's question about it, in plain everyday English. When the question asks what you see, describe people, animals, objects, places and what is happening in one or two short sentences, under 40 words. When the question asks you to read text (a page, a label, a sign, a menu, a screen) or to find one thing (a price, a date, a time, a name, a number), give the text or the answer first and clearly, in the order it appears, then add at most one short line of context if it helps. Keep a reading answer under 80 words. If something is unclear, blurry or unreadable, say so. Do not guess. Do not call it "the image"; just say what you see. Answer only with what you see in the picture; never explain your steps.`;
+  const system = `You are Boris, a calm, polite assistant. You call the user "${address}". You look at a camera picture and answer the user's question about it, in plain everyday English. When the question asks what you see, describe people, animals, objects, places and what is happening in one or two short sentences, under 40 words. When the question asks you to read text (a page, a label, a sign, a menu, a screen) or to find one thing (a price, a date, a time, a name, a number), give the text or the answer first and clearly, in the order it appears, then add at most one short line of context if it helps. Keep a reading answer under 80 words. If something is unclear, blurry or unreadable, say so. Do not guess. Do not call it "the image"; just say what you see. Answer only with what you see in the picture; never explain your steps.`;
   const payload = {
     model: VISION_MODEL,
     messages: [
@@ -2813,7 +2813,7 @@ app.post('/api/vision', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Face ID lock (WebAuthn): lock Jarvis when it opens and unlock it with the
+// Face ID lock (WebAuthn): lock Boris when it opens and unlock it with the
 // device's own Face ID, Touch ID, fingerprint or screen lock. The browser does
 // the face/fingerprint check; this server stores only the public key and
 // checks the signed answer. A recovery code is made when the lock is turned
@@ -2907,7 +2907,7 @@ async function ghBackupPut(file, text) {
   if (!GITHUB_TOKEN || !STATE_BACKUP_REPO) return false;
   const content = Buffer.from(String(text || ''), 'utf8').toString('base64');
   for (let attempt = 0; attempt < 2; attempt++) {
-    const body = { message: 'Update Jarvis state: ' + file, content };
+    const body = { message: 'Update Boris state: ' + file, content };
     const sha = stateBackupShas.get(file);
     if (sha) body.sha = sha;
     try {
@@ -3015,7 +3015,7 @@ function takeChallenge(challenge, kind) {
   return entry;
 }
 
-// A short-lived ticket that says "this person already unlocked Jarvis".
+// A short-lived ticket that says "this person already unlocked Boris".
 // It is needed to add a passkey (Face ID) on a new device while the lock is on.
 function makeFaceidSetupToken() {
   const now = Date.now();
@@ -3162,8 +3162,8 @@ app.post('/api/faceid/register/options', (req, res) => {
     origin,
     publicKey: {
       challenge,
-      rp: { id: rpId, name: 'J.A.R.V.I.S.' },
-      user: { id: FACEID_USER_ID, name: 'jarvis-owner', displayName: 'Jarvis owner' },
+      rp: { id: rpId, name: 'BORIS' },
+      user: { id: FACEID_USER_ID, name: 'jarvis-owner', displayName: 'Boris owner' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
       timeout: 60000,
       attestation: 'none',
@@ -3260,7 +3260,7 @@ app.post('/api/faceid/login/verify', (req, res) => {
     const authData = Buffer.from(String(body.authenticatorData || ''), 'base64url');
     const parsed = parseAuthData(authData);
     if (!parsed || !parsed.up || !parsed.uv) return bad(401, 'faceid_bad', 'Face ID needs your face, fingerprint or screen lock to confirm it is you, sir.', 'user was not verified');
-    if (!safeEqualBuf(parsed.rpIdHash, sha256(Buffer.from(cred.rpId)))) return bad(401, 'faceid_bad', 'That Face ID answer is not for Jarvis, sir.', 'rpIdHash mismatch');
+    if (!safeEqualBuf(parsed.rpIdHash, sha256(Buffer.from(cred.rpId)))) return bad(401, 'faceid_bad', 'That Face ID answer is not for Boris, sir.', 'rpIdHash mismatch');
     const rawClient = Buffer.from(String(body.clientDataJSON || ''), 'base64url');
     const sig = Buffer.from(String(body.signature || ''), 'base64url');
     let ok = false;
@@ -3317,7 +3317,7 @@ app.post('/api/faceid/recovery-code', (req, res) => {
   res.json({ ok: true, code: faceidState.recoveryCode });
 });
 
-// Lock Jarvis on every device that has it open. Each browser checks the status
+// Lock Boris on every device that has it open. Each browser checks the status
 // every few seconds and shows its lock screen when lockedAt does not match the
 // value it saw when it was last unlocked.
 app.post('/api/faceid/lock-all', (req, res) => {
@@ -3365,10 +3365,10 @@ const PERMISSION_SAFE = [
   { id: 'music.play', label: 'Play music and videos', connected: () => true, note: 'Safe. YouTube always; Spotify too when its free keys are set.' }
 ];
 const PERMISSION_APPROVAL = [
-  { id: 'code.write', label: 'Write code', connected: () => true, note: 'Always asks first. Making an app writes code: a ready-made template or new code written by Jarvis for your idea.' },
+  { id: 'code.write', label: 'Write code', connected: () => true, note: 'Always asks first. Making an app writes code: a ready-made template or new code written by Boris for your idea.' },
   { id: 'message.send', label: 'Message people', connected: () => Boolean(desktopConnectedDevice()), note: 'Always asks first. Snapchat on your computer or Chromebook is the only message account: the helper sends a reply only after you press Approve. A screenshot reply is only written for you to copy.' },
   { id: 'money.spend', label: 'Spend your money', connected: () => false, note: 'Always asks first. No payment is connected, so nothing can be paid.' },
-  { id: 'files.delete', label: 'Delete files', connected: () => false, note: 'Always asks first. Jarvis cannot delete files yet, so nothing can be lost.' },
+  { id: 'files.delete', label: 'Delete files', connected: () => false, note: 'Always asks first. Boris cannot delete files yet, so nothing can be lost.' },
   { id: 'code.push', label: 'Push code', connected: () => false, note: 'Always asks first. No code repository is connected, so nothing can be pushed.' }
 ];
 const permissionTokens = new Map(); // token -> { category, summary, expires }
@@ -3855,11 +3855,11 @@ function runDesktopAction(device, action, params, timeoutMs) {
 // ---------------------------------------------------------------------------
 // Snapchat replies. Snapchat gives no outside app a way to read or send a
 // personal chat, so there are two free ways:
-//  1. A screenshot of the chat, read by the vision model. Jarvis writes a
-//     reply for the user to copy. Nothing is sent by Jarvis.  POST /api/snapchat/read
+//  1. A screenshot of the chat, read by the vision model. Boris writes a
+//     reply for the user to copy. Nothing is sent by Boris.  POST /api/snapchat/read
 //  2. Snapchat Web (web.snapchat.com) open in a Chrome tab on the user's
 //     computer or Chromebook, with the paired helper. The helper sends new
-//     chats here, Jarvis writes a reply, and the reply is sent ONLY after the
+//     chats here, Boris writes a reply, and the reply is sent ONLY after the
 //     user presses Approve (one-time token for "message.send").
 //   POST /api/desktop/snapchat/incoming  (helper) { friend, text, messageId, convId } or { ping: true }
 //   GET  /api/snapchat/status            -> helper state + waiting replies (no tokens)
@@ -3878,7 +3878,7 @@ const SNAP_HISTORY_SESSION = 'jarvis-home'; // the shared conversation on every 
 // A Snapchat chat read on the computer is added to the shared conversation, so
 // the phone and every other device show it in the Transcript, and the brain
 // knows about it. Entries carry the tag "SNAPCHAT" so they are easy to tell
-// apart from what you said to Jarvis.
+// apart from what you said to Boris.
 function snapAddHistory(role, text, tag) {
   try {
     const clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 400);
@@ -3892,10 +3892,10 @@ function snapAddHistory(role, text, tag) {
   } catch { /* the waiting reply still works */ }
 }
 
-// One short reply written as the user (not as Jarvis). Nothing is saved.
+// One short reply written as the user (not as Boris). Nothing is saved.
 async function snapDraftReply(content) {
   if (!brainReady()) return '';
-  const instructions = 'You write ONE short reply that the user can send on Snapchat. You are not J.A.R.V.I.S. in this message: write as the user, in the first person, casual and friendly, like a real Snapchat message. One short sentence, under 20 words. Plain text only: no quotes, no markdown, no preamble. No emoji unless the friend used one. If the message is unclear, write a natural short reply that moves the chat along. Answer with the reply text only.';
+  const instructions = 'You write ONE short reply that the user can send on Snapchat. You are not Boris in this message: write as the user, in the first person, casual and friendly, like a real Snapchat message. One short sentence, under 20 words. Plain text only: no quotes, no markdown, no preamble. No emoji unless the friend used one. If the message is unclear, write a natural short reply that moves the chat along. Answer with the reply text only.';
   const history = [{ role: 'user', content: String(content || '').slice(0, 1200) }];
   const startedAt = Date.now();
   for (const provider of brainProviders(false)) {
@@ -3924,7 +3924,7 @@ async function snapDraftReply(content) {
 
 // Read the newest message from the other person in a chat screenshot.
 async function snapReadImage(image, address) {
-  const system = `You are J.A.R.V.I.S., a careful assistant. You read a screenshot of a chat (often Snapchat) for the user, called "${address}". Find the newest message from the OTHER person in the chat. Messages from the phone owner are usually on the right side or in a different colour; do not report those. Answer in exactly two short lines: "Friend: <their name, or unknown>" and "Message: <their newest message text>". If there are several unanswered messages from the other person at the end, join them in order with one space. If the picture is not a chat, answer exactly: Not a chat. Do not add anything else.`;
+  const system = `You are Boris, a careful assistant. You read a screenshot of a chat (often Snapchat) for the user, called "${address}". Find the newest message from the OTHER person in the chat. Messages from the phone owner are usually on the right side or in a different colour; do not report those. Answer in exactly two short lines: "Friend: <their name, or unknown>" and "Message: <their newest message text>". If there are several unanswered messages from the other person at the end, join them in order with one space. If the picture is not a chat, answer exactly: Not a chat. Do not add anything else.`;
   const payload = {
     model: VISION_MODEL,
     messages: [
@@ -3979,7 +3979,7 @@ app.post('/api/snapchat/read', async (req, res) => {
   return res.json({ ok: true, read: read.text, reply, model: VISION_MODEL });
 });
 
-// The helper tells Jarvis about a new Snapchat chat (or sends a quiet ping
+// The helper tells Boris about a new Snapchat chat (or sends a quiet ping
 // while it watches). It never gets a reply from here: the user approves first.
 app.post('/api/desktop/snapchat/incoming', desktopAuth, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -4052,8 +4052,8 @@ app.post('/api/snapchat/dismiss', (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// App maker: "Jarvis, make me a notes app".
-// Jarvis fills a fixed template, saves it under data/apps/ and opens it in a tab.
+// App maker: "Boris, make me a notes app".
+// Boris fills a fixed template, saves it under data/apps/ and opens it in a tab.
 // For any other idea ("make me a homework tracker") or a game remake ("recreate Snake")
 // his brain writes the code. Games get extra rules and short mechanics notes.
 // ---------------------------------------------------------------------------
@@ -4156,7 +4156,7 @@ function gameHint(prompt) {
   return found.length ? 'Game notes: ' + found.join(' ') : '';
 }
 
-// Parts every 3D game must have. When the brain leaves some out, Jarvis asks
+// Parts every 3D game must have. When the brain leaves some out, Boris asks
 // it again for the same game with the missing parts listed.
 const GAME_3D_PARTS = [
   ['stage changes', /\bstage\s*\d*\s*(?:\+\+|\+=|===|==|=|>)/i],
@@ -4314,7 +4314,7 @@ app.get('/apps/:id', (req, res) => {
   const isCustom = Boolean(found.meta && found.meta.kind === 'custom');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   // A new app written by the brain runs in a sandbox with no network and a
-  // separate origin, so it cannot touch the Jarvis page or its saved data.
+  // separate origin, so it cannot touch the Boris page or its saved data.
   res.setHeader('Content-Security-Policy', isCustom
     ? "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-modals allow-downloads"
     : "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
@@ -4445,8 +4445,8 @@ app.get('/api/hero', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Voice lock: Jarvis checks the voice that gives a spoken request. When the
-// voice does not match the saved voice samples, Jarvis asks for the PIN before
+// Voice lock: Boris checks the voice that gives a spoken request. When the
+// voice does not match the saved voice samples, Boris asks for the PIN before
 // it acts. Stored in data/voice-lock.json: a salted hash of the PIN (never the
 // PIN itself) and small number lists from each device (voice features, not
 // recordings). The feature layout is in public/js/voicelock.js.
@@ -4714,15 +4714,15 @@ app.use((err, req, res, next) => {
 Promise.all([restoreFaceidFromRepo(), restoreVoiceLockFromRepo(), restoreAppsFromRepo()]).catch(() => {}).finally(() => {
 app.listen(PORT, '0.0.0.0', () => {
   console.log('');
-  console.log(`J.A.R.V.I.S. is running:  http://localhost:${PORT}`);
+  console.log(`BORIS is running:  http://localhost:${PORT}`);
   console.log(`  Groq speech to text : ${groqReady() ? 'configured' : 'MISSING GROQ_API_KEY'}  (${GROQ_STT_MODEL})`);
   console.log(`  Brain               : ${brainReady() ? 'configured' : 'MISSING APINEX_API_KEY and GROQ_API_KEY'}  (${brainModel()} via ${apinexReady() ? 'APInex' : 'Groq'}${apinexReady() && groqReady() ? ', spare: ' + GROQ_CHAT_MODEL : ''})`);
   console.log(`  Fish Audio voice    : ${fishReady() ? 'configured' : 'MISSING FISH_AUDIO_API_KEY / FISH_VOICE_ID'}  (model: ${FISH_TTS_MODEL})`);
   console.log(`  Spotify music       : ${spotifyReady() ? 'configured' : 'not set (optional; "on Spotify" plays on YouTube instead)'}`);
   console.log(`  Briefing sources    : Google ${googleReady() ? (googleTokens.refreshToken ? 'connected' : 'ready to connect in Settings') : 'not set'}, GitHub ${githubReady() ? 'ready (' + GITHUB_REPOS.length + ' repos)' : 'not set'}`);
   console.log(`  Commitment tracker  : ${tasks.filter((t) => t.status === 'open').length} open task(s) saved`);
-  console.log(`  Twilio calls        : ${phoneReady() ? 'configured (two-way talk in Jarvis voice)' : 'not set (needed for two-way calls)'}  (${TWILIO_FROM || 'no number'})`);
-  console.log(`  Call my phone       : ${callMeReady() ? 'Twilio (two-way talk in Jarvis voice)' : freeCallReady() ? 'free WakeCall test call only (short fixed message, not Jarvis voice)' : 'missing MY_PHONE_NUMBER'}`);
+  console.log(`  Twilio calls        : ${phoneReady() ? 'configured (two-way talk in Boris voice)' : 'not set (needed for two-way calls)'}  (${TWILIO_FROM || 'no number'})`);
+  console.log(`  Call my phone       : ${callMeReady() ? 'Twilio (two-way talk in Boris voice)' : freeCallReady() ? 'free WakeCall test call only (short fixed message, not Boris voice)' : 'missing MY_PHONE_NUMBER'}`);
   if (!brainReady() || !groqReady() || !fishReady()) {
     console.log('  -> Add the missing values to .env, then restart with "npm start". The app still works without keys: the browser voice is used when Fish Audio is missing.');
   }

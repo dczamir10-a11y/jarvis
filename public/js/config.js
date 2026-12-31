@@ -1,5 +1,5 @@
 /*
- * J.A.R.V.I.S. overlay configuration.
+ * BORIS overlay configuration.
  *
  * Every coordinate that positions something on top of the interface photo lives here.
  *   - left / width / right / cx / d   are percentages of the STAGE WIDTH

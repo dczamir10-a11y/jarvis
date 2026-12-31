@@ -1,5 +1,5 @@
 /*
- * J.A.R.V.I.S. orb layer (new default screen style).
+ * BORIS orb layer (new default screen style).
  *
  * Draws a living ball of blue light on deep space: a sphere of small glowing
  * particles joined by faint threads, with a soft halo and slow star dust.

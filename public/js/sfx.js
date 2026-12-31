@@ -1,9 +1,9 @@
 /*
- * J.A.R.V.I.S. interface sounds (browser side).
+ * BORIS interface sounds (browser side).
  *
  * Short, quiet chimes and ticks made with the Web Audio API: no sound files
  * and no network. They give the screen a film-like feel: a power-up when the
- * interface boots, a soft blip when Jarvis wakes, a chime when an answer is
+ * interface boots, a soft blip when Boris wakes, a chime when an answer is
  * ready, a tick when a button is pressed and a low alarm on an error.
  *
  * Sound starts only after the first tap or key press (browser rule), and only

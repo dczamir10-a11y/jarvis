@@ -1,5 +1,5 @@
 /*
- * J.A.R.V.I.S. hand control for the hologram viewer.
+ * BORIS hand control for the hologram viewer.
  * Follows one hand with the free MediaPipe Hand Landmarker, inside the browser.
  * The camera picture stays on the device: nothing is sent to the server.
  * The tracker library and the hand model load from free public sites on first use.

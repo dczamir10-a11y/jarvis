@@ -1,7 +1,7 @@
 /*
- * J.A.R.V.I.S. New Year animation.
+ * BORIS New Year animation.
  *
- * In the last 10 seconds of December 31 (local time), Jarvis counts down from
+ * In the last 10 seconds of December 31 (local time), Boris counts down from
  * 10 to 1. When the clock reaches January 1, he fills the screen with
  * fireworks, glowing rings and "HAPPY NEW YEAR" for about 20 seconds. If the
  * page is opened during the countdown or later on January 1, it still plays
@@ -29,7 +29,7 @@
       '<span id="newyear-count-num">10</span>' +
     '</div>' +
     '<div id="newyear-words">' +
-      '<p id="newyear-kicker">J.A.R.V.I.S.</p>' +
+      '<p id="newyear-kicker">BORIS</p>' +
       '<h1 id="newyear-title">HAPPY NEW YEAR</h1>' +
       '<p id="newyear-year"></p>' +
       '<p id="newyear-sub">A bright new year to you, sir.</p>' +
