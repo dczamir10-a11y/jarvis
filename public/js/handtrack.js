@@ -30,6 +30,9 @@
   //   x: 0..1 across the picture, mirrored so moving the hand right gives a bigger x
   //   y: 0..1 down the picture
   //   pinch: thumb tip to index tip, measured as a part of the palm size
+  //   pts: all 21 hand points (wrist, knuckles, finger tips) in the same 0..1 space,
+  //        so the arm suit can sit on the real hand and fingers
+  //   angle: direction of the hand (wrist to middle knuckle), in radians
   // Open fingers give a big pinch value, pinched fingers a small one.
   function summarize(landmarks, aspect, mirrored) {
     if (!Array.isArray(landmarks) || landmarks.length < 21) return null;
@@ -37,7 +40,13 @@
     const size = dist(landmarks[0], landmarks[9], aspect) || 0.001;
     const pinch = dist(landmarks[4], landmarks[8], aspect) / size;
     const m = mirrored !== false;
-    return { found: true, x: m ? 1 - palm.x : palm.x, y: palm.y, pinch: pinch, size: size };
+    const pts = new Array(21);
+    for (let i = 0; i < 21; i++) {
+      const p = landmarks[i];
+      pts[i] = { x: m ? 1 - p.x : p.x, y: p.y };
+    }
+    const angle = Math.atan2((pts[9].y - pts[0].y), (pts[9].x - pts[0].x) * aspect);
+    return { found: true, x: m ? 1 - palm.x : palm.x, y: palm.y, pinch: pinch, size: size, pts: pts, angle: angle };
   }
 
   // Apply one hand reading to the viewer state:

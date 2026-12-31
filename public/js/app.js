@@ -2272,6 +2272,16 @@
         const holoOpen = Boolean(window.JarvisHolo && window.JarvisHolo.isOpen && window.JarvisHolo.isOpen());
         const info = window.JarvisHolo && window.JarvisHolo.heroInfo && intent.holo ? window.JarvisHolo.heroInfo(intent.holo) : null;
         const heroName = info && info.name ? info.name : (holoOpen ? 'the hologram' : 'Iron Man');
+        // "put the suit on my arm", "add the suit to my arms", "suit up": arm sit mode.
+        if (intent.arm) {
+          if (holoOpen && !intent.holo) {
+            if (window.JarvisHolo.arm) window.JarvisHolo.arm(true);
+          } else {
+            openHoloView(intent.holo || 'iron-man', intent.part, true, true);
+          }
+          localSay(turn, text, `Arming ${heroName} on your arm${addr()}. Move your arm to move the suit.`);
+          return;
+        }
         if (holoOpen && !intent.holo && !intent.part) {
           if (window.JarvisHolo.project) window.JarvisHolo.project(true);
           localSay(turn, text, `Projecting the hologram on the camera${addr()}. Drag it onto your hand.`);
@@ -3695,19 +3705,22 @@
     let norm = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
     norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (!norm || norm.length > 90) return null;
-    const handPlace = /\b(?:on|onto|over|in|at|by)\s+(?:my|the|your|this|that|a)\s+(?:hand|hands|arm|arms|wrist|forearm|palm|finger|fingers|body|chest|face|leg|suit)\b/.test(norm);
+    const handPlace = /\b(?:on|onto|over|to|in|at|by)\s+(?:my|the|your|this|that|a)\s+(?:hand|hands|arm|arms|wrist|forearm|palm|finger|fingers|body|chest|face|leg|suit)\b/.test(norm);
+    // "on my arm" / "to my arms" / "suit up": the armor is drawn over the tracked arm.
+    const armPlace = /\b(?:on|onto|over|to|in|at|by)\s+(?:my|the|your|this|that|a)\s+(?:arms?|forearms?|wrists?)\b/.test(norm)
+      || /\b(?:suit|armou?r)\s*up\b/.test(norm);
     const arCue = /\b(?:ar|vr)(?:\s+(?:mode|view|projection|hologram))?\b|\baugmented\s+reality\b|\bmixed\s+reality\b|\bprojection\s+mode\b/.test(norm);
-    const leadCue = /^(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:project|put|place|stick|set|show|display|open|start|turn on|bring up|pull up|launch|switch to|go to|enter)\b/.test(norm);
+    const leadCue = /^(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:project|add|put|place|stick|set|show|display|open|start|turn on|bring up|pull up|launch|switch to|go to|enter)\b/.test(norm);
     const andProject = /\b(?:and|then)\s+project\b/.test(norm);
     const holoOpen = Boolean(window.JarvisHolo && window.JarvisHolo.isOpen && window.JarvisHolo.isOpen());
     const designWord = /\b(?:project\w*|holo(?:gram)?|suit|armou?r|design|hero|camera|repulsor\w*|gauntlets?|shooters?|claws?|emblem|helmet|mask|cowl|reactor|ring|belt|cloak|hood|thrusters?)\b/.test(norm)
       || (holoOpen && /\b(?:it|this|that|them)\b/.test(norm));
     const projectVerb = /^(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?project\b/.test(norm);
     if (!arCue || (!leadCue && !handPlace && !andProject && !/\b(?:mode|view|projection)\b/.test(norm))) {
-      if (!(leadCue && handPlace && designWord) && !(handPlace && andProject && designWord) && !(projectVerb && designWord)) return null;
+      if (!(leadCue && handPlace && designWord) && !(handPlace && andProject && designWord) && !(projectVerb && designWord) && !(armPlace && designWord)) return null;
     }
     const t = holoTarget(norm);
-    return { kind: 'ar', holo: t.holo, part: t.part };
+    return { kind: 'ar', holo: t.holo, part: t.part, arm: armPlace };
   }
 
   // Everyday weather questions: "what's the weather", "weather in London tomorrow",
@@ -3834,11 +3847,11 @@
     return false;
   }
 
-  function openHoloView(hero, part, project) {
+  function openHoloView(hero, part, project, arm) {
     if (!window.JarvisHolo) return;
     closePanels();
     hideAppCard();
-    window.JarvisHolo.open(hero || 'spider-man', part && part !== 'all' ? part : null, project ? { ar: true } : null);
+    window.JarvisHolo.open(hero || 'spider-man', part && part !== 'all' ? part : null, project ? { ar: true, arm: Boolean(arm) } : null);
   }
 
   // Suit-part and formula questions ("what battery do I need for a 12 volt motor").

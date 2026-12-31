@@ -2594,14 +2594,18 @@
   let arBtn = null, arFollowBtn = null, arVideo = null;
   let arOn = false, arStream = null, arMirror = true, arFollow = false;
   let arX = 0.5, arY = 0.56, arSize = 1;
+  // Suit on my arm: the tracked hand and forearm come from the camera.
+  let arArmBtn = null;
+  let armOn = false, armTargetPts = null, armPts = null, armAlpha = 0, armGrow = 0;
   let open = false, raf = 0, lastT = 0;
   let yaw = -0.5, pitch = 0.08, zoom = 1, autoSpin = true, selected = null;
   let current = HEROES[0];
   let w = 0, h = 0, dpr = 1;
   // Pixel budget keeps the canvas light on big or high-density screens. Quality drops if frames get slow.
-  const PIXEL_BUDGET = 1000000;
+  const PIXEL_BUDGET = 1500000;
   let quality = 1, slowFrames = 0, fastFrames = 0;
   let bgGrad = null, poolGrad = null, poolRad = 0, poolHero = '';
+  let bgCanvas = null, haloGrad = null, haloHero = '', haloX = 0, haloY = 0, haloR = 0;
   const pointers = new Map();
   let pinchDist = 0;
   let infoReserve = 38;
@@ -2646,6 +2650,7 @@
         '<div class="holo-actions">' +
           '<button id="holo-ar" type="button" aria-pressed="false">Project on camera</button>' +
           '<button id="holo-arfollow" type="button" aria-pressed="false" hidden>Follow my hand</button>' +
+          '<button id="holo-arm" type="button" aria-pressed="false">Suit on my arm</button>' +
           '<button id="holo-hand" type="button" aria-pressed="false">Hand control</button>' +
           '<button id="holo-reset" type="button">Reset view</button>' +
           '<button id="holo-dl" type="button" class="holo-primary">Download .stl</button>' +
@@ -2668,6 +2673,7 @@
     handStateEl = root.querySelector('#holo-hand-state');
     arBtn = root.querySelector('#holo-ar');
     arFollowBtn = root.querySelector('#holo-arfollow');
+    arArmBtn = root.querySelector('#holo-arm');
     arVideo = root.querySelector('#holo-ar-video');
 
     for (const h of HEROES) {
@@ -2691,6 +2697,7 @@
     handBtn.addEventListener('click', () => toggleHand());
     if (arBtn) arBtn.addEventListener('click', () => toggleAr());
     if (arFollowBtn) arFollowBtn.addEventListener('click', () => toggleArFollow());
+    if (arArmBtn) arArmBtn.addEventListener('click', () => toggleArm());
     chipsEl.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-part]');
       if (!btn) return;
@@ -2863,6 +2870,11 @@
       arFollowBtn.textContent = arFollow ? 'Stop following' : 'Follow my hand';
       arFollowBtn.classList.toggle('on', arFollow);
     }
+    if (arArmBtn) {
+      arArmBtn.setAttribute('aria-pressed', armOn ? 'true' : 'false');
+      arArmBtn.textContent = armOn ? 'Stop arm suit' : 'Suit on my arm';
+      arArmBtn.classList.toggle('on', armOn);
+    }
   }
 
   function stopArFollow(silent) {
@@ -2874,6 +2886,7 @@
 
   function stopAr() {
     const was = arOn;
+    stopArm(true);
     arFollow = false;
     if (window.JarvisHandTrack) window.JarvisHandTrack.stop();
     arOn = false;
@@ -2976,6 +2989,7 @@
     const want = typeof force === 'boolean' ? force : !arFollow;
     if (want === arFollow) return;
     if (!want) { stopArFollow(); return; }
+    if (armOn) stopArm(true);
     if (!window.JarvisHandTrack) {
       arHint('Hand tracking is not loaded. Reload the page and try again.');
       return;
@@ -3009,6 +3023,325 @@
     const msg = (result && result.error) || '';
     stopArFollow(true);
     if (open && arOn) arHint(msg || arIdleInfo());
+  }
+
+  // ---------------------------------------------------------------------------
+  // Suit on my arm: the camera follows your forearm and hand, and Jarvis draws
+  // armor over them that moves with your arm and fingers, like the reel.
+  // The camera picture stays on this device: nothing is sent to the server.
+  // ---------------------------------------------------------------------------
+  const ARM_COLORS = {
+    'iron-man': { base: '#c4141c', dark: '#64080e', mid: '#e2362c', gold: '#f0b43a', light: '#ffe9b0', glow: '#8fe6ff' },
+    'spider-man': { base: '#c61f2c', dark: '#6a0e18', mid: '#e83a48', gold: '#2f7fd0', light: '#eaf4ff', glow: '#bfe9ff' },
+    'black-panther': { base: '#1c1c2a', dark: '#06060b', mid: '#36364e', gold: '#a98cff', light: '#ede4ff', glow: '#b98cff' },
+    'flash': { base: '#c41e1e', dark: '#6c0b0b', mid: '#e5382f', gold: '#f5c542', light: '#ffeaa8', glow: '#ffe07a' },
+    'reverse-flash': { base: '#e0b300', dark: '#725800', mid: '#ffd633', gold: '#d62828', light: '#fff2c2', glow: '#ff6a55' },
+    'doctor-doom': { base: '#43564b', dark: '#1b2a22', mid: '#5d7a68', gold: '#7fe3a4', light: '#e0ffe8', glow: '#5cff9a' }
+  };
+
+  function armColors() {
+    const fixed = ARM_COLORS[current.id];
+    if (fixed) return fixed;
+    const col = current.colors || {};
+    return { base: col.mid || '#c4141c', dark: col.dim || '#64080e', mid: col.mid || '#e2362c', gold: col.hot || '#f0b43a', light: '#ffffff', glow: col.glow || '#8fe6ff' };
+  }
+
+  function armInfo() {
+    return 'Arm suit on. Move your arm: the suit follows it.';
+  }
+
+  function stopArm(silent) {
+    if (armOn && window.JarvisHandTrack) window.JarvisHandTrack.stop();
+    armOn = false;
+    armTargetPts = null;
+    armAlpha = 0;
+    armGrow = 0;
+    setArButtons();
+    if (!silent && arOn) arHint(arIdleInfo());
+  }
+
+  async function toggleArm(force) {
+    if (!root) return;
+    const want = typeof force === 'boolean' ? force : !armOn;
+    if (want === armOn) return;
+    if (!want) { stopArm(); return; }
+    if (!arOn) {
+      if (arBtn) arBtn.disabled = true;
+      const ok = await startAr();
+      if (arBtn) arBtn.disabled = false;
+      if (!ok || !arOn) return;
+    }
+    if (arFollow) stopArFollow(true);
+    if (!window.JarvisHandTrack) {
+      arHint('Hand tracking is not loaded. Reload the page and try again.');
+      return;
+    }
+    const track = window.JarvisHandTrack;
+    if (typeof track.resetStep === 'function') track.resetStep();
+    armOn = true;
+    armTargetPts = null;
+    armPts = null;
+    armAlpha = 0;
+    armGrow = 0;
+    setArButtons();
+    arHint('Show your forearm and hand to the camera.');
+    const result = await track.start({
+      video: arVideo,
+      stream: arStream,
+      mirror: arMirror,
+      hint: 'Move your arm: the suit follows it',
+      onState: (text) => { if (armOn && arOn) arHint(text); },
+      onHand: (hand) => {
+        if (!armOn || !arOn) return;
+        if (hand && hand.found && Array.isArray(hand.pts) && hand.pts.length >= 21) armTargetPts = hand.pts;
+        else armTargetPts = null;
+      }
+    });
+    if (result && result.ok) return;
+    const msg = (result && result.error) || '';
+    stopArm(true);
+    if (open && arOn) arHint(msg || arIdleInfo());
+  }
+
+  // Draw the armor over the tracked arm and hand. The forearm runs from the
+  // wrist back toward the elbow; the hand plate and fingers sit on the real
+  // finger bones, so the suit moves when the arm and fingers move.
+  function drawArmSuit(t, dt) {
+    const step = Math.min(0.05, Math.max(0.004, dt || 0.016));
+    if (armTargetPts) {
+      const map = videoPointToStage(0, 0);
+      if (!armPts) armPts = armTargetPts.map(() => ({ x: 0, y: 0 }));
+      const k = armAlpha <= 0.02 ? 1 : 1 - Math.exp(-step * 18);
+      for (let i = 0; i < 21; i++) {
+        const tx = map.x + armTargetPts[i].x * map.w;
+        const ty = map.y + armTargetPts[i].y * map.h;
+        armPts[i].x += (tx - armPts[i].x) * k;
+        armPts[i].y += (ty - armPts[i].y) * k;
+      }
+    }
+    const want = armTargetPts ? 1 : 0;
+    armAlpha += (want - armAlpha) * Math.min(1, step * (want ? 7 : 3));
+    if (armTargetPts) armGrow = Math.min(1, armGrow + step / 1.6);
+    else armGrow = Math.max(0, armGrow - step * 2);
+    const A = clamp(armAlpha, 0, 1);
+    if (!armPts || A <= 0.01) return;
+
+    const tt = t || 0;
+    const pal = armColors();
+    const wx = armPts[0].x, wy = armPts[0].y;
+    let hx = armPts[9].x - wx, hy = armPts[9].y - wy;
+    let hand = Math.hypot(hx, hy);
+    if (hand < 6) { hx = 0; hy = -1; hand = 24; }
+    const ang = Math.atan2(hy, hx);
+    const L = hand * 4.2;
+    const w0 = hand * 0.30, w1 = hand * 0.44;
+    const grow = armGrow;
+    const pulse = 0.72 + 0.28 * Math.sin(tt / 260);
+
+    ctx.save();
+    ctx.globalAlpha = A;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // Forearm and back of the hand, in a space that turns with the arm:
+    // +x points from the wrist toward the fingers.
+    ctx.save();
+    ctx.translate(wx, wy);
+    ctx.rotate(ang);
+
+    function armPlate(xa, xb, wa, wb) {
+      const r = hand * 0.14;
+      ctx.beginPath();
+      ctx.moveTo(xa, -wa);
+      ctx.lineTo(xb, -wb);
+      ctx.quadraticCurveTo(xb + r, -wb * 0.55, xb + r, 0);
+      ctx.quadraticCurveTo(xb + r, wb * 0.55, xb, wb);
+      ctx.lineTo(xa, wa);
+      ctx.quadraticCurveTo(xa - r, wa * 0.55, xa - r, 0);
+      ctx.quadraticCurveTo(xa - r, -wa * 0.55, xa, -wa);
+      ctx.closePath();
+    }
+
+    // Elbow cap, behind the forearm plate.
+    const eg = ctx.createLinearGradient(0, -w1 * 1.25, 0, w1 * 1.25);
+    eg.addColorStop(0, pal.dark); eg.addColorStop(0.3, pal.gold); eg.addColorStop(0.5, pal.light);
+    eg.addColorStop(0.7, pal.gold); eg.addColorStop(1, pal.dark);
+    ctx.fillStyle = eg;
+    ctx.beginPath();
+    ctx.ellipse(-L, 0, hand * 0.36, w1 * 1.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, hand * 0.018);
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.stroke();
+    ctx.fillStyle = pal.base;
+    ctx.beginPath();
+    ctx.ellipse(-L - hand * 0.04, 0, hand * 0.22, w1 * 0.82, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Forearm plate: bright center stripe over the main colour, dark edges.
+    const fg = ctx.createLinearGradient(0, -w1, 0, w1);
+    fg.addColorStop(0, pal.dark); fg.addColorStop(0.2, pal.base); fg.addColorStop(0.4, pal.mid);
+    fg.addColorStop(0.5, pal.light); fg.addColorStop(0.6, pal.mid); fg.addColorStop(0.8, pal.base);
+    fg.addColorStop(1, pal.dark);
+    armPlate(-L + hand * 0.06, hand * 0.04, w1 * 0.94, w0 * 0.98);
+    ctx.fillStyle = fg;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, hand * 0.022);
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.stroke();
+
+    // Gold armor seams across the forearm.
+    for (const fr of [0.8, 0.54, 0.28]) {
+      const x = -L * fr;
+      const wv = w1 + (w0 - w1) * (1 - fr);
+      const th = hand * 0.05;
+      const sg = ctx.createLinearGradient(0, -wv, 0, wv);
+      sg.addColorStop(0, pal.dark); sg.addColorStop(0.35, pal.gold); sg.addColorStop(0.5, pal.light);
+      sg.addColorStop(0.65, pal.gold); sg.addColorStop(1, pal.dark);
+      ctx.fillStyle = sg;
+      ctx.fillRect(x - th, -wv * 0.9, th * 2, wv * 1.8);
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.lineWidth = Math.max(0.8, hand * 0.012);
+      ctx.strokeRect(x - th, -wv * 0.9, th * 2, wv * 1.8);
+    }
+
+    // Gold wrist cuff.
+    const cg = ctx.createLinearGradient(0, -w0 * 1.08, 0, w0 * 1.08);
+    cg.addColorStop(0, pal.dark); cg.addColorStop(0.3, pal.gold); cg.addColorStop(0.5, pal.light);
+    cg.addColorStop(0.7, pal.gold); cg.addColorStop(1, pal.dark);
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, hand * 0.12, w0 * 1.04, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = Math.max(0.8, hand * 0.014);
+    ctx.stroke();
+
+    // Back-of-hand plate with a gold inlay.
+    const hg = ctx.createLinearGradient(0, -w0, 0, w0);
+    hg.addColorStop(0, pal.dark); hg.addColorStop(0.25, pal.base); hg.addColorStop(0.45, pal.mid);
+    hg.addColorStop(0.52, pal.light); hg.addColorStop(0.62, pal.mid); hg.addColorStop(0.82, pal.base);
+    hg.addColorStop(1, pal.dark);
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    ctx.moveTo(hand * 0.12, -w0 * 0.96);
+    ctx.lineTo(hand * 0.78, -w0 * 0.86);
+    ctx.quadraticCurveTo(hand * 0.94, 0, hand * 0.78, w0 * 0.86);
+    ctx.lineTo(hand * 0.12, w0 * 0.96);
+    ctx.quadraticCurveTo(hand * 0.02, 0, hand * 0.12, -w0 * 0.96);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, hand * 0.02);
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.stroke();
+    ctx.fillStyle = pal.gold;
+    ctx.beginPath();
+    ctx.moveTo(hand * 0.3, -w0 * 0.42);
+    ctx.lineTo(hand * 0.62, -w0 * 0.34);
+    ctx.lineTo(hand * 0.62, w0 * 0.34);
+    ctx.lineTo(hand * 0.3, w0 * 0.42);
+    ctx.closePath();
+    ctx.fill();
+
+    // Gold knuckle bar.
+    const kg = ctx.createLinearGradient(hand * 0.3, 0, hand * 0.6, 0);
+    kg.addColorStop(0, pal.dark); kg.addColorStop(0.4, pal.gold); kg.addColorStop(0.55, pal.light);
+    kg.addColorStop(0.75, pal.gold); kg.addColorStop(1, pal.dark);
+    ctx.fillStyle = kg;
+    ctx.beginPath();
+    ctx.ellipse(hand * 0.84, 0, hand * 0.1, w0 * 0.9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = Math.max(0.8, hand * 0.014);
+    ctx.stroke();
+
+    // A bright scan line runs down the forearm while the suit forms.
+    if (grow < 1) {
+      const sx = hand * 0.84 - grow * (L + hand * 0.6);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = pal.glow;
+      ctx.shadowColor = pal.glow;
+      ctx.shadowBlur = hand * 0.5;
+      ctx.lineWidth = hand * 0.05;
+      ctx.beginPath();
+      ctx.moveTo(sx, -w1 * 0.95);
+      ctx.lineTo(sx, w1 * 0.95);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Palm repulsor: a glowing ring in the middle of the palm.
+    const pxm = (armPts[0].x + armPts[5].x + armPts[9].x + armPts[13].x + armPts[17].x) / 5;
+    const pym = (armPts[0].y + armPts[5].y + armPts[9].y + armPts[13].y + armPts[17].y) / 5;
+    const pr = hand * 0.36;
+    const rg = ctx.createRadialGradient(pxm, pym, 0, pxm, pym, pr * 1.7);
+    rg.addColorStop(0, 'rgba(255,255,255,0.9)');
+    rg.addColorStop(0.32, pal.glow);
+    rg.addColorStop(0.62, 'rgba(80,170,255,0.35)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = A * pulse;
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.arc(pxm, pym, pr * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = pal.glow;
+    ctx.lineWidth = Math.max(1, hand * 0.035);
+    ctx.beginPath();
+    ctx.arc(pxm, pym, pr * 0.9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Armored fingers on the real finger bones.
+    const FING = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
+    for (let fi = 0; fi < FING.length; fi++) {
+      const chain = FING[fi];
+      const fw = hand * (fi === 0 ? 0.13 : 0.11);
+      for (let s = 0; s < 3; s++) {
+        const a = armPts[chain[s]], b = armPts[chain[s + 1]];
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.lineWidth = fw * 1.32;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.strokeStyle = s === 2 ? pal.gold : pal.base;
+        ctx.lineWidth = fw;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        if (s < 2) {
+          ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+          ctx.lineWidth = fw * 0.3;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y - fw * 0.2); ctx.lineTo(b.x, b.y - fw * 0.2); ctx.stroke();
+        }
+        ctx.fillStyle = pal.gold;
+        ctx.beginPath(); ctx.arc(b.x, b.y, fw * 0.62, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.beginPath(); ctx.arc(b.x - fw * 0.18, b.y - fw * 0.18, fw * 0.22, 0, Math.PI * 2); ctx.fill();
+      }
+      const tip = armPts[chain[3]];
+      ctx.fillStyle = pal.gold;
+      ctx.beginPath(); ctx.arc(tip.x, tip.y, fw * 0.72, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Nano sparks fly in while the suit forms.
+    if (grow < 1) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const fade = 1 - grow;
+      for (let i = 0; i < 30; i++) {
+        const a = i * 2.399 + i * 0.37;
+        const rad = hand * (0.5 + ((i * 7) % 10) * 0.28) * (0.4 + fade * 1.8);
+        const sx = pxm + Math.cos(a) * rad + ((i % 3) - 1) * hand * 0.3;
+        const sy = pym + Math.sin(a) * rad * 0.8;
+        ctx.globalAlpha = A * fade * (0.4 + ((i * 5) % 7) / 12);
+        ctx.fillStyle = i % 3 === 0 ? pal.gold : pal.glow;
+        ctx.beginPath();
+        ctx.arc(sx, sy, hand * (0.025 + ((i * 3) % 5) * 0.012), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   function rebuildChips() {
@@ -3145,6 +3478,8 @@
     canvas.height = Math.round(h * dpr);
     bgGrad = null;
     poolGrad = null;
+    bgCanvas = null;
+    haloGrad = null;
   }
 
   const CAM_DIST = 5.4;
@@ -3243,8 +3578,149 @@
     ctx.beginPath();
     ctx.ellipse(pa[0], pa[1] + 2, rad, rad * 0.32, 0, 0, Math.PI * 2);
     ctx.fill();
+    // Turning radar arcs and an outgoing pulse ring make the base feel alive.
+    const tt = t || 0;
+    const R = RINGS[3];
+    ctx.strokeStyle = col.hot || col.glow || '#bfe9ff';
+    for (let s = 0; s < 3; s++) {
+      const a0 = tt * 0.0007 + s * 2.0944;
+      ctx.globalAlpha = 0.7;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let j = 0; j <= 14; j++) {
+        const a = a0 + j * 0.035;
+        project([R * Math.cos(a), 0, R * Math.sin(a)], pa);
+        if (j === 0) ctx.moveTo(pa[0], pa[1]); else ctx.lineTo(pa[0], pa[1]);
+      }
+      ctx.stroke();
+    }
+    const ph = (tt % 3200) / 3200;
+    ctx.globalAlpha = (1 - ph) * 0.42;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let j = 0; j <= 40; j++) {
+      const a = (Math.PI * 2 * j) / 40, rr = 0.42 + ph * 0.66;
+      project([rr * Math.cos(a), 0, rr * Math.sin(a)], pa);
+      if (j === 0) ctx.moveTo(pa[0], pa[1]); else ctx.lineTo(pa[0], pa[1]);
+    }
+    ctx.stroke();
     ctx.restore();
-    void t; void still;
+    void still;
+  }
+
+  // Deep-space backdrop: gradient, faint blueprint grid, dust specks and a dark
+  // edge. Drawn once per size into an offscreen canvas so the main loop only
+  // copies it. Returns null where offscreen canvas is not available.
+  function buildBg() {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const cv = document.createElement('canvas');
+    if (!cv || !cv.getContext) return null;
+    const cw = Math.max(1, Math.round(w)), ch = Math.max(1, Math.round(h));
+    cv.width = cw;
+    cv.height = ch;
+    const c = cv.getContext('2d');
+    if (!c) return null;
+    const g = c.createRadialGradient(cw * 0.5, ch * 0.45, 0, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.75);
+    g.addColorStop(0, '#08203f');
+    g.addColorStop(0.55, '#030f1f');
+    g.addColorStop(1, '#01060d');
+    c.fillStyle = g;
+    c.fillRect(0, 0, cw, ch);
+    // Blueprint grid.
+    const step = Math.max(28, Math.min(64, Math.round(Math.max(cw, ch) / 16)));
+    c.strokeStyle = 'rgba(90, 170, 255, 0.07)';
+    c.lineWidth = 1;
+    c.beginPath();
+    for (let x = (cw / 2) % step; x < cw; x += step) { c.moveTo(x + 0.5, 0); c.lineTo(x + 0.5, ch); }
+    for (let y = (ch / 2) % step; y < ch; y += step) { c.moveTo(0, y + 0.5); c.lineTo(cw, y + 0.5); }
+    c.stroke();
+    // Dust specks.
+    let seed = 1234567;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let i = 0; i < 90; i++) {
+      const x = rnd() * cw, y = rnd() * ch, r = 0.4 + rnd() * 1.3;
+      c.globalAlpha = 0.15 + rnd() * 0.45;
+      c.fillStyle = i % 3 === 0 ? '#bfe9ff' : '#6fb8ff';
+      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    }
+    c.globalAlpha = 1;
+    // Dark edge.
+    const v = c.createRadialGradient(cw * 0.5, ch * 0.5, Math.min(cw, ch) * 0.32, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.78);
+    v.addColorStop(0, 'rgba(0,0,0,0)');
+    v.addColorStop(1, 'rgba(0,2,8,0.72)');
+    c.fillStyle = v;
+    c.fillRect(0, 0, cw, ch);
+    return cv;
+  }
+
+  // Soft glow behind the figure in the character's own colours.
+  function drawHalo() {
+    const col = current.colors;
+    const cxp = ox, cyp = oy - scale * 0.12;
+    const hr = Math.max(70, scale * 1.75);
+    if (!haloGrad || haloHero !== current.id || Math.abs(hr - haloR) > 1 || Math.abs(cxp - haloX) > 1 || Math.abs(cyp - haloY) > 1) {
+      const g = ctx.createRadialGradient(cxp, cyp, 0, cxp, cyp, hr);
+      const c = col.pool || [70, 190, 255];
+      g.addColorStop(0, 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ', 0.26)');
+      g.addColorStop(0.5, 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ', 0.10)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      haloGrad = g; haloHero = current.id; haloX = cxp; haloY = cyp; haloR = hr;
+    }
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = haloGrad;
+    ctx.beginPath();
+    ctx.ellipse(cxp, cyp, hr, hr * 0.9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // A soft light band sweeps up the figure, like a real hologram projector.
+  function drawScanBand(t) {
+    const sp = ((t || 0) % 5600) / 5600;
+    const y = oy + scale * (0.98 - sp * 2.0);
+    const halfW = scale * 0.9;
+    const g = ctx.createLinearGradient(0, y - 30, 0, y + 30);
+    g.addColorStop(0, 'rgba(150,225,255,0)');
+    g.addColorStop(0.5, 'rgba(160,230,255,0.11)');
+    g.addColorStop(1, 'rgba(150,225,255,0)');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = g;
+    ctx.fillRect(ox - halfW, y - 30, halfW * 2, 60);
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = 'rgba(200,240,255,0.7)';
+    ctx.fillRect(ox - halfW * 0.8, y - 0.6, halfW * 1.6, 1.2);
+    ctx.restore();
+  }
+
+  // Small glowing motes that rise around the base of the hologram.
+  function drawSparks(t) {
+    const col = current.colors;
+    const glow = col.glow || '#7fd8ff';
+    const hot = col.hot || '#eaf7ff';
+    const tt = t || 0;
+    const baseY = oy + MID_Y * scale * 0.9;
+    const rnd = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 26; i++) {
+      const cycle = 3.4 + rnd(i, 1) * 1.6;
+      const p = (((tt / 1000) + rnd(i, 2) * cycle) % cycle) / cycle;
+      const spread = (rnd(i, 3) - 0.5) * 1.7;
+      const sway = Math.sin(tt / 700 + i * 1.7) * 0.12;
+      const x = ox + (spread + sway) * scale;
+      const y = baseY - p * (1.7 + rnd(i, 4) * 0.5) * scale;
+      const a = Math.sin(Math.PI * p) * 0.6;
+      const r = (0.8 + rnd(i, 5) * 1.6) * Math.max(0.6, scale / 300);
+      ctx.globalAlpha = a * 0.35;
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = i % 4 === 0 ? hot : glow;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
 
   // Solid figures: shaded faces and detail lines, sorted back to front.
@@ -3303,13 +3779,15 @@
         return shadeRgb(Math.min(255, Math.round(m.emit[0] * k)), Math.min(255, Math.round(m.emit[1] * k)), Math.min(255, Math.round(m.emit[2] * k)));
       }
       const diff = Math.max(0, x1 * LX + y2 * LY + z2 * LZ);
+      // A cool fill light from the right keeps the dark side readable.
+      const fill = Math.max(0, x1 * 0.62 - y2 * 0.28 + z2 * 0.5) * 0.24;
       let spec = 0;
       if (m.spec > 0) {
         const h = Math.max(0, x1 * HX + y2 * HY + z2 * HZ);
         spec = Math.pow(h, m.shin) * m.spec;
       }
-      const fres = Math.pow(1 - Math.min(1, z2), 2.4) * m.rimK;
-      const light = m.ambient + 0.82 * diff;
+      const fres = Math.pow(1 - Math.min(1, z2), 2.2) * m.rimK * 1.2;
+      const light = m.ambient + 0.82 * diff + fill;
       const r = Math.min(255, Math.round(m.base[0] * light + 255 * spec + m.rim[0] * fres));
       const g = Math.min(255, Math.round(m.base[1] * light + 255 * spec + m.rim[1] * fres));
       const b = Math.min(255, Math.round(m.base[2] * light + 255 * spec + m.rim[2] * fres));
@@ -3412,21 +3890,27 @@
     ctx.shadowBlur = 0;
   }
 
-  function draw(t, still) {
+  function draw(t, still, dt) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // Deep-space backdrop. Built once per size and then reused.
+    // Deep-space backdrop with a blueprint grid, dust and a dark edge. Built
+    // once per size in an offscreen canvas and then copied in each frame.
     // In camera projection the canvas stays clear, so the live camera shows through.
     if (!arOn) {
-      if (!bgGrad) {
-        bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, 0, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
-        bgGrad.addColorStop(0, '#061a33');
-        bgGrad.addColorStop(0.55, '#030f1f');
-        bgGrad.addColorStop(1, '#01060d');
+      if (!bgCanvas) bgCanvas = buildBg();
+      if (bgCanvas) {
+        ctx.drawImage(bgCanvas, 0, 0);
+      } else {
+        if (!bgGrad) {
+          bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, 0, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+          bgGrad.addColorStop(0, '#061a33');
+          bgGrad.addColorStop(0.55, '#030f1f');
+          bgGrad.addColorStop(1, '#01060d');
+        }
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
       }
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, w, h);
     }
 
     cy = Math.cos(yaw); sy = Math.sin(yaw);
@@ -3448,7 +3932,13 @@
       ox = w * 0.5;
       oy = topReserve + availH * 0.5;
 
+      drawHalo();
       drawFloor(t, still);
+    }
+
+    if (arOn && armOn) {
+      drawArmSuit(t, dt);
+      return;
     }
 
     if (current.id === 'spider-man' || HERO_MAT[current.id]) {
@@ -3503,6 +3993,8 @@
       ctx.textAlign = 'right';
       ctx.fillText(selected ? 'PART: ' + selected.toUpperCase() : 'PARTS: ' + current.parts.length, w - 16, h - 16);
       ctx.restore();
+      drawScanBand(t);
+      drawSparks(t);
     }
   }
 
@@ -3527,7 +4019,7 @@
     }
     const still = reduceMotion.matches;
     if (autoSpin && !arOn && !still && pointers.size === 0) yaw += dt * 0.45;
-    draw(ts, still);
+    draw(ts, still, dt);
     raf = requestAnimationFrame(frame);
   }
 
@@ -3559,7 +4051,12 @@
     if (!root) buildDom();
     setHero(heroId || 'spider-man', partId || null);
     show();
-    if (opts && opts.ar) toggleAr(true);
+    if (opts && opts.ar) {
+      const p = toggleAr(true);
+      if (opts.arm) Promise.resolve(p).then((ok) => { if (ok && open && arOn) toggleArm(true); });
+    } else if (opts && opts.arm) {
+      toggleArm(true);
+    }
   }
 
   // Make a brand-new design and show it in the viewer. "suit" or "weapon".
@@ -3590,6 +4087,8 @@
     isOpen: function () { return open; },
     project: toggleAr,
     isProjecting: function () { return arOn; },
+    arm: toggleArm,
+    isArm: function () { return armOn; },
     design: designView,
     heroes: HEROES.map((h) => ({ id: h.id, name: h.name })),
     heroInfo: function (id) {
@@ -3597,6 +4096,19 @@
       return { id: h.id, name: h.name, realName: h.subject, fact: h.fact, brief: h.brief, parts: h.parts.map((p) => ({ id: p.id, name: p.name })) };
     },
     // Used by the automated check to test the print files.
-    stl: function (heroId, partId) { return trianglesToStl(stlFor(findHero(heroId), partId)); }
+    stl: function (heroId, partId) { return trianglesToStl(stlFor(findHero(heroId), partId)); },
+    // Used by the automated check: draw the arm suit with made-up hand points
+    // (points in 0..1 picture space, 21 of them, like the hand tracker gives).
+    armTest: function (pts) {
+      if (!root) buildDom();
+      if (!open) show();
+      autoSpin = false;
+      if (!arOn) { arOn = true; if (root) root.classList.add('ar'); }
+      armOn = true;
+      armTargetPts = (Array.isArray(pts) && pts.length >= 21) ? pts : null;
+      armAlpha = armTargetPts ? 0.4 : armAlpha;
+      setArButtons();
+      return { arm: armOn, ar: arOn, pts: Boolean(armTargetPts) };
+    }
   };
 })();
