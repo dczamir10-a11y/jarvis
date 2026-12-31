@@ -3940,21 +3940,29 @@ const GAME_HINTS = [
   [/\b(?:chess|checkers|draughts|othello|reversi|battleship|connect|sudoku|solitaire)\b/, 'Board game style: a clear board grid, tap a piece or cell to select, show legal moves, a simple computer reply where it fits, and a win or lose message.'],
   [/\b(?:endless )?(?:runner|doodle)\b/, 'Endless runner style: the player jumps and ducks to pass obstacles that come from the right; speed rises; score is distance; one hit ends the game.'],
   [/\b(?:space shooter|galaxy shooter|shooter|space war|star wars)\b/, 'Space shooter style: the player ship moves sideways and shoots up, waves of enemies dive or shoot back, power-ups drop, 3 lives, score and wave counter.'],
-  [/\b(?:spider[\s-]?man|spiderman|web ?sling(?:er|ing)?|superhero)\b/, 'Spider-Man style 3D hero game: a third-person camera that smoothly follows a hero built from parts (torso and head box, arm and leg boxes that swing when running), a city of tall box buildings of different heights and colors on a flat ground, the hero runs with arrows, WASD or on-screen buttons, jumps with Space or a button, and presses a web button or key to shoot a visible web line (a thin long box from the hero up to the nearest tall building) and swing forward on an arc with gravity; collect glowing spheres placed on roofs and streets for points, 60-second timer, score and best score kept in localStorage. Simple but complete; do not copy logos or art.'],
+  [/\b(?:spider[\s-]?man|spiderman|web ?sling(?:er|ing)?|superhero)\b/, 'Spider-Man style 3D hero game: a third-person camera that smoothly follows a hero built from parts (torso and head box, arm and leg boxes that swing when running), a big city of 40 or more tall box buildings of different heights and colors in 3 zones on a flat ground, the hero runs with arrows, WASD or on-screen buttons, jumps with Space or a button, and presses a web button or key to shoot a visible web line (a thin long box from the hero up to the nearest tall building) and swing forward on an arc with gravity; collect glowing spheres on streets and low roofs for points, hit patrolling drones, pass glowing rings, save the rooftop beacon boss at the end; 5 checkpoints that set the respawn point and add time, 180 seconds plus time bonuses, 3 stages with banners, score, progress bar and best score kept in localStorage. Simple but complete; do not copy logos or art.'],
   [/\b(?:darts|basketball|pool|billiards|bowling|golf|tennis|snooker|air hockey)\b/, 'Sports game style: aim by dragging (power and angle), simple physics for the ball, a score or target, and a clear win or time-up screen.']
 ];
 
 // Extra rules for 3D games: use the small J3D engine that is put into the page.
 const THREE_D_RULES = [
   'This game is 3D. The page already has a small 3D engine at window.J3D. Use it; do NOT write WebGL calls yourself and do not load any 3D library.',
-  'J3D API: var w = J3D.create(canvas); w.box(width, height, depth, color) makes a box mesh; w.sphere(radius, color) makes a sphere mesh; w.cyl(radius, height, color) makes a cylinder mesh (height is the full height); each mesh has pos [x,y,z], rot [x,y,z] in radians, visible (true/false) and glow (0 to 1; 1 makes it shine like neon); w.add(mesh) puts a removed mesh back; w.remove(mesh) takes it out; w.clear() empties the scene; w.camera = { pos:[x,y,z], target:[x,y,z], fov:60 }; w.bg = [r,g,b] (sky color, 0 to 1); w.fog = [near, far] (far shapes fade into the sky; w.fog = false turns it off); w.render() draws one frame. Call w.render() in every animation frame.',
+  'J3D API: var w = J3D.create(canvas); w.box(width, height, depth, color) makes a box mesh; w.sphere(radius, color) makes a sphere mesh; w.cyl(radius, height, color) makes a cylinder mesh (height is the full height); w.cone(radius, height, color) makes a cone mesh (roofs, spires, spikes, trees); each mesh has pos [x,y,z], rot [x,y,z] in radians, visible (true/false) and glow (0 to 1; 1 makes it shine like neon); w.add(mesh) puts a removed mesh back; w.remove(mesh) takes it out; w.clear() empties the scene; w.camera = { pos:[x,y,z], target:[x,y,z], fov:60 }; w.bg = [r,g,b] (sky color, 0 to 1); w.fog = [near, far] (far shapes fade into the sky; w.fog = false turns it off); w.render() draws one frame. Call w.render() in every animation frame.',
   'Make a <canvas id="c"></canvas> that fills the play area (CSS: display:block; width:100%; height:100%) and call J3D.create on it after the page has loaded.',
-  'Y is up. Put one big flat ground box at y = -0.5 (for example w.box(80, 1, 80, "#0a1a2a")), keep every object on it, and use a sky-like w.bg such as [0.04,0.08,0.16]. Keep w.fog on (for example [25, 90]) so far shapes fade and the scene feels deep.',
+  'Y is up. Put one big flat ground box at y = -0.5 (for example w.box(200, 1, 200, "#0a1a2a")), keep every object on it, and use a sky-like w.bg such as [0.04,0.08,0.16]. Keep w.fog on (for example [30, 110]) so far shapes fade and the scene feels deep.',
   'Colors must be hex strings like "#00e5ff". Shapes are lit from above with a soft shine. Use a few strong colors: dark blue or grey for the city, cyan and yellow for lights and pickups, red or orange for danger.',
-  'Make it look and feel good: build the hero from 5 or more parts (body box, head sphere, arm and leg boxes) and swing the arms and legs while running; use boxes of different heights and colors for buildings, some with small glow=1 window strips; use glow=1 spheres as pickups; use small fast boxes as particles on a hit; move the camera smoothly (lerp toward a point behind the hero or a steady view) and add a short camera kick on a hit.',
-  'Keep the 3D scene small: under 120 meshes and under 320 lines of game script, so it stays smooth on a phone. Update positions each frame from the time step; do not create new meshes inside the game loop.',
-  'A 3D scene made of lit shapes is not photo-real and cannot be as big as a studio game. Make it look as good as it can with shape, color, glow, fog, motion and a good camera, and keep the title your own.'
+  'Make the level long and full of things to do. Use a big world (about 160 by 160 units or more) with 3 stages and a clear goal for each stage, for example: stage 1 collect 12 glowing spheres on streets and low roofs; stage 2 pass 5 glowing rings and hit 8 moving drones; stage 3 reach the rooftop beacon and beat the big boss drone. Show a short STAGE 2 banner between stages, and make each stage a little harder. Give the player 180 seconds for the whole run and add time at checkpoints. A full run should last 2 to 4 minutes, not 20 seconds.',
+  'Give the player many things to do: pickups that add time or a short speed boost, 5 or more checkpoints (glow=1 cyan pads) that set the respawn point and add time, moving enemy drones that patrol and hurt the hero on touch and can be hit with the attack key or button, a tall glow beacon that marks the next goal, and a HUD with the current goal as text, the stage, the score, the timer and a progress bar. Add a combo for fast chains. Save the best score and best stage in localStorage.',
+  'Controls: arrows or WASD to move, Space to jump, J or click or a button to attack, plus big on-screen buttons on a phone. Use pointer events and stop the page from scrolling while playing. Show the controls on the start screen.',
+  'Make it look and feel good: build the hero from 5 or more parts (body box, head sphere, arm and leg boxes) and swing the arms and legs while running; use boxes of different heights and colors for buildings, some with small glow=1 window strips, and a few cone roofs; use glow=1 spheres for pickups and rings; make drones from 2 or 3 boxes or spheres; use small fast boxes as particles and bullets; move the camera smoothly toward a point behind the hero and add a short camera kick on a hit.',
+  'The game is checked for these parts: stage changes, checkpoints, enemy drones, a boss, glowing rings, a speed boost, a combo, the best score in localStorage, sphere pickups, jump and attack keys, touch controls and a Win screen. Use these simple names in your code (for example a list of checkpoints, an array of drones, a win() function). If a part is missing, the code is sent back to you for repair.',
+  'Keep it smooth on a phone: pre-make all meshes at the start (do not create new meshes in the game loop; hide unused ones with visible = false), about 200 meshes at most, update positions each frame from the time step, and keep the game script under about 420 lines. Every goal must be reachable: put pickups, rings and checkpoints on the ground or on low roofs the hero can reach, never in the air where the hero cannot go.',
+  'Always make the game finishable: show a Win screen with the score and total time when the last stage ends, a Game Over screen when the timer runs out, and a Restart button on both. A 3D scene of lit shapes is not photo-real and cannot be as big as a studio game. Make it look as good as it can with shape, color, glow, fog, motion and a good camera, and keep the title your own.'
 ].join(' ');
+
+// Extra game notes for every 3D game, so the level is long and busy even when
+// the request does not name a known game.
+const THREE_D_LEVEL_HINT = 'Long 3D level with lots to do: a world of 160 by 160 units or more with 40 or more buildings in 3 zones, 3 stages in a row (collect glowing spheres, pass glowing rings and hit moving drones, then beat a rooftop boss beacon), 5 or more checkpoints that set the respawn point and add time, time bonus pickups and speed boosts, patrolling enemy drones, a tall glow beacon that shows the next goal, a HUD with goal text, stage, score, timer and progress bar, 180 seconds plus time bonuses, stage banners and a Win screen. Keep every goal on the ground or on low roofs so the hero can reach it.';
 
 function is3DPrompt(prompt) {
   return /\b(?:3d|3-d|three[ -]?dimension(?:al)?|first[ -]?person|third[ -]?person|fps|webgl|open[ -]?world|spider[ -]?man|spiderman|gta|minecraft|roblox|low[ -]?poly|virtual reality|vr)\b/i.test(String(prompt || ''));
@@ -3974,20 +3982,48 @@ function gameHint(prompt) {
   return found.length ? 'Game notes: ' + found.join(' ') : '';
 }
 
+// Parts every 3D game must have. When the brain leaves some out, Jarvis asks
+// it again for the same game with the missing parts listed.
+const GAME_3D_PARTS = [
+  ['stage changes', /\bstage\s*\d*\s*(?:\+\+|\+=|===|==|=|>)/i],
+  ['checkpoints', /\bcheckpoints?\b/i],
+  ['enemy drones', /\b(?:drones?|enem(?:y|ies))\b/i],
+  ['a boss', /\bboss(?:es)?\b/i],
+  ['glowing rings', /\brings?\b/i],
+  ['a speed boost', /\bboosts?\b/i],
+  ['a combo', /\bcombos?\b/i],
+  ['the best score saved', /localStorage/i],
+  ['a Win screen', /\b(?:win|wins|winner|victory|winscreen)\b/i],
+  ['sphere pickups', /\.sphere\s*\(/],
+  ['jump and attack keys', /keydown/i],
+  ['touch controls', /pointerdown|touchstart/i]
+];
+
+function missingGameParts(text) {
+  const t = String(text || '');
+  const missing = [];
+  if (t.toLowerCase().indexOf('</html>') < 0) missing.push('the complete file ending in </html>');
+  for (const [name, re] of GAME_3D_PARTS) {
+    if (!re.test(t)) missing.push(name);
+  }
+  return missing;
+}
+
 // Ask the brain (APInex first, then Groq) to write the code for a new app.
 async function writeAppCode(prompt, timeoutMs = 55000) {
   const game = isGamePrompt(prompt);
   const threeD = game && is3DPrompt(prompt);
   const rules = game ? (threeD ? GAME_CODE_RULES + ' ' + THREE_D_RULES : GAME_CODE_RULES) : APP_CODE_RULES;
-  const hint = game ? gameHint(prompt) : '';
-  const maxTokens = game ? 8000 : 5000;
+  let hint = game ? gameHint(prompt) : '';
+  if (threeD) hint = (hint ? hint + ' ' : 'Game notes: ') + THREE_D_LEVEL_HINT;
+  const maxTokens = threeD ? 10000 : (game ? 8000 : 5000);
   if (!brainReady()) {
     const e = new Error('My reasoning engine is not connected, sir, so I cannot write new code yet.');
     e.spoken = e.message;
     throw e;
   }
   const startedAt = Date.now();
-  const budget = Math.max(10000, Number(timeoutMs) || 55000);
+  const budget = Math.max(10000, Number(timeoutMs) || (threeD ? 85000 : 55000));
   let last = 'I could not write that app right now, sir. Please try again in a moment.';
   for (const provider of brainProviders()) {
     const remaining = budget - (Date.now() - startedAt);
@@ -3995,22 +4031,37 @@ async function writeAppCode(prompt, timeoutMs = 55000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), remaining);
     try {
-      const history = [{ role: 'user', content: (game ? 'Build this playable game: ' : 'Build this app: ') + prompt + (hint ? '\n\n' + hint : '') }];
-      const upstream = await fetch(provider.url, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${provider.key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(brainPayload(provider, rules, history, false, maxTokens, 'low')),
-        signal: controller.signal
-      });
-      if (!upstream.ok) {
-        const detail = await readUpstreamDetail(upstream);
-        last = brainFailure(provider, upstream.status, detail).body.error.message;
-        noteBrainFailure(provider, upstream.status);
-        continue;
-      }
-      const data = await upstream.json();
-      const text = String((data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '').trim();
+      const ask = async (content) => {
+        const upstream = await fetch(provider.url, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${provider.key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(brainPayload(provider, rules, [{ role: 'user', content }], false, maxTokens, 'low')),
+          signal: controller.signal
+        });
+        if (!upstream.ok) {
+          const detail = await readUpstreamDetail(upstream);
+          last = brainFailure(provider, upstream.status, detail).body.error.message;
+          noteBrainFailure(provider, upstream.status);
+          return '';
+        }
+        const data = await upstream.json();
+        return String((data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '').trim();
+      };
+      const base = (game ? 'Build this playable game: ' : 'Build this app: ') + prompt + (hint ? '\n\n' + hint : '');
+      let text = await ask(base);
       if (!text) continue;
+      // 3D games: check that every part is there, and ask again to repair.
+      let missing = threeD ? missingGameParts(text) : [];
+      if (missing.length && process.env.JARVIS_GAME_DEBUG) console.log('[game3d] missing after first try:', missing.join(', '));
+      for (let round = 0; missing.length && round < 2; round++) {
+        if (budget - (Date.now() - startedAt) < 9000) break;
+        const fix = base + '\n\nYour last game code is missing these required parts: ' + missing.join(', ') + '. Write the COMPLETE fixed HTML file again. Keep every good part of the last file, and use these simple names in the code: stage, checkpoint, drone, ring, boss, boost, combo, localStorage (best score), and a Win screen. Stay under 420 lines.';
+        const text2 = await ask(fix);
+        if (!text2) break;
+        const missing2 = missingGameParts(text2);
+        if (missing2.length < missing.length) { text = text2; missing = missing2; }
+        if (process.env.JARVIS_GAME_DEBUG) console.log('[game3d] repair round ' + (round + 1) + ' left:', missing.join(', ') || 'none');
+      }
       return text;
     } catch (err) {
       last = 'I could not write that app right now, sir. Please try again in a moment.';
