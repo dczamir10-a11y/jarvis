@@ -2273,9 +2273,17 @@
         localSay(turn, text, wasOn ? `Projection off${addr()}.` : `Projection is not on${addr()}.`);
         return;
       }
-      if (intent.kind === 'boredom-soon') {
-        // The new Boredom mode button on the home screen does nothing yet.
-        localSay(turn, text, `Boredom mode is not ready yet${addr()}.`);
+      if (intent.kind === 'boredom') {
+        // Boredom mode: glass panes in the air, a live screen, and the hand guitar.
+        if (!window.JarvisBoredom || !window.JarvisBoredom.open) { localSay(turn, text, `I cannot open boredom mode right now${addr()}.`); return; }
+        window.JarvisBoredom.open();
+        localSay(turn, text, `Boredom mode${addr()}. Move your hands in the air: grab a glass pane and ask me anything.`);
+        return;
+      }
+      if (intent.kind === 'boredom-off') {
+        const wasOn = Boolean(window.JarvisBoredom && window.JarvisBoredom.isOpen && window.JarvisBoredom.isOpen());
+        if (wasOn && window.JarvisBoredom.close) window.JarvisBoredom.close();
+        localSay(turn, text, wasOn ? `Boredom mode off${addr()}.` : `Boredom mode is not on${addr()}.`);
         return;
       }
       if (intent.kind === 'holo') {
@@ -3848,8 +3856,8 @@
   }
 
   // Projection: "projection", "projection mode", "start projection", "stop projection".
-  // It opens the hologram and puts the suit on your arm (see parseAr for the arm suit).
-  // "Boredom mode" now has its own button on the home screen and does nothing yet.
+  // It opens the hologram and puts the whole armor on your arm (see parseAr for the arm suit).
+  // Boredom mode has its own button on the home screen (floating glass panes and hand guitar).
   function parseProjection(text) {
     let norm = String(text || '').toLowerCase().replace(/[\u2019]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
     norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
@@ -3857,9 +3865,10 @@
     if (/^(?:stop|turn off|switch off|end|exit|close|deactivate)\s+(?:the\s+)?projection(?:\s+mode)?$/.test(norm)) return { kind: 'projection-off' };
     if (/^(?:projection|projection\s+mode)$/.test(norm)) return { kind: 'projection' };
     if (/^(?:start|turn on|open|activate|enable|launch|do|put on|give me)\s+(?:the\s+)?projection(?:\s+mode)?$/.test(norm)) return { kind: 'projection' };
-    if (/^(?:boredom|bored|bordem)\s+mode$/.test(norm)) return { kind: 'boredom-soon' };
-    if (/^(?:start|turn on|open|activate|enable|launch|do|put on|give me)\s+(?:the\s+)?(?:boredom|bored|bordem)(?:\s+mode)?$/.test(norm)) return { kind: 'boredom-soon' };
-    if (/^(?:boredom|i'?m\s+bored|i\s+am\s+bored|i'?m\s+so\s+bored|so\s+bored|bored|bore\s+me|entertain\s+me)$/.test(norm)) return { kind: 'boredom-soon' };
+    if (/^(?:stop|turn off|switch off|end|exit|close|deactivate)\s+(?:the\s+)?(?:boredom|bored)(?:\s+mode)?$/.test(norm)) return { kind: 'boredom-off' };
+    if (/^(?:boredom|bored|bordem)\s+mode$/.test(norm)) return { kind: 'boredom' };
+    if (/^(?:start|turn on|open|activate|enable|launch|do|put on|give me)\s+(?:the\s+)?(?:boredom|bored|bordem)(?:\s+mode)?$/.test(norm)) return { kind: 'boredom' };
+    if (/^(?:boredom|i'?m\s+bored|i\s+am\s+bored|i'?m\s+so\s+bored|so\s+bored|bored|bore\s+me|entertain\s+me)$/.test(norm)) return { kind: 'boredom' };
     return null;
   }
 
@@ -6124,8 +6133,12 @@
   }
 
   function runDeckAction(act) {
-    // The Boredom mode button on the home screen does nothing yet.
-    if (act === 'boredom') return;
+    // Boredom mode: glass panes in the air, a live screen, hand tracking and the air guitar.
+    if (act === 'boredom') {
+      closeDeck();
+      if (window.JarvisBoredom && window.JarvisBoredom.open) window.JarvisBoredom.open();
+      return;
+    }
     closeDeck();
     if (act === 'brief') { handleUserText('brief me', { viaVoice: false }); return; }
     if (act === 'weather') { handleUserText('what is the weather', { viaVoice: false }); return; }

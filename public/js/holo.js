@@ -1518,13 +1518,35 @@
       addLine(pts, normals, mat, part, {});
     }
 
-    // ---- Torso: red chest and back, blue sides under the arms, blue hips below the belt ----
-    const torsoRows = addLoft(BODY, 44, (y, a) => {
-      if (y < 0.855) return 'blue';
-      return sDist(a) < bSpan(y) ? 'blue' : 'red';
-    }, 'suit');
+    // ---- Torso: red chest and back, blue hips below the belt, and a blue side panel on each side ----
+    const torsoRows = addLoft(BODY, 44, (y) => (y < 0.855 ? 'blue' : 'red'), 'suit');
     addRingCap(torsoRows[0], BODY[0].y, false, 'blue', 'suit');
     addRingCap(torsoRows[torsoRows.length - 1], BODY[BODY.length - 1].y, true, 'red', 'suit');
+    // Blue side panels: a curved patch that hugs each side of the torso. Its top edge follows
+    // bSpan(y), so the red/blue line is a smooth curve from the waist to the underarm instead
+    // of a row of square tiles.
+    function addSidePanel(side) {
+      const aSide = side > 0 ? 0 : Math.PI, pad = 0.003, N = 12, top = 1.325, taper = 1.235;
+      const ys = [0.850, 0.900, 0.950, 1.010, 1.070, 1.130, 1.160, 1.190, 1.220, taper];
+      for (let k = 1; k <= 7; k++) ys.push(taper + ((top - taper) * k) / 7);
+      const rows = ys.map((y) => {
+        const s = bodyAt(y), hw = Math.max(0.0005, bSpan(y)), row = [];
+        for (let j = 0; j < N; j++) {
+          const t = -1 + (2 * j) / (N - 1), a = aSide + t * hw;
+          row.push(vert([(s.rx + pad) * Math.cos(a), y, (s.rz + pad) * Math.sin(a)]));
+        }
+        return row;
+      });
+      for (let i = 0; i < rows.length - 1; i++) {
+        for (let j = 0; j < N - 1; j++) {
+          addQuad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j], 'blue', 'suit', (cx, cy, cz) => [cx, 0, cz], 0.012);
+          faces[faces.length - 1].nc = true;
+          faces[faces.length - 2].nc = true;
+        }
+      }
+    }
+    addSidePanel(1);
+    addSidePanel(-1);
 
     // Brand New Day has a raised red belt with a soft bevel. The film suit has no belt.
     if (!movie) {
@@ -3380,7 +3402,7 @@
   }
 
   function armInfo() {
-    return 'Projection on. Move your arm: the suit follows it.';
+    return 'Projection on. Move your arm: the whole armor follows it.';
   }
 
   function stopArm(silent) {
@@ -3422,7 +3444,7 @@
       video: arVideo,
       stream: arStream,
       mirror: arMirror,
-      hint: 'Projection: move your arm, the suit follows it',
+      hint: 'Projection: the whole armor follows your arm',
       onState: (text) => { if (armOn && arOn) arHint(text); },
       onHand: (hand) => {
         if (!armOn || !arOn) return;
@@ -3673,6 +3695,25 @@
         ctx.fill();
       }
       ctx.restore();
+    }
+
+    // Whole armor: the full 3D suit stands on the palm and turns with the arm, so the
+    // projection shows the complete armor, not only the forearm plate.
+    {
+      const figH = hand * 2.4;
+      const keepCy = cy, keepSy = sy, keepCp = cp, keepSp = sp, keepScale = scale, keepOx = ox, keepOy = oy;
+      const turn = clamp((ang + Math.PI / 2) * 0.9, -0.8, 0.8);
+      cy = Math.cos(turn); sy = Math.sin(turn); cp = 1; sp = 0;
+      scale = figH;
+      ox = pxm;
+      oy = pym + hand * 0.16 - 0.93 * figH;
+      const keepSel = selected;
+      selected = null;
+      ctx.save();
+      drawSolid(current.id, A);
+      ctx.restore();
+      selected = keepSel;
+      cy = keepCy; sy = keepSy; cp = keepCp; sp = keepSp; scale = keepScale; ox = keepOx; oy = keepOy;
     }
     ctx.restore();
   }
@@ -4235,8 +4276,13 @@
     return s;
   }
 
-  function drawSolid(heroId) {
+  // Soft shoulder for very bright light: values above ~205 fold toward 255 smoothly, so
+  // hot spots on gold and yellow stay smooth bands of light instead of flat white tiles.
+  function tone(v) { return v <= 205 ? v : 205 + 50 * (1 - Math.exp(-(v - 205) / 50)); }
+
+  function drawSolid(heroId, fade) {
     const spidey = heroId === 'spider-man';
+    const fadeK = fade == null ? 1 : fade;
     const sid = currentSuitId(heroId);
     const mesh = spidey ? spiderSolid(sid) : heroSolid(heroId, sid);
     const MAT = matsFor(heroId, sid);
@@ -4282,9 +4328,9 @@
       }
       const fres = Math.pow(1 - Math.min(1, z2), 2.2) * m.rimK * 1.2;
       const light = m.ambient + 0.82 * diff + fill;
-      out[0] = Math.min(255, Math.round(m.base[0] * light + 255 * spec + m.rim[0] * fres));
-      out[1] = Math.min(255, Math.round(m.base[1] * light + 255 * spec + m.rim[1] * fres));
-      out[2] = Math.min(255, Math.round(m.base[2] * light + 255 * spec + m.rim[2] * fres));
+      out[0] = Math.round(tone(m.base[0] * light + 255 * spec + m.rim[0] * fres));
+      out[1] = Math.round(tone(m.base[1] * light + 255 * spec + m.rim[1] * fres));
+      out[2] = Math.round(tone(m.base[2] * light + 255 * spec + m.rim[2] * fres));
     }
     function shade(mat, x1, y2, z2) {
       lit(MAT[mat], x1, y2, z2, cTmp);
@@ -4408,7 +4454,7 @@
     for (let ii = 0; ii < sortBuf.length; ii++) {
       const it = sortBuf[ii];
       const dim = Boolean(selected && it.part !== selected);
-      ctx.globalAlpha = dim ? 0.16 : 1;
+      ctx.globalAlpha = (dim ? 0.16 : 1) * fadeK;
       if (it.kind === 0) {
         const f = it.f, paint = it.grad || it.col;
         ctx.fillStyle = paint;
