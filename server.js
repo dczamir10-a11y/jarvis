@@ -418,6 +418,15 @@ function persona(address, now, remembered, mode) {
     }).join(' ');
     lines.push('Durable notes from the user (current facts, preferences and rules). They are current: if a note and an older chat message disagree, the note wins. Use them naturally, and do not list them unless the user asks: ' + notes);
   }
+  if (Array.isArray(skills) && skills.length) {
+    const cards = skills.slice(-MAX_PROMPT_SKILLS).map((s) => {
+      const steps = Array.isArray(s.steps) && s.steps.length ? ' Steps: ' + s.steps.join(' ') : '';
+      const when = s.when ? ' Use when: ' + s.when : '';
+      const example = s.example ? ' Example: ' + s.example : '';
+      return `- [skill] ${String(s.name || '').slice(0, 60)}.${when}${steps}${example}`;
+    }).join(' ');
+    lines.push('Skills you have learned from the user. Use a skill when the user asks for it or when the skill fits the request, and follow its steps. Do not list the skills unless the user asks: ' + cards);
+  }
   lines.push('The user speaks to you through speech recognition, so ignore small transcription slips and answer the clear intent. Plain text only.');
   return lines.join('\n');
 }
@@ -622,6 +631,119 @@ function saveMemories() {
 }
 
 // ---------------------------------------------------------------------------
+// Skills: Jarvis can learn any skill the user names. A skill is a short card
+// (name, when to use it, steps, example) kept in data/skills.json. The cards go
+// into every chat so Jarvis can use them later. Phone calls read them too.
+// ---------------------------------------------------------------------------
+const MAX_SKILLS = 60;
+const MAX_PROMPT_SKILLS = 20; // newest skills sent to the brain with each request
+const SKILL_FILE = path.join(__dirname, 'data', 'skills.json');
+let skills = loadSkills();
+
+function loadSkills() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(SKILL_FILE, 'utf8'));
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((item) => {
+        if (!item || typeof item !== 'object') return null;
+        const name = String(item.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (!name) return null;
+        const steps = (Array.isArray(item.steps) ? item.steps : [])
+          .map((s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 240))
+          .filter(Boolean)
+          .slice(0, 8);
+        return {
+          id: String(item.id || crypto.randomBytes(4).toString('hex')).slice(0, 16),
+          name,
+          when: String(item.when || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+          steps,
+          example: String(item.example || '').replace(/\s+/g, ' ').trim().slice(0, 240),
+          addedAt: Number(item.addedAt) || Date.now()
+        };
+      })
+      .filter(Boolean)
+      .slice(-MAX_SKILLS);
+  } catch {
+    return [];
+  }
+}
+
+function saveSkills() {
+  try {
+    fs.mkdirSync(path.dirname(SKILL_FILE), { recursive: true });
+    fs.writeFileSync(SKILL_FILE, JSON.stringify(skills, null, 2));
+  } catch { /* keep the list in process memory only */ }
+}
+
+// Save a skill card. Learning a skill with the same name updates it.
+function addSkill(card) {
+  const name = String((card && card.name) || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'New skill';
+  const steps = (Array.isArray(card && card.steps) ? card.steps : [])
+    .map((s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 240))
+    .filter(Boolean)
+    .slice(0, 8);
+  const skill = {
+    id: crypto.randomBytes(4).toString('hex'),
+    name,
+    when: String((card && card.when) || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+    steps,
+    example: String((card && card.example) || '').replace(/\s+/g, ' ').trim().slice(0, 240),
+    addedAt: Date.now()
+  };
+  const replaced = skills.some((s) => s.name.toLowerCase() === name.toLowerCase());
+  skills = skills.filter((s) => s.name.toLowerCase() !== name.toLowerCase());
+  skills.push(skill);
+  if (skills.length > MAX_SKILLS) skills.splice(0, skills.length - MAX_SKILLS);
+  saveSkills();
+  return { skill, replaced };
+}
+
+// Read a skill card from the brain's JSON reply.
+function parseSkillCard(text) {
+  const raw = String(text || '').replace(/```(?:json)?/gi, '').trim();
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  let data;
+  try { data = JSON.parse(raw.slice(start, end + 1)); } catch { return null; }
+  if (!data || typeof data !== 'object') return null;
+  const name = String(data.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!name) return null;
+  const steps = (Array.isArray(data.steps) ? data.steps : typeof data.steps === 'string' ? [data.steps] : [])
+    .map((s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 240))
+    .filter(Boolean)
+    .slice(0, 8);
+  return {
+    name,
+    when: String(data.when || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+    steps,
+    example: String(data.example || '').replace(/\s+/g, ' ').trim().slice(0, 240)
+  };
+}
+
+// Ask the brain to turn "learn how to …" into a small skill card.
+async function draftSkill(description) {
+  const brief = 'You write skill cards for a personal assistant named J.A.R.V.I.S. The user asks it to learn a skill. Turn the request into one short skill card the assistant can follow later. Reply with JSON only, no markdown, in this exact shape: {"name":"short skill name, 2 to 6 words","when":"one short sentence: when to use this skill","steps":["short step","short step","short step"],"example":"one short example of how to answer or act"}. Use 3 to 6 short plain-text steps. If the user gave their own rules or wording, keep them exactly. Be honest: a skill is knowledge and behaviour only, never a new device power. Reply in the language of the request.';
+  for (const provider of brainProviders(false)) {
+    try {
+      const upstream = await fetch(provider.url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${provider.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(brainPayload(provider, brief, [{ role: 'user', content: `Teach me this skill: ${description}` }], false, 900, 'low')),
+        signal: AbortSignal.timeout(30000)
+      });
+      if (!upstream.ok) { noteBrainFailure(provider, upstream.status); continue; }
+      const data = await upstream.json();
+      const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      const card = parseSkillCard(content);
+      if (card) return card;
+    } catch { /* try the next brain */ }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // Middleware
 // ---------------------------------------------------------------------------
 // The vision route gets a camera picture (base64 image data), so it needs a
@@ -664,6 +786,7 @@ app.get('/api/status', (req, res) => {
     google: googleReady(),
     github: githubReady(),
     memories: memories.length,
+    skills: skills.length,
     desktop: desktopStatus(),
     models: {
       chatFast: GROQ_FAST_MODEL || '',
@@ -1938,6 +2061,57 @@ app.post('/api/memory/forget', (req, res) => {
   memories = text ? memories.filter((m) => !m.text.toLowerCase().includes(text)) : [];
   if (memories.length !== before) saveMemories();
   res.json({ ok: true, removed: before - memories.length, items: memories.map((m) => m.text) });
+});
+
+// ---------------------------------------------------------------------------
+// Skills API: Jarvis learns any skill the user names.
+//   GET  /api/skills          -> { skills }
+//   POST /api/skills/learn    { description } -> draft a skill card, save it
+//   POST /api/skills/remove   { name } -> forget matching skills
+//   POST /api/skills/clear    -> forget all skills
+// ---------------------------------------------------------------------------
+app.get('/api/skills', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ skills });
+});
+
+app.post('/api/skills/learn', async (req, res) => {
+  const description = String((req.body && req.body.description) || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+  if (description.length < 3) {
+    return res.status(400).json(fail('bad_request', 'Tell me which skill to learn, sir.', 'Request body needs a non-empty "description" field.'));
+  }
+  let card = brainReady() ? await draftSkill(description) : null;
+  const drafted = Boolean(card && card.steps && card.steps.length);
+  if (!drafted) {
+    const shortName = description
+      .replace(/^(?:how\s+to|to|how\s+do\s+i|how\s+do\s+you)\s+/i, '')
+      .replace(/[.?!]+$/g, '')
+      .trim()
+      .slice(0, 60) || 'New skill';
+    card = {
+      name: shortName.charAt(0).toUpperCase() + shortName.slice(1),
+      when: 'When the user asks for this skill or it fits the request.',
+      steps: [description],
+      example: ''
+    };
+  }
+  const { skill, replaced } = addSkill(card);
+  return res.json({ ok: true, skill, drafted, replaced, skills });
+});
+
+app.post('/api/skills/remove', (req, res) => {
+  const name = String((req.body && req.body.name) || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 60);
+  const before = skills.length;
+  if (name) skills = skills.filter((s) => !s.name.toLowerCase().includes(name));
+  if (skills.length !== before) saveSkills();
+  res.json({ ok: true, removed: before - skills.length, skills });
+});
+
+app.post('/api/skills/clear', (req, res) => {
+  const before = skills.length;
+  skills = [];
+  if (before) saveSkills();
+  res.json({ ok: true, removed: before, skills });
 });
 
 // ---------------------------------------------------------------------------

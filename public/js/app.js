@@ -2239,6 +2239,11 @@
     pushMsg('user', text);
     showUserCaption(text);
 
+    // Skills: "learn how to …", "what skills do you know", "forget the … skill".
+    // Checked before memory so "forget skill …" is not taken as a memory note.
+    const skillIntent = parseSkills(text);
+    if (skillIntent) { handleSkillsIntent(skillIntent, text); return; }
+
     // Long-term memory: "remember that …", "what do you remember", "forget …".
     const memIntent = parseMemory(text);
     if (memIntent) { handleMemory(memIntent); return; }
@@ -2525,6 +2530,61 @@
     if (settings.muted) { goIdleAfterTurn(); return; }
     setState('thinking');
     enqueueSpeech(reply);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Skills: Jarvis can learn any skill the user names. The server keeps the
+  // skill cards in data/skills.json and sends them to the brain with every chat.
+  // ---------------------------------------------------------------------------
+  async function handleSkillsIntent(intent, said) {
+    const turn = activeTurn;
+    setState('thinking');
+    showAssistant('…', { placeholder: true });
+    let reply = '';
+    const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    try {
+      if (intent.kind === 'learn-skill') {
+        if (!intent.description) {
+          reply = `I am ready to learn${addr()}. Tell me what to learn, like “learn how to fold a paper plane” or “learn to tell pirate jokes”.`;
+        } else {
+          const res = await post('/api/skills/learn', { description: intent.description });
+          if (!res.ok) throw await readError(res, `I could not learn that${addr()}.`);
+          const data = await res.json();
+          const s = data && data.skill;
+          const name = s ? s.name : 'new skill';
+          const steps = s && Array.isArray(s.steps) ? s.steps : [];
+          const again = data && data.replaced ? ' I knew that one before, so I updated it.' : '';
+          reply = data && data.drafted
+            ? `Learned${addr()}. New skill: ${name}.${again} It has ${steps.length} ${steps.length === 1 ? 'step' : 'steps'}. Ask me to use it any time, or say “forget the ${name} skill” to drop it.`
+            : `Saved${addr()}. I wrote down “${name}” in your words. Ask me to use it any time.`;
+        }
+      } else if (intent.kind === 'list-skills') {
+        const res = await fetch('/api/skills', { headers: { 'ngrok-skip-browser-warning': '1' } });
+        if (!res.ok) throw await readError(res, `I could not read my skills${addr()}.`);
+        const data = await res.json();
+        const list = (data && Array.isArray(data.skills) && data.skills) || [];
+        if (!list.length) reply = `I have not learned any skills yet${addr()}. Say “learn how to …” and I will learn it.`;
+        else reply = `I know ${list.length} ${list.length === 1 ? 'skill' : 'skills'}${addr()}: ${list.slice(0, 12).map((s) => s.name).join(', ')}${list.length > 12 ? ', and more' : ''}.`;
+      } else if (intent.kind === 'forget-skill') {
+        const res = await post('/api/skills/remove', { name: intent.name });
+        if (!res.ok) throw await readError(res, `I could not change my skills${addr()}.`);
+        const data = await res.json();
+        reply = data && data.removed ? `Forgotten${addr()}. I no longer know that skill.` : `I could not find a skill called ${intent.name}${addr()}.`;
+      } else if (intent.kind === 'clear-skills') {
+        const res = await post('/api/skills/clear', {});
+        if (!res.ok) throw await readError(res, `I could not clear my skills${addr()}.`);
+        const data = await res.json();
+        reply = data && data.removed ? `Done${addr()}. All my learned skills are gone.` : `I had no learned skills to forget${addr()}.`;
+      }
+    } catch (err) {
+      if (turn !== activeTurn) return;
+      const e = normalizeErr(err, `I could not reach my skills${addr()}.`);
+      pushMsg('note', e.message);
+      showFailure(e);
+      return;
+    }
+    if (turn !== activeTurn) return;
+    localSay(turn, said, reply);
   }
 
   // ---------------------------------------------------------------------------
@@ -3869,6 +3929,43 @@
     if (/^(?:boredom|bored|bordem)\s+mode$/.test(norm)) return { kind: 'boredom' };
     if (/^(?:start|turn on|open|activate|enable|launch|do|put on|give me)\s+(?:the\s+)?(?:boredom|bored|bordem)(?:\s+mode)?$/.test(norm)) return { kind: 'boredom' };
     if (/^(?:boredom|i'?m\s+bored|i\s+am\s+bored|i'?m\s+so\s+bored|so\s+bored|bored|bore\s+me|entertain\s+me)$/.test(norm)) return { kind: 'boredom' };
+    return null;
+  }
+
+  // Skills: Jarvis can learn any skill the user names. "learn how to …",
+  // "learn a new skill", "what skills do you know", "forget the … skill".
+  function parseSkills(text) {
+    const raw = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.?!]+$/g, '');
+    let norm = raw.toLowerCase().replace(/[’]/g, "'");
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/i, '').trim();
+    norm = norm.replace(/^(?:i want (?:you )?to|i'd like (?:you )?to|i would like (?:you )?to|can you|could you|will you|would you)\s+/, '').trim();
+    if (!norm || norm.length > 400) return null;
+
+    // "what skills do you know", "list your skills"
+    if (/^(?:what|which)(?: all)?(?: the| your)?\s+skills?\s+(?:do you know|have you learned|have you learnt|have you got|do you have|can you do)$/.test(norm)
+      || /^(?:what|which)(?: all)?(?: the| your)?\s+skills?$/.test(norm)
+      || /^(?:list|show|tell me)(?: me)?(?: all)?(?: of)?(?: your| the| my)?\s*skills?$/.test(norm)) {
+      return { kind: 'list-skills' };
+    }
+    if (/^(?:forget|remove|delete|drop|clear)(?: all)?(?: of)?(?: your| the| my)?\s*skills?$/.test(norm)) {
+      return { kind: 'clear-skills' };
+    }
+    let fm = norm.match(/^(?:forget|remove|delete|drop|unlearn) (?:the |your )?(.+?) skill$/);
+    if (!fm) fm = norm.match(/^(?:forget|remove|delete|drop|unlearn) (?:the |your )?skill (?:called |named |for |of )?(.+)$/);
+    if (fm && fm[1].trim()) return { kind: 'forget-skill', name: fm[1].trim().slice(0, 60) };
+
+    // "learn a new skill", "teach yourself something new" -> ask what to learn.
+    if (/^(?:learn|pick up|study|master|teach yourself|practice|practise)(?:\s+(?:a|an|one|some|another|new|skill|skills|trick|tricks|something|anything))*$/.test(norm)) {
+      return { kind: 'learn-skill', description: '' };
+    }
+
+    // "learn how to …", "learn to …", "learn the skill of …", "learn pirate jokes"
+    const lm = norm.match(/^(?:learn|pick up|study|master|teach yourself)\s+(?:the\s+)?(?:skill\s+)?(?:of\s+|called\s+|named\s+)?(?:how to\s+|to\s+|about\s+)?(.+)$/);
+    if (lm) {
+      const what = lm[1].trim();
+      if (!what || /^(?:it|this|that|something|anything|new things?)$/.test(what)) return { kind: 'learn-skill', description: '' };
+      return { kind: 'learn-skill', description: raw.slice(0, 600) };
+    }
     return null;
   }
 
@@ -6147,6 +6244,7 @@
     if (act === 'camera') { openPanel('camera'); return; }
     if (act === 'history') { openPanel('history'); return; }
     if (act === 'timers') { openPanel('timers'); return; }
+    if (act === 'skills') { handleUserText('what skills do you know', { viaVoice: false }); return; }
     if (act === 'settings') { openPanel('settings'); return; }
     if (act === 'holo') { openHoloView('iron-man', null); return; }
     if (act === 'combat') { handleUserText(settings.combat ? 'exit combat mode' : 'activate combat mode', { viaVoice: false }); return; }
