@@ -1519,7 +1519,7 @@
     }
 
     // ---- Torso: red chest and back, blue hips below the belt, and a blue side panel on each side ----
-    const torsoRows = addLoft(BODY, 44, (y) => (y < 0.855 ? 'blue' : 'red'), 'suit');
+    const torsoRows = addLoft(BODY, 52, (y) => (y < 0.855 ? 'blue' : 'red'), 'suit');
     addRingCap(torsoRows[0], BODY[0].y, false, 'blue', 'suit');
     addRingCap(torsoRows[torsoRows.length - 1], BODY[BODY.length - 1].y, true, 'red', 'suit');
     // Blue side panels: a curved patch that hugs each side of the torso. Its top edge follows
@@ -1564,7 +1564,7 @@
     addTube([{ x: 0, y: 1.43, z: 0, r: 0.086 }, { x: 0, y: 1.50, z: 0, r: 0.078 }, { x: 0, y: 1.57, z: 0, r: 0.072 }], 20, 'red', 'suit', {});
 
     // ---- Head (red mask) ----
-    const HLON = 40, HLAT = 18, headRows = [], latMin = (-74 * Math.PI) / 180, latMax = (87 * Math.PI) / 180;
+    const HLON = 48, HLAT = 22, headRows = [], latMin = (-74 * Math.PI) / 180, latMax = (87 * Math.PI) / 180;
     for (let i = 0; i <= HLAT; i++) {
       const lat = latMin + ((latMax - latMin) * i) / HLAT, cl = Math.cos(lat), sl = Math.sin(lat);
       const tj = Math.max(0, (-lat - 0.22) / 1.05);
@@ -1651,15 +1651,57 @@
       { x: 0.134, y: 0.110, z: 0.000, r: 0.054 },
       { x: 0.135, y: 0.070, z: 0.000, r: 0.054 }
     ];
+    // A shaped boot with a flat sole and a tapered toe.
+    function addBoot(s) {
+      const cx = s * 0.136;
+      const secs = [
+        { z: -0.078, hw: 0.034, yc: 0.062, hh: 0.050 }, { z: -0.052, hw: 0.056, yc: 0.055, hh: 0.058 },
+        { z: 0.000, hw: 0.067, yc: 0.050, hh: 0.057 }, { z: 0.055, hw: 0.072, yc: 0.042, hh: 0.048 },
+        { z: 0.115, hw: 0.074, yc: 0.034, hh: 0.040 }, { z: 0.165, hw: 0.068, yc: 0.028, hh: 0.031 },
+        { z: 0.200, hw: 0.052, yc: 0.024, hh: 0.024 }, { z: 0.222, hw: 0.024, yc: 0.021, hh: 0.013 }
+      ];
+      const N = 22, rows = secs.map((sec) => {
+        const row = [];
+        for (let j = 0; j < N; j++) {
+          const a = (2 * Math.PI * j) / N, ca = Math.cos(a), sa = Math.sin(a);
+          let y = sec.yc + sec.hh * (sa < 0 ? -Math.pow(-sa, 0.8) : sa);
+          if (y < 0.007) y = 0.007;
+          const x = cx + sec.hw * (ca < 0 ? -Math.pow(-ca, 0.85) : Math.pow(ca, 0.85));
+          row.push(vert([x, y, sec.z]));
+        }
+        return row;
+      });
+      for (let i = 0; i < rows.length - 1; i++) {
+        const zm = (secs[i].z + secs[i + 1].z) * 0.5, cy = (secs[i].yc + secs[i + 1].yc) * 0.5;
+        for (let j = 0; j < N; j++) {
+          const j2 = (j + 1) % N;
+          addQuad(rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j], 'red', 'suit', (qx, qy, qz) => [qx - cx, (qy - cy) * 0.7, qz - zm]);
+        }
+      }
+      for (const e of [0, rows.length - 1]) {
+        const c0 = vert([cx, secs[e].yc, secs[e].z]);
+        for (let j = 0; j < N; j++) addFaceIdx(c0, rows[e][j], rows[e][(j + 1) % N], 'red', 'suit', [0, 0, e === 0 ? -1 : 1]);
+      }
+    }
     for (const s of [-1, 1]) {
       const arm = armNodes.map((n) => ({ x: s * n.x, y: n.y, z: n.z, r: n.r }));
       // Film suit: the whole arm is red with webbing. Brand New Day: blue sleeve between shoulder and glove.
-      addTube(arm, 20, movie ? (() => 'red') : ((y) => (y > 1.272 ? 'red' : (y > 0.838 ? 'blue' : 'red'))), 'suit', {});
-      addEllipsoid([s * 0.468, 0.765, 0.072], [0.044, 0.088, 0.036], 9, 20, 'red', 'suit');
-      addEllipsoid([s * 0.432, 0.797, 0.096], [0.021, 0.041, 0.023], 6, 12, 'red', 'suit');
+      addTube(arm, 28, movie ? (() => 'red') : ((y) => (y > 1.272 ? 'red' : (y > 0.838 ? 'blue' : 'red'))), 'suit', {});
+      // Glove: palm, four fingers and a thumb.
+      addEllipsoid([s * 0.468, 0.778, 0.072], [0.040, 0.060, 0.044], 10, 22, 'red', 'suit');
+      addEllipsoid([s * 0.436, 0.800, 0.094], [0.021, 0.041, 0.023], 6, 12, 'red', 'suit');
+      for (let i = 0; i < 4; i++) {
+        const fz = 0.072 + (-0.032 + i * 0.0215);
+        const len = i === 0 || i === 3 ? 0.054 : 0.064;
+        addTube([
+          { x: s * 0.462, y: 0.724, z: fz, r: 0.0125 },
+          { x: s * 0.458, y: 0.724 - len * 0.55, z: fz + 0.007, r: 0.012 },
+          { x: s * 0.448, y: 0.724 - len, z: fz + 0.019, r: 0.010 }
+        ], 10, 'red', 'suit', { capEnd: true });
+      }
       const leg = legNodes.map((n) => ({ x: s * n.x, y: n.y, z: n.z, r: n.r }));
-      addTube(leg, 20, (y) => (y > 0.30 ? 'blue' : 'red'), 'suit', {});
-      addEllipsoid([s * 0.136, 0.048, 0.072], [0.072, 0.050, 0.146], 9, 20, 'red', 'suit');
+      addTube(leg, 28, (y) => (y > 0.30 ? 'blue' : 'red'), 'suit', {});
+      addBoot(s);
     }
 
     // ---- Silver web-shooters on the outside of the forearms ----
@@ -1758,8 +1800,8 @@
       addLimbRing(armNodes, 0.849, s, 'seam', 'suit', 1.008, 18);
       for (const y of [0.836, 0.821]) addLimbRing(armNodes, y, s, 'web', 'suit', 1.010, 18);
       for (const y of [0.812, 0.762]) {
-        const t = (y - 0.765) / 0.088, k = Math.sqrt(Math.max(0.06, 1 - t * t));
-        const rx = 0.044 * k * 1.02, rz = 0.036 * k * 1.02, pts = [], normals = [];
+        const t = (y - 0.778) / 0.060, k = Math.sqrt(Math.max(0.06, 1 - t * t));
+        const rx = 0.040 * k * 1.03, rz = 0.044 * k * 1.03, pts = [], normals = [];
         for (let j = 0; j < 16; j++) {
           const a = (2 * Math.PI * j) / 16, c = Math.cos(a), s2 = Math.sin(a);
           pts.push([s * 0.468 + rx * c, y, 0.072 + rz * s2]);
@@ -1770,8 +1812,8 @@
       for (const dir of [1, -1]) {
         const pts = [], normals = [];
         for (let i = 0; i <= 8; i++) {
-          const y = 0.838 - (0.15 * i) / 8, t = (y - 0.765) / 0.088, k = Math.sqrt(Math.max(0.05, 1 - t * t));
-          pts.push([s * 0.468, y, 0.072 + dir * 0.036 * k * 1.018]);
+          const y = 0.834 - (0.15 * i) / 8, t = (y - 0.778) / 0.060, k = Math.sqrt(Math.max(0.05, 1 - t * t));
+          pts.push([s * 0.468, y, 0.072 + dir * 0.044 * k * 1.02]);
           normals.push([0, 0, dir]);
         }
         addLine(pts, normals, 'web', 'suit', {});
@@ -1799,42 +1841,42 @@
   // ---------------------------------------------------------------------------
   const HERO_MAT = {
     'iron-man': {
-      red:    { base: [178, 22, 28],   spec: 0.68, shin: 40, ambient: 0.36, rim: [255, 112, 96],  rimK: 0.44 },
-      gold:   { base: [208, 146, 28],  spec: 0.90, shin: 48, ambient: 0.42, rim: [255, 224, 140], rimK: 0.46 },
-      dark:   { base: [40, 44, 54],    spec: 0.50, shin: 32, ambient: 0.30, rim: [120, 140, 170], rimK: 0.35 },
-      silver: { base: [148, 156, 170], spec: 0.85, shin: 52, ambient: 0.38, rim: [200, 230, 255], rimK: 0.40 },
+      red:    { base: [160, 18, 24],   spec: 0.68, shin: 40, ambient: 0.30, rim: [255, 112, 96],  rimK: 0.44, metal: 0.82 },
+      gold:   { base: [196, 138, 40],  spec: 0.90, shin: 48, ambient: 0.34, rim: [255, 224, 140], rimK: 0.46, metal: 1.00 },
+      dark:   { base: [34, 38, 48],    spec: 0.50, shin: 32, ambient: 0.28, rim: [120, 140, 170], rimK: 0.35, metal: 0.55 },
+      silver: { base: [148, 156, 170], spec: 0.85, shin: 52, ambient: 0.34, rim: [200, 230, 255], rimK: 0.40, metal: 1.00 },
       emit:   { emit: [80, 220, 255],  spec: 0, shin: 1, ambient: 1, rim: [0, 0, 0], rimK: 0 },
       emitW:  { emit: [212, 247, 255], spec: 0, shin: 1, ambient: 1, rim: [0, 0, 0], rimK: 0 },
       eye:    { emit: [190, 245, 255], spec: 0, shin: 1, ambient: 1, rim: [0, 0, 0], rimK: 0 }
     },
     'black-panther': {
-      black:  { base: [24, 26, 36],    spec: 0.58, shin: 30, ambient: 0.34, rim: [104, 84, 196],  rimK: 0.46 },
-      purple: { base: [62, 40, 120],   spec: 0.60, shin: 32, ambient: 0.36, rim: [160, 130, 240], rimK: 0.45 },
-      silver: { base: [170, 176, 188], spec: 0.95, shin: 56, ambient: 0.38, rim: [210, 225, 255], rimK: 0.42 },
-      lens:   { base: [224, 234, 248], spec: 0.85, shin: 50, ambient: 0.60, rim: [150, 200, 255], rimK: 0.30 }
+      black:  { base: [22, 24, 34],    spec: 0.58, shin: 30, ambient: 0.30, rim: [104, 84, 196],  rimK: 0.46, metal: 0.72 },
+      purple: { base: [62, 40, 120],   spec: 0.60, shin: 32, ambient: 0.32, rim: [160, 130, 240], rimK: 0.45, metal: 0.70 },
+      silver: { base: [170, 176, 188], spec: 0.95, shin: 56, ambient: 0.34, rim: [210, 225, 255], rimK: 0.42, metal: 1.00 },
+      lens:   { base: [224, 234, 248], spec: 0.85, shin: 50, ambient: 0.60, rim: [150, 200, 255], rimK: 0.30, metal: 0.20 }
     },
     'flash': {
-      red:    { base: [198, 26, 30],   spec: 0.42, shin: 26, ambient: 0.36, rim: [255, 120, 100], rimK: 0.42 },
-      gold:   { base: [238, 180, 26],  spec: 0.80, shin: 44, ambient: 0.42, rim: [255, 235, 160], rimK: 0.42 },
-      white:  { base: [236, 232, 214], spec: 0.40, shin: 24, ambient: 0.55, rim: [255, 250, 230], rimK: 0.28 },
-      lens:   { base: [236, 240, 244], spec: 0.85, shin: 50, ambient: 0.62, rim: [160, 210, 255], rimK: 0.30 },
-      dark:   { base: [70, 16, 16],    spec: 0.30, shin: 24, ambient: 0.30, rim: [130, 60, 50],   rimK: 0.25 }
+      red:    { base: [176, 20, 26],   spec: 0.42, shin: 26, ambient: 0.34, rim: [255, 120, 100], rimK: 0.42, metal: 0.00 },
+      gold:   { base: [222, 164, 28],  spec: 0.80, shin: 44, ambient: 0.38, rim: [255, 235, 160], rimK: 0.42, metal: 0.45 },
+      white:  { base: [228, 224, 208], spec: 0.40, shin: 24, ambient: 0.52, rim: [255, 250, 230], rimK: 0.28, metal: 0.00 },
+      lens:   { base: [232, 236, 242], spec: 0.85, shin: 50, ambient: 0.60, rim: [160, 210, 255], rimK: 0.30, metal: 0.20 },
+      dark:   { base: [70, 16, 16],    spec: 0.30, shin: 24, ambient: 0.28, rim: [130, 60, 50],   rimK: 0.25, metal: 0.00 }
     },
     'reverse-flash': {
-      yellow: { base: [224, 170, 22],  spec: 0.46, shin: 28, ambient: 0.40, rim: [255, 230, 130], rimK: 0.42 },
-      red:    { base: [176, 20, 26],   spec: 0.48, shin: 28, ambient: 0.34, rim: [255, 104, 88],  rimK: 0.42 },
-      gold:   { base: [242, 194, 44],  spec: 0.85, shin: 46, ambient: 0.44, rim: [255, 238, 170], rimK: 0.42 },
+      yellow: { base: [204, 150, 22],  spec: 0.46, shin: 28, ambient: 0.36, rim: [255, 230, 130], rimK: 0.42, metal: 0.00 },
+      red:    { base: [160, 18, 24],   spec: 0.48, shin: 28, ambient: 0.32, rim: [255, 104, 88],  rimK: 0.42, metal: 0.05 },
+      gold:   { base: [232, 182, 44],  spec: 0.85, shin: 46, ambient: 0.40, rim: [255, 238, 170], rimK: 0.42, metal: 0.55 },
       eye:    { emit: [255, 86, 64],   spec: 0, shin: 1, ambient: 1, rim: [0, 0, 0], rimK: 0 },
-      dark:   { base: [64, 12, 14],    spec: 0.30, shin: 24, ambient: 0.30, rim: [120, 50, 50],   rimK: 0.25 }
+      dark:   { base: [64, 12, 14],    spec: 0.30, shin: 24, ambient: 0.28, rim: [120, 50, 50],   rimK: 0.25, metal: 0.00 }
     },
     'doctor-doom': {
-      green:  { base: [26, 96, 54],    spec: 0.22, shin: 16, ambient: 0.38, rim: [96, 214, 140],  rimK: 0.42 },
-      greenD: { base: [13, 62, 38],    spec: 0.12, shin: 14, ambient: 0.34, rim: [70, 180, 115],  rimK: 0.40 },
-      metal:  { base: [132, 140, 154], spec: 0.92, shin: 44, ambient: 0.38, rim: [206, 224, 248], rimK: 0.44 },
-      metalD: { base: [74, 82, 96],    spec: 0.60, shin: 34, ambient: 0.34, rim: [150, 168, 196], rimK: 0.40 },
-      mask:   { base: [162, 168, 178], spec: 0.95, shin: 48, ambient: 0.40, rim: [220, 235, 255], rimK: 0.46 },
-      brass:  { base: [186, 146, 62],  spec: 0.85, shin: 44, ambient: 0.40, rim: [255, 226, 150], rimK: 0.42 },
-      eye:    { base: [6, 8, 12],      spec: 0.20, shin: 20, ambient: 0.20, rim: [60, 70, 90],    rimK: 0.20 }
+      green:  { base: [26, 92, 52],    spec: 0.22, shin: 16, ambient: 0.36, rim: [96, 214, 140],  rimK: 0.42, metal: 0.00 },
+      greenD: { base: [13, 60, 36],    spec: 0.12, shin: 14, ambient: 0.32, rim: [70, 180, 115],  rimK: 0.40, metal: 0.00 },
+      metal:  { base: [132, 140, 154], spec: 0.92, shin: 44, ambient: 0.34, rim: [206, 224, 248], rimK: 0.44, metal: 1.00 },
+      metalD: { base: [74, 82, 96],    spec: 0.60, shin: 34, ambient: 0.30, rim: [150, 168, 196], rimK: 0.40, metal: 0.85 },
+      mask:   { base: [162, 168, 178], spec: 0.95, shin: 48, ambient: 0.36, rim: [220, 235, 255], rimK: 0.46, metal: 1.00 },
+      brass:  { base: [186, 146, 62],  spec: 0.85, shin: 44, ambient: 0.36, rim: [255, 226, 150], rimK: 0.42, metal: 0.95 },
+      eye:    { base: [6, 8, 12],      spec: 0.20, shin: 20, ambient: 0.20, rim: [60, 70, 90],    rimK: 0.20, metal: 0.30 }
     }
   };
   const HERO_LINE = {
@@ -1842,7 +1884,8 @@
     trim:      { core: 'rgba(38,26,76,0.90)', hl: 'rgba(196,170,255,0.62)', w: 0.0046, hw: 0.0018 },
     armorSeam: { core: 'rgba(22,28,38,0.85)', hl: 'rgba(232,240,255,0.46)', w: 0.0044, hw: 0.0016 },
     ridge:     { core: 'rgba(34,40,52,0.88)', hl: 'rgba(238,244,255,0.55)', w: 0.0052, hw: 0.0018 },
-    hoodTrim:  { core: 'rgba(120,84,16,0.90)', hl: 'rgba(255,226,150,0.66)', w: 0.0066, hw: 0.0022 }
+    hoodTrim:  { core: 'rgba(120,84,16,0.90)', hl: 'rgba(255,226,150,0.66)', w: 0.0066, hw: 0.0022 },
+    faceEdge:  { core: 'rgba(58,10,12,0.92)',   hl: 'rgba(255,214,170,0.50)', w: 0.0054, hw: 0.0018 }
   };
   // ---- Suit variants ----
   // Each hero keeps its first suit as the default. More suits are picked with the
@@ -2132,14 +2175,14 @@
     }
 
     const CFG = {
-      'iron-man':      { armX: 1.07, armR: 1.18, legX: 1.06, legR: 1.14, hand: [0.050, 0.094, 0.046], thumb: [0.024, 0.045, 0.026], footS: 1.08, bulk: [1.15, 1.09], neckR: 1.08 },
+      'iron-man':      { armX: 1.10, armR: 1.10, legX: 1.06, legR: 1.09, hand: [0.050, 0.094, 0.046], thumb: [0.024, 0.045, 0.026], footS: 1.08, bulk: [1.13, 1.08], neckR: 1.08 },
       'black-panther': { armX: 1.00, armR: 1.02, legX: 1.00, legR: 1.02, hand: [0.046, 0.090, 0.038], thumb: [0.022, 0.043, 0.024], footS: 1.02, bulk: null, neckR: 1.00 },
       'flash':         { armX: 1.00, armR: 1.00, legX: 1.00, legR: 1.00, hand: [0.044, 0.088, 0.036], thumb: [0.021, 0.041, 0.023], footS: 1.00, bulk: null, neckR: 1.00 },
       'reverse-flash': { armX: 1.00, armR: 1.00, legX: 1.00, legR: 1.00, hand: [0.044, 0.088, 0.036], thumb: [0.021, 0.041, 0.023], footS: 1.00, bulk: null, neckR: 1.00 },
-      'doctor-doom':   { armX: 1.10, armR: 1.16, legX: 1.07, legR: 1.14, hand: [0.050, 0.092, 0.044], thumb: [0.024, 0.044, 0.026], footS: 1.06, bulk: [1.11, 1.07], neckR: 0.96 }
+      'doctor-doom':   { armX: 1.10, armR: 1.10, legX: 1.07, legR: 1.09, hand: [0.050, 0.092, 0.044], thumb: [0.024, 0.044, 0.026], footS: 1.06, bulk: [1.10, 1.06], neckR: 0.96 }
     }[id];
     const HEAD = {
-      'iron-man':      { c: [0, 1.660, 0],     rx: 0.140, ry: 0.176, rz: 0.162, jaw: 0.10 },
+      'iron-man':      { c: [0, 1.660, 0],     rx: 0.140, ry: 0.176, rz: 0.160, jaw: 0.22 },
       'black-panther': { c: [0, 1.654, 0],     rx: 0.130, ry: 0.170, rz: 0.152, jaw: 0.16 },
       'flash':         { c: [0, 1.654, 0],     rx: 0.131, ry: 0.172, rz: 0.154, jaw: 0.20 },
       'reverse-flash': { c: [0, 1.654, 0],     rx: 0.131, ry: 0.172, rz: 0.154, jaw: 0.20 },
@@ -2180,13 +2223,13 @@
     }
 
     const ARM0 = [
-      { x: 0.264, y: 1.360, z: 0.000, r: 0.078 }, { x: 0.288, y: 1.337, z: 0.000, r: 0.094 },
-      { x: 0.316, y: 1.305, z: 0.000, r: 0.095 }, { x: 0.338, y: 1.270, z: 0.000, r: 0.086 },
-      { x: 0.354, y: 1.232, z: 0.002, r: 0.080 }, { x: 0.368, y: 1.170, z: 0.005, r: 0.078 },
-      { x: 0.382, y: 1.110, z: 0.009, r: 0.073 }, { x: 0.392, y: 1.070, z: 0.013, r: 0.067 },
-      { x: 0.404, y: 1.012, z: 0.021, r: 0.070 }, { x: 0.418, y: 0.955, z: 0.031, r: 0.065 },
-      { x: 0.432, y: 0.900, z: 0.042, r: 0.058 }, { x: 0.443, y: 0.850, z: 0.053, r: 0.051 },
-      { x: 0.453, y: 0.815, z: 0.062, r: 0.047 }
+      { x: 0.264, y: 1.360, z: 0.000, r: 0.074 }, { x: 0.288, y: 1.337, z: 0.000, r: 0.089 },
+      { x: 0.316, y: 1.305, z: 0.000, r: 0.089 }, { x: 0.338, y: 1.270, z: 0.000, r: 0.081 },
+      { x: 0.354, y: 1.232, z: 0.002, r: 0.077 }, { x: 0.368, y: 1.170, z: 0.005, r: 0.076 },
+      { x: 0.382, y: 1.110, z: 0.009, r: 0.072 }, { x: 0.392, y: 1.070, z: 0.013, r: 0.063 },
+      { x: 0.404, y: 1.012, z: 0.021, r: 0.075 }, { x: 0.418, y: 0.955, z: 0.031, r: 0.071 },
+      { x: 0.432, y: 0.900, z: 0.042, r: 0.064 }, { x: 0.443, y: 0.850, z: 0.053, r: 0.056 },
+      { x: 0.453, y: 0.815, z: 0.062, r: 0.051 }
     ];
     const LEG0 = [
       { x: 0.096, y: 0.830, z: 0.000, r: 0.108 }, { x: 0.102, y: 0.760, z: 0.003, r: 0.108 },
@@ -2218,7 +2261,7 @@
     const beltMat = id === 'iron-man' ? 'gold' : id === 'black-panther' ? (isKill ? 'black' : 'purple') : id === 'flash' ? 'gold' : id === 'reverse-flash' ? 'red' : 'brass';
 
     // ---- Torso, belt and neck ----
-    const torsoRows = addLoft(BODY, 44, () => torsoMat, suitPart);
+    const torsoRows = addLoft(BODY, 52, () => torsoMat, suitPart);
     addRingCap(torsoRows[0], BODY[0].y, false, torsoMat, suitPart);
     addRingCap(torsoRows[torsoRows.length - 1], BODY[BODY.length - 1].y, true, torsoMat, suitPart);
     addLoft([
@@ -2245,7 +2288,7 @@
     else if (id === 'flash') headMatFn = () => 'red';
     else if (id === 'reverse-flash') headMatFn = () => 'yellow';
     else if (id === 'doctor-doom') headMatFn = () => 'mask';
-    const HLON = 40, HLAT = 18, headRows = [], latMin = (-74 * Math.PI) / 180, latMax = (87 * Math.PI) / 180;
+    const HLON = 48, HLAT = 22, headRows = [], latMin = (-74 * Math.PI) / 180, latMax = (87 * Math.PI) / 180;
     for (let i = 0; i <= HLAT; i++) {
       const lat = latMin + ((latMax - latMin) * i) / HLAT, cl = Math.cos(lat), sl = Math.sin(lat);
       const tj = Math.max(0, (-lat - 0.22) / 1.05);
@@ -2274,7 +2317,7 @@
     // Iron Man: the gold face plate is a curved patch that follows the helmet, so its
     // outline is a smooth curve instead of a stair-step of red and gold tiles.
     if (id === 'iron-man') {
-      const MN = 36, FN = 5, fcy = 1.634, fa = 0.101, fb = 0.132;
+      const MN = 36, FN = 5, fcy = 1.638, fa = 0.094, fb = 0.126;
       const fz = (x, y) => headZ(x, y, 0.004);
       const fRef = (x, y, z) => [x, y - HC[1], z - HC[2]];
       const cIdx = vert([0, fcy, fz(0, fcy)]);
@@ -2305,6 +2348,16 @@
         }
         prevRow = row;
       }
+      // Dark seam around the gold face plate, so its shape reads clearly.
+      const edgePts = [];
+      for (let j = 0; j < MN; j++) {
+        const t = (2 * Math.PI * j) / MN, ct = Math.cos(t), st = Math.sin(t);
+        const uy = (st < 0 ? -1 : 1) * Math.pow(Math.abs(st), 0.72);
+        const ex = (ct < 0 ? -1 : 1) * Math.pow(Math.abs(ct), 0.72) * fa * (1 - 0.17 * Math.max(0, -uy));
+        const ey = fcy + fb * uy;
+        edgePts.push([ex, ey, fz(ex, ey) + 0.0035]);
+      }
+      addLine(edgePts, (p) => [p[0], p[1] - HC[1], p[2] - HC[2]], 'faceEdge', headPart, { closed: true });
     }
 
     // ---- Small helpers for details, rings and chest marks ----
@@ -2426,15 +2479,107 @@
       const idx = pts2.map((p) => vert([p[0], p[1], bodyZ(p[0], p[1], true, pad)]));
       for (let i = 0; i < idx.length; i++) addFaceIdx(ci, idx[i], idx[(i + 1) % idx.length], mat, part, [0, 0, 1], 0.05);
     }
+    // A raised plate on the chest or back. It sits just above the body shell, so
+    // its edge catches the light like a real armour plate.
+    function torsoPatch(pts2, mat, pad, part, front, bias) {
+      let gx = 0, gy = 0; pts2.forEach((p) => { gx += p[0]; gy += p[1]; }); gx /= pts2.length; gy /= pts2.length;
+      const ci = vert([gx, gy, bodyZ(gx, gy, front, pad + 0.003)]);
+      const idx = pts2.map((p) => vert([p[0], p[1], bodyZ(p[0], p[1], front, pad)]));
+      const ref = [0, 0, front ? 1 : -1];
+      for (let i = 0; i < idx.length; i++) {
+        addFaceIdx(ci, idx[i], idx[(i + 1) % idx.length], mat, part, ref, bias == null ? 0.02 : bias);
+        faces[faces.length - 1].nc = true;
+      }
+    }
+    // A curved panel that hugs one side of the torso, from y0 to y1.
+    function torsoFlank(side, ys, halfAng, mat, pad, part) {
+      const N = 9, rows = ys.map((y) => {
+        const s = bodyAt(y), row = [], a0 = side > 0 ? 0 : Math.PI;
+        for (let j = 0; j < N; j++) {
+          const a = a0 + (-1 + (2 * j) / (N - 1)) * halfAng;
+          row.push(vert([(s.rx + pad) * Math.cos(a), y, (s.rz + pad) * Math.sin(a)]));
+        }
+        return row;
+      });
+      for (let i = 0; i < rows.length - 1; i++) {
+        for (let j = 0; j < N - 1; j++) {
+          addQuad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j], mat, part, (cx, cy, cz) => [cx, 0, cz], 0.02);
+          faces[faces.length - 1].nc = true;
+          faces[faces.length - 2].nc = true;
+        }
+      }
+    }
+    // A hand: palm, four fingers and a thumb (instead of a plain mitten shape).
+    function addHand(s, mat, part) {
+      const hr = CFG.hand[1] / 0.094, hx = HX, hy = HY, hz = HZ;
+      addEllipsoid([s * hx, hy + 0.010, hz], [0.034 * hr, 0.052 * hr, 0.046 * hr], 10, 22, mat, part);
+      for (let i = 0; i < 4; i++) {
+        const fz = hz + (-0.034 + i * 0.0225) * hr;
+        const len = (i === 0 || i === 3 ? 0.058 : 0.068) * hr;
+        const r0 = 0.0125 * hr;
+        addTube([
+          { x: s * (hx - 0.006), y: hy - 0.030 * hr, z: fz, r: r0 },
+          { x: s * (hx - 0.009), y: hy - 0.030 * hr - len * 0.55, z: fz + 0.007, r: r0 * 0.95 },
+          { x: s * (hx - 0.018), y: hy - 0.030 * hr - len, z: fz + 0.020, r: r0 * 0.80 }
+        ], 10, mat, part, { capEnd: true });
+      }
+      addTube([
+        { x: s * (hx - 0.024), y: hy + 0.020, z: hz + 0.030 * hr, r: 0.016 * hr },
+        { x: s * (hx - 0.032), y: hy - 0.012 * hr, z: hz + 0.050 * hr, r: 0.014 * hr },
+        { x: s * (hx - 0.036), y: hy - 0.040 * hr, z: hz + 0.058 * hr, r: 0.011 * hr }
+      ], 10, mat, part, { capEnd: true });
+    }
+    // A shaped boot: heel, arch, flat sole and a tapered toe (instead of an egg).
+    function addBoot(s, mat, part) {
+      const cx = s * 0.136 * CFG.legX, k = CFG.footS;
+      const secs = [
+        { z: -0.078, hw: 0.034, yc: 0.062, hh: 0.050 },
+        { z: -0.052, hw: 0.056, yc: 0.055, hh: 0.058 },
+        { z: 0.000, hw: 0.067, yc: 0.050, hh: 0.057 },
+        { z: 0.055, hw: 0.072, yc: 0.042, hh: 0.048 },
+        { z: 0.115, hw: 0.074, yc: 0.034, hh: 0.040 },
+        { z: 0.165, hw: 0.068, yc: 0.028, hh: 0.032 },
+        { z: 0.200, hw: 0.052, yc: 0.024, hh: 0.025 },
+        { z: 0.222, hw: 0.024, yc: 0.021, hh: 0.014 }
+      ];
+      const N = 22, rows = secs.map((sec) => {
+        const row = [];
+        for (let j = 0; j < N; j++) {
+          const a = (2 * Math.PI * j) / N, ca = Math.cos(a), sa = Math.sin(a);
+          let y = sec.yc + sec.hh * (sa < 0 ? -Math.pow(-sa, 0.8) : sa);
+          if (y < 0.007) y = 0.007;
+          const x = cx + sec.hw * k * (ca < 0 ? -Math.pow(-ca, 0.85) : Math.pow(ca, 0.85));
+          row.push(vert([x, y, sec.z * k]));
+        }
+        return row;
+      });
+      for (let i = 0; i < rows.length - 1; i++) {
+        const zm = (secs[i].z + secs[i + 1].z) * 0.5, cy = (secs[i].yc + secs[i + 1].yc) * 0.5;
+        for (let j = 0; j < N; j++) {
+          const j2 = (j + 1) % N;
+          addQuad(rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j], mat, part, (qx, qy, qz) => [qx - cx, (qy - cy) * 0.7, qz / k - zm]);
+        }
+      }
+      for (const e of [0, rows.length - 1]) {
+        const c0 = vert([cx, secs[e].yc, secs[e].z * k]);
+        for (let j = 0; j < N; j++) addFaceIdx(c0, rows[e][j], rows[e][(j + 1) % N], mat, part, [0, 0, e === 0 ? -1 : 1]);
+      }
+    }
 
     // ---- Face and head details ----
     if (id === 'iron-man') {
       for (const s of [-1, 1]) {
         addTube([{ x: s * 0.132, y: 1.655, z: 0.006, r: 0.040 }, { x: s * 0.158, y: 1.655, z: 0.006, r: 0.034 }, { x: s * 0.168, y: 1.655, z: 0.006, r: 0.020 }], 18, 'gold', 'helmet', { capEnd: true });
-        addFrontFan(ovalFront(s, s * 0.058, 1.671, 0.040, 0.0115, 0.006, 0.007, 0.55, 16), 'dark', 'helmet');
-        addFrontFan(ovalFront(s, s * 0.058, 1.671, 0.033, 0.0068, 0.006, 0.011, 0.55, 16), 'eye', 'helmet');
+        addFrontFan(ovalFront(s, s * 0.056, 1.671, 0.043, 0.0125, 0.006, 0.007, 0.55, 16), 'dark', 'helmet');
+        addFrontFan(ovalFront(s, s * 0.056, 1.671, 0.035, 0.0074, 0.006, 0.011, 0.55, 16), 'eye', 'helmet');
       }
-      addFrontFan(ovalFront(1, 0, 1.548, 0.031, 0.0052, 0, 0.010, 0.5, 16), 'dark', 'helmet');
+      addFrontFan(ovalFront(1, 0, 1.548, 0.034, 0.0056, 0, 0.010, 0.5, 16), 'dark', 'helmet');
+      // Brow ridge and cheek seams on the red helmet.
+      headLine([[-0.062, 1.790], [0, 1.808], [0.062, 1.790]], 'panel');
+      headLine([[0, 1.808], [0, 1.834]], 'panel');
+      for (const s of [-1, 1]) {
+        headLine([[s * 0.104, 1.752], [s * 0.128, 1.700], [s * 0.122, 1.620], [s * 0.096, 1.552]], 'panel');
+      }
     } else if (id === 'black-panther') {
       for (const s of [-1, 1]) {
         addTube([{ x: s * 0.086, y: 1.756, z: -0.010, r: 0.048 }, { x: s * 0.106, y: 1.822, z: -0.016, r: 0.032 }, { x: s * 0.118, y: 1.878, z: -0.022, r: 0.006 }], 10, 'black', 'mask', { capEnd: true });
@@ -2476,25 +2621,64 @@
       chestDisc(0.876, 0.042, 'brass', 0.020, 'armor', 1);
     }
 
+    // ---- Armour plates that sit on the body shell ----
+    if (id === 'iron-man') {
+      // Gold flank panels under the arms.
+      for (const sd of [-1, 1]) {
+        torsoFlank(sd, [0.912, 0.955, 1.000, 1.050, 1.100, 1.145, 1.180], 0.50, 'gold', 0.004, 'armor');
+      }
+      // Raised chest plates (pecs) and six abdominal plates.
+      for (const s of [-1, 1]) {
+        torsoPatch([[s * 0.030, 1.392], [s * 0.095, 1.408], [s * 0.170, 1.392], [s * 0.205, 1.335], [s * 0.180, 1.285], [s * 0.095, 1.268], [s * 0.040, 1.282]], 'red', 0.009, 'armor', true);
+        torsoPatch([[s * 0.030, 1.392], [s * 0.095, 1.408], [s * 0.170, 1.392], [s * 0.190, 1.335], [s * 0.165, 1.290], [s * 0.095, 1.276], [s * 0.045, 1.288]], 'red', 0.008, 'armor', false);
+      }
+      for (const ab of [[1.130, 1.188], [1.066, 1.122], [1.004, 1.058]]) {
+        const ym = (ab[0] + ab[1]) / 2;
+        for (const s of [-1, 1]) {
+          torsoPatch([[s * 0.012, ab[0] + 0.006], [s * 0.046, ab[0] + 0.010], [s * 0.058, ym], [s * 0.046, ab[1] - 0.010], [s * 0.012, ab[1] - 0.006], [s * 0.008, ym]], 'red', 0.007, 'armor', true);
+        }
+      }
+      // Gold collar ring around the base of the neck.
+      addLoft([
+        { y: 1.448, rx: bodyAt(1.448).rx + 0.003, rz: bodyAt(1.448).rz + 0.003 },
+        { y: 1.458, rx: bodyAt(1.458).rx + 0.015, rz: bodyAt(1.458).rz + 0.014 },
+        { y: 1.480, rx: 0.118, rz: 0.098 },
+        { y: 1.494, rx: 0.106, rz: 0.090 }
+      ], 30, () => 'gold', 'armor');
+    } else if (id !== 'doctor-doom') {
+      // Cloth suits: soft chest muscles and trapezius under the fabric.
+      for (const s of [-1, 1]) {
+        addEllipsoid([s * 0.086, 1.302, 0.110], [0.092, 0.068, 0.056], 10, 22, torsoMat, suitPart);
+        addEllipsoid([s * 0.098, 1.408, 0.016], [0.104, 0.042, 0.066], 8, 18, torsoMat, suitPart);
+      }
+    }
+
     // ---- Arms, hands, legs and feet ----
     const armMat = id === 'iron-man' ? ((y) => (isMk42 ? (y > 1.135 ? 'red' : 'gold') : (y > 1.272 ? 'red' : (y > 1.135 ? 'gold' : 'red'))))
       : id === 'reverse-flash' ? ((y) => (y > 0.838 ? 'yellow' : 'red'))
       : id === 'doctor-doom' ? (() => 'metalD')
       : (id === 'black-panther' ? (isKill ? ((y) => (y > 0.875 ? 'purple' : 'black')) : (() => 'black')) : (() => 'red'));
-    const legMat = id === 'iron-man' ? ((y) => (isMk42 ? (y > 0.50 && y < 0.80 ? 'gold' : 'red') : (y > 0.58 && y < 0.78 ? 'gold' : 'red')))
+    const legMat = id === 'iron-man' ? ((y) => (isMk42 ? (y > 0.52 && y < 0.78 ? 'gold' : 'red') : (y > 0.60 && y < 0.765 ? 'gold' : 'red')))
       : id === 'reverse-flash' ? ((y) => (y > 0.30 ? 'yellow' : 'red'))
       : id === 'doctor-doom' ? (() => 'metal')
       : (id === 'black-panther' ? (isKill ? ((y) => (y > 0.30 ? 'purple' : 'black')) : (() => 'black')) : (() => 'red'));
     const handMat = id === 'iron-man' ? 'red' : id === 'black-panther' ? 'black' : id === 'doctor-doom' ? 'metal' : 'red';
 
     for (const s of [-1, 1]) {
-      addTube(sideLimb(armNodes, s), 20, armMat, suitPart, {});
-      addEllipsoid([s * HX, HY, HZ], CFG.hand, 9, 20, handMat, suitPart);
-      addEllipsoid([s * 0.432 * CFG.armX, 0.797, 0.096], CFG.thumb, 6, 12, handMat, suitPart);
-      addTube(sideLimb(legNodes, s), 20, legMat, suitPart, {});
-      addEllipsoid([s * 0.136 * CFG.legX, 0.048, 0.072], [0.072 * CFG.footS, 0.050 * CFG.footS, 0.146 * CFG.footS], 9, 20, handMat, suitPart);
-      if (id === 'iron-man' || id === 'doctor-doom') {
-        addEllipsoid([s * (id === 'iron-man' ? 0.322 : 0.318), id === 'iron-man' ? 1.352 : 1.368, 0], id === 'iron-man' ? [0.108, 0.084, 0.110] : [0.118, 0.088, 0.112], 8, 20, id === 'iron-man' ? 'red' : 'metal', 'armor');
+      addTube(sideLimb(armNodes, s), 28, armMat, suitPart, {});
+      addHand(s, handMat, suitPart);
+      addTube(sideLimb(legNodes, s), 28, legMat, suitPart, {});
+      addBoot(s, handMat, suitPart);
+      if (id === 'iron-man') {
+        // Two-layer shoulder plate: a rounded pauldron with a smaller cap on top.
+        addEllipsoid([s * 0.322, 1.348, 0.004], [0.090, 0.074, 0.100], 12, 28, 'red', 'armor');
+        addEllipsoid([s * 0.338, 1.388, 0.000], [0.064, 0.044, 0.080], 10, 24, 'red', 'armor');
+      } else if (id === 'doctor-doom') {
+        addEllipsoid([s * 0.318, 1.368, 0], [0.100, 0.078, 0.102], 10, 26, 'metal', 'armor');
+        addEllipsoid([s * 0.332, 1.404, 0], [0.070, 0.044, 0.082], 8, 22, 'metal', 'armor');
+      } else {
+        // Cloth suits: round shoulder caps and chest muscles under the cloth.
+        addEllipsoid([s * 0.300, 1.340, 0.000], [0.080, 0.070, 0.086], 10, 24, torsoMat, suitPart);
       }
       if (id === 'flash' || id === 'reverse-flash') {
         const q1 = nodeAt(armNodes, 0.868), q2 = nodeAt(armNodes, 0.838);
@@ -2547,15 +2731,14 @@
     }
     if (id === 'iron-man') {
       for (const s of [-1, 1]) {
-        const zf = HZ + CFG.hand[2], cyh = HY - 0.016;
-        plateDisc(s * HX, cyh, 0.038, 0.038, zf - 0.006, 'dark', 'repulsors', 22);
-        plateDisc(s * HX, cyh, 0.030, 0.030, zf - 0.002, 'emit', 'repulsors', 20);
-        plateDisc(s * HX, cyh, 0.015, 0.015, zf + 0.002, 'emitW', 'repulsors', 14);
-        const fx = s * 0.136 * CFG.legX, fry = 0.050 * CFG.footS, frz = 0.146 * CFG.footS;
-        const vy = 0.082, k = Math.sqrt(Math.max(0.05, 1 - Math.pow((vy - 0.048) / fry, 2))), vz = 0.072 + frz * k * 0.985;
-        plateDisc(fx, vy, 0.043, 0.017, vz + 0.003, 'dark', 'thrusters', 18);
-        plateDisc(fx, vy, 0.032, 0.010, vz + 0.006, 'emit', 'thrusters', 16);
-        plateDisc(fx, vy, 0.016, 0.0045, vz + 0.009, 'emitW', 'thrusters', 10);
+        const zf = HZ + 0.048, cyh = HY + 0.006;
+        plateDisc(s * HX, cyh, 0.038, 0.038, zf, 'dark', 'repulsors', 22);
+        plateDisc(s * HX, cyh, 0.030, 0.030, zf + 0.004, 'emit', 'repulsors', 20);
+        plateDisc(s * HX, cyh, 0.015, 0.015, zf + 0.008, 'emitW', 'repulsors', 14);
+        const fx = s * 0.136 * CFG.legX, vz = 0.228 * CFG.footS, vy = 0.022;
+        plateDisc(fx, vy, 0.022, 0.013, vz, 'dark', 'thrusters', 18);
+        plateDisc(fx, vy, 0.016, 0.008, vz + 0.003, 'emit', 'thrusters', 16);
+        plateDisc(fx, vy, 0.008, 0.004, vz + 0.006, 'emitW', 'thrusters', 10);
       }
     }
 
@@ -2581,45 +2764,59 @@
         { y: 0.360, w: 0.640, zb: -0.225, zf: 0.110 },
         { y: 0.150, w: 0.675, zb: -0.195, zf: 0.125 }
       ];
-      const CN = 12, grid = [];
+      // Smooth cloth: more rows and columns, and the inside of the cloak has its
+      // own vertices a little in front of the outside, so both sides shade smoothly.
+      const CN = 20, prof2 = [];
       for (let i = 0; i < prof.length; i++) {
-        const pr = prof[i], row = [];
+        prof2.push(prof[i]);
+        if (i < prof.length - 1) prof2.push({
+          y: (prof[i].y + prof[i + 1].y) / 2, w: (prof[i].w + prof[i + 1].w) / 2, zb: (prof[i].zb + prof[i + 1].zb) / 2, zf: (prof[i].zf + prof[i + 1].zf) / 2
+        });
+      }
+      const grid = [], gridIn = [];
+      for (let i = 0; i < prof2.length; i++) {
+        const pr = prof2[i], row = [], rowIn = [];
         for (let j = 0; j <= CN; j++) {
           const t = (j / CN) * 2 - 1;
-          const wave = i === prof.length - 1 ? -0.024 * Math.abs(Math.sin(t * Math.PI * 3)) : 0;
-          row.push(vert([t * pr.w, pr.y + wave, pr.zb + (pr.zf - pr.zb) * t * t]));
+          const wave = i === prof2.length - 1 ? -0.024 * Math.abs(Math.sin(t * Math.PI * 3)) : 0;
+          const x = t * pr.w, z = pr.zb + (pr.zf - pr.zb) * t * t;
+          row.push(vert([x, pr.y + wave, z]));
+          rowIn.push(vert([x * 0.985, pr.y + wave * 0.985, z + 0.006]));
         }
-        grid.push(row);
+        grid.push(row); gridIn.push(rowIn);
       }
       for (let i = 0; i < grid.length - 1; i++) {
         for (let j = 0; j < CN; j++) {
           addQuad(grid[i][j], grid[i][j + 1], grid[i + 1][j + 1], grid[i + 1][j], 'green', 'cloak', [0, 0, -1]);
-          addQuad(grid[i][j], grid[i][j + 1], grid[i + 1][j + 1], grid[i + 1][j], 'greenD', 'cloak', [0, 0, 1]);
+          addQuad(gridIn[i][j], gridIn[i][j + 1], gridIn[i + 1][j + 1], gridIn[i + 1][j], 'greenD', 'cloak', [0, 0, 1]);
         }
       }
 
       // Hood: open at the face, pointed at the top, gold trim at the opening.
       const hcH = [0, 1.650, -0.020], hrx = 0.188, hry = 0.220, hrz = 0.194;
-      const HN = 9, HM = 22, latT = (86 * Math.PI) / 180, latB = (-34 * Math.PI) / 180, hGrid = [];
+      const HN = 14, HM = 34, latT = (86 * Math.PI) / 180, latB = (-34 * Math.PI) / 180, hGrid = [], hGridIn = [];
       for (let i = 0; i <= HN; i++) {
         const lat = latT + ((latB - latT) * i) / HN, t = i / HN, cl = Math.cos(lat), sl = Math.sin(lat);
-        const open = 0.08 + (1.04 - 0.08) * Math.pow(t, 0.85), aL = Math.PI / 2 + open, aR = Math.PI / 2 - open + 2 * Math.PI, row = [];
+        const open = 0.08 + (1.04 - 0.08) * Math.pow(t, 0.85), aL = Math.PI / 2 + open, aR = Math.PI / 2 - open + 2 * Math.PI, row = [], rowIn = [];
         for (let j = 0; j <= HM; j++) {
           const a = aL + ((aR - aL) * j) / HM;
-          row.push(vert([hrx * cl * Math.cos(a), hcH[1] + hry * sl, hcH[2] + hrz * cl * Math.sin(a)]));
+          const hx0 = hrx * cl * Math.cos(a), hy0 = hry * sl, hz0 = hrz * cl * Math.sin(a);
+          row.push(vert([hx0, hcH[1] + hy0, hcH[2] + hz0]));
+          // Inner lining sits just inside the outer hood and has its own vertices.
+          rowIn.push(vert([hx0 * 0.955, hcH[1] + hy0 * 0.955, hcH[2] + hz0 * 0.955]));
         }
-        hGrid.push(row);
+        hGrid.push(row); hGridIn.push(rowIn);
       }
       for (let i = 0; i < HN; i++) {
         for (let j = 0; j < HM; j++) {
           addQuad(hGrid[i][j], hGrid[i][j + 1], hGrid[i + 1][j + 1], hGrid[i + 1][j], 'green', 'hood', (cx, cy, cz) => [cx, (cy - hcH[1]) * 0.5, cz - hcH[2]]);
-          addQuad(hGrid[i][j], hGrid[i][j + 1], hGrid[i + 1][j + 1], hGrid[i + 1][j], 'greenD', 'hood', (cx, cy, cz) => [-cx, -(cy - hcH[1]) * 0.5, -(cz - hcH[2])]);
+          addQuad(hGridIn[i][j], hGridIn[i][j + 1], hGridIn[i + 1][j + 1], hGridIn[i + 1][j], 'greenD', 'hood', (cx, cy, cz) => [-cx, -(cy - hcH[1]) * 0.5, -(cz - hcH[2])]);
         }
       }
-      const apex = vert([0, 1.900, -0.040]);
+      const apex = vert([0, 1.900, -0.040]), apexIn = vert([0, 1.888, -0.040]);
       for (let j = 0; j < HM; j++) {
         addFaceIdx(apex, hGrid[0][j], hGrid[0][j + 1], 'green', 'hood', [0, 1, 0]);
-        addFaceIdx(apex, hGrid[0][j], hGrid[0][j + 1], 'greenD', 'hood', [0, -1, 0]);
+        addFaceIdx(apexIn, hGridIn[0][j], hGridIn[0][j + 1], 'greenD', 'hood', [0, -1, 0]);
       }
       for (const jE of [0, HM]) {
         const pts = hGrid.map((row) => V[row[jE]]);
@@ -2631,19 +2828,28 @@
     if (id === 'iron-man') {
       const xh = bodyAt(1.150).rx * 0.96;
       for (const front of [true, false]) {
-        torsoLine([[-xh, 1.150], [-xh * 0.5, 1.150], [0, 1.150], [xh * 0.5, 1.150], [xh, 1.150]], front, 'panel', 'armor', 0.004);
-        for (const s of [-1, 1]) torsoLine([[s * 0.105, 1.365], [s * 0.105, 1.270], [s * 0.105, 1.150]], front, 'panel', 'armor', 0.004);
+        torsoLine([[-xh, 1.150], [-xh * 0.5, 1.150], [0, 1.150], [xh * 0.5, 1.150], [xh, 1.150]], front, 'panel', 'armor', 0.012);
+        for (const s of [-1, 1]) {
+          torsoLine([[s * 0.105, 1.365], [s * 0.105, 1.270], [s * 0.105, 1.190]], front, 'panel', 'armor', 0.013);
+          torsoLine([[s * 0.072, 1.250], [s * 0.092, 1.190], [s * 0.070, 1.000]], front, 'panel', 'armor', 0.013);
+        }
+        torsoLine([[-0.150, 1.250], [-0.140, 1.150], [-0.105, 1.000]], front, 'panel', 'armor', 0.012);
+        torsoLine([[0.150, 1.250], [0.140, 1.150], [0.105, 1.000]], front, 'panel', 'armor', 0.012);
       }
       for (const s of [-1, 1]) {
-        limbRing(armNodes, 1.075, s, 'panel', 'armor', 1.008, 18);
-        limbRing(legNodes, 0.515, s, 'panel', 'armor', 1.008, 18);
-        limbRing(legNodes, 0.303, s, 'panel', 'armor', 1.008, 18);
+        limbRing(armNodes, 1.250, s, 'panel', 'armor', 1.008, 24);
+        limbRing(armNodes, 1.075, s, 'panel', 'armor', 1.008, 24);
+        limbRing(armNodes, 0.862, s, 'panel', 'armor', 1.008, 24);
+        limbRing(legNodes, 0.640, s, 'panel', 'armor', 1.008, 24);
+        limbRing(legNodes, 0.515, s, 'panel', 'armor', 1.008, 24);
+        limbRing(legNodes, 0.440, s, 'panel', 'armor', 1.008, 24);
+        limbRing(legNodes, 0.303, s, 'panel', 'armor', 1.008, 24);
       }
     } else if (id === 'black-panther') {
       torsoRing(0.845, 0.016, 'trim', 'suit');
       torsoRing(0.905, 0.016, 'trim', 'suit');
       for (const s of [-1, 1]) {
-        torsoLine([[s * 0.125, 1.350], [s * 0.125, 1.240], [s * 0.125, 1.120], [s * 0.125, 1.000], [s * 0.125, 0.925]], true, 'trim', 'suit', 0.004);
+        torsoLine([[s * 0.125, 1.350], [s * 0.125, 1.240], [s * 0.125, 1.120], [s * 0.125, 1.000], [s * 0.125, 0.925]], true, 'trim', 'suit', 0.014);
         limbRing(armNodes, 0.842, s, 'trim', 'suit', 1.008, 18);
         limbRing(legNodes, 0.305, s, 'trim', 'suit', 1.008, 18);
         for (const ang of [0, Math.PI]) {
@@ -4309,6 +4515,8 @@
     // Key light stays at the upper left of the screen, so highlights move over the suit as it turns.
     const LX = -0.36, LY = 0.55, LZ = 0.75;
     const HX = -0.192, HY = 0.294, HZ = 0.936;
+    // Key softbox and cool strip light as seen in the mirror-like shine of metal.
+    const KX = -0.46, KY = 0.60, KZ = 0.62;
     const cTmp = [0, 0, 0], cA = [0, 0, 0], cB = [0, 0, 0], cC = [0, 0, 0];
     function lit(m, x1, y2, z2, out) {
       if (m.emit) {
@@ -4320,17 +4528,44 @@
       }
       const diff = Math.max(0, x1 * LX + y2 * LY + z2 * LZ);
       // A cool fill light from the right keeps the dark side readable.
-      const fill = Math.max(0, x1 * 0.62 - y2 * 0.28 + z2 * 0.5) * 0.24;
-      let spec = 0;
+      const fill = Math.max(0, x1 * 0.55 - y2 * 0.25 + z2 * 0.62) * 0.28;
+      const nz = Math.max(0, z2);
+      // Mirror direction of this point, then a small studio in the dark:
+      // cool sky above, a dark horizon, teal floor light below, a big warm
+      // softbox above-left and a thin cool strip on the right.
+      const rx = 2 * nz * x1, ry = 2 * nz * y2, rz = 2 * nz * z2 - 1;
+      let er, eg, eb;
+      if (ry > 0) { const k = Math.pow(ry, 0.7); er = 26 + 96 * k; eg = 42 + 116 * k; eb = 62 + 128 * k; }
+      else { const k = Math.pow(-ry, 0.6); er = 26 - 10 * k; eg = 42 - 6 * k; eb = 62 + 14 * k; }
+      const kd = Math.max(0, rx * KX + ry * KY + rz * KZ);
+      const kd2 = kd * kd, kd4 = kd2 * kd2;
+      const box = kd4 * kd2 * kd * 1.15 + Math.pow(kd, 46) * 2.1;
+      er += 255 * box; eg += 246 * box; eb += 232 * box;
+      const sd = Math.max(0, rx * 0.80 + ry * 0.12 + rz * 0.58);
+      const strip = Math.pow(sd, 26) * 0.85;
+      er += 110 * strip; eg += 175 * strip; eb += 255 * strip;
+      const metal = m.metal || 0;
+      const fres = Math.pow(1 - Math.min(1, nz), 3.0);
+      const light = m.ambient + 0.80 * diff + fill;
+      let r = m.base[0] * light, g = m.base[1] * light, b = m.base[2] * light;
       if (m.spec > 0) {
         const h = Math.max(0, x1 * HX + y2 * HY + z2 * HZ);
-        spec = Math.pow(h, m.shin) * m.spec;
+        const s = Math.pow(h, m.shin) * m.spec;
+        r += 255 * s; g += 255 * s; b += 255 * s;
       }
-      const fres = Math.pow(1 - Math.min(1, z2), 2.2) * m.rimK * 1.2;
-      const light = m.ambient + 0.82 * diff + fill;
-      out[0] = Math.round(tone(m.base[0] * light + 255 * spec + m.rim[0] * fres));
-      out[1] = Math.round(tone(m.base[1] * light + 255 * spec + m.rim[1] * fres));
-      out[2] = Math.round(tone(m.base[2] * light + 255 * spec + m.rim[2] * fres));
+      const rs = fres * m.rimK;
+      r += m.rim[0] * rs; g += m.rim[1] * rs; b += m.rim[2] * rs;
+      if (metal > 0) {
+        // Metal and gloss paint mirror the studio, tinted by the suit colour.
+        const tr = 0.22 + 0.78 * m.base[0] / 255, tg = 0.22 + 0.78 * m.base[1] / 255, tb = 0.22 + 0.78 * m.base[2] / 255;
+        const k = metal * 0.80, stay = 1 - 0.5 * metal;
+        r = r * stay + er * tr * k;
+        g = g * stay + eg * tg * k;
+        b = b * stay + eb * tb * k;
+      }
+      out[0] = Math.round(tone(r));
+      out[1] = Math.round(tone(g));
+      out[2] = Math.round(tone(b));
     }
     function shade(mat, x1, y2, z2) {
       lit(MAT[mat], x1, y2, z2, cTmp);
