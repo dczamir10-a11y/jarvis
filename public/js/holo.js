@@ -3275,7 +3275,7 @@
     // Palm repulsor: a glowing ring in the middle of the palm.
     const pxm = (armPts[0].x + armPts[5].x + armPts[9].x + armPts[13].x + armPts[17].x) / 5;
     const pym = (armPts[0].y + armPts[5].y + armPts[9].y + armPts[13].y + armPts[17].y) / 5;
-    const pr = hand * 0.36;
+    const pr = hand * 0.27;
     const rg = ctx.createRadialGradient(pxm, pym, 0, pxm, pym, pr * 1.7);
     rg.addColorStop(0, 'rgba(255,255,255,0.9)');
     rg.addColorStop(0.32, pal.glow);

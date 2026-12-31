@@ -3717,7 +3717,7 @@
       || (holoOpen && /\b(?:it|this|that|them)\b/.test(norm));
     const projectVerb = /^(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?project\b/.test(norm);
     if (!arCue || (!leadCue && !handPlace && !andProject && !/\b(?:mode|view|projection)\b/.test(norm))) {
-      if (!(leadCue && handPlace && designWord) && !(handPlace && andProject && designWord) && !(projectVerb && designWord) && !(armPlace && designWord)) return null;
+      if (!(leadCue && handPlace && designWord) && !(handPlace && andProject && designWord) && !(projectVerb && designWord) && !(armPlace && designWord) && !(leadCue && armPlace)) return null;
     }
     const t = holoTarget(norm);
     return { kind: 'ar', holo: t.holo, part: t.part, arm: armPlace };
