@@ -2650,7 +2650,7 @@
         '<div class="holo-actions">' +
           '<button id="holo-ar" type="button" aria-pressed="false">Project on camera</button>' +
           '<button id="holo-arfollow" type="button" aria-pressed="false" hidden>Follow my hand</button>' +
-          '<button id="holo-arm" type="button" aria-pressed="false">Suit on my arm</button>' +
+          '<button id="holo-arm" type="button" aria-pressed="false">Boredom mode</button>' +
           '<button id="holo-hand" type="button" aria-pressed="false">Hand control</button>' +
           '<button id="holo-reset" type="button">Reset view</button>' +
           '<button id="holo-dl" type="button" class="holo-primary">Download .stl</button>' +
@@ -2872,9 +2872,14 @@
     }
     if (arArmBtn) {
       arArmBtn.setAttribute('aria-pressed', armOn ? 'true' : 'false');
-      arArmBtn.textContent = armOn ? 'Stop arm suit' : 'Suit on my arm';
+      arArmBtn.textContent = armOn ? 'Stop boredom mode' : 'Boredom mode';
       arArmBtn.classList.toggle('on', armOn);
     }
+    if (subEl) subEl.textContent = subLabel();
+  }
+
+  function subLabel() {
+    return (current.custom ? 'NEW DESIGN · ' : armOn ? 'BOREDOM MODE · ' : 'HOLOGRAM FILE · ') + current.name.toUpperCase();
   }
 
   function stopArFollow(silent) {
@@ -3047,7 +3052,7 @@
   }
 
   function armInfo() {
-    return 'Arm suit on. Move your arm: the suit follows it.';
+    return 'Boredom mode on. Move your arm: the suit follows it.';
   }
 
   function stopArm(silent) {
@@ -3089,7 +3094,7 @@
       video: arVideo,
       stream: arStream,
       mirror: arMirror,
-      hint: 'Move your arm: the suit follows it',
+      hint: 'Boredom mode: move your arm, the suit follows it',
       onState: (text) => { if (armOn && arOn) arHint(text); },
       onHand: (hand) => {
         if (!armOn || !arOn) return;
@@ -3449,7 +3454,7 @@
     current = findHero(heroId);
     selected = current.parts.some((p) => p.id === partId) ? partId : null;
     yaw = -0.5; pitch = 0.08; zoom = 1; autoSpin = true;
-    if (subEl) subEl.textContent = (current.custom ? 'NEW DESIGN · ' : 'HOLOGRAM FILE · ') + current.name.toUpperCase();
+    if (subEl) subEl.textContent = subLabel();
     if (dlBtn) dlBtn.hidden = Boolean(current.custom);
     if (heroEls) {
       heroEls.querySelectorAll('button[data-hero]').forEach((b) => {

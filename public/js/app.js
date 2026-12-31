@@ -2260,6 +2260,19 @@
       if (intent.kind === 'lock') { handleLockIntent(intent); return; }
       if (intent.kind === 'call') { callMyPhone(); return; }
       if (intent.kind === 'make-app' || intent.kind === 'list-apps') { handleAppIntent(intent); return; }
+      if (intent.kind === 'boredom') {
+        // Boredom mode: open the hologram and start the suit on your arm.
+        if (!window.JarvisHolo) { localSay(turn, text, `I cannot start boredom mode right now${addr()}.`); return; }
+        openHoloView('iron-man', null, true, true);
+        localSay(turn, text, `Boredom mode${addr()}. Show your arm to the camera: the suit follows it.`);
+        return;
+      }
+      if (intent.kind === 'boredom-off') {
+        const wasOn = Boolean(window.JarvisHolo && window.JarvisHolo.isArm && window.JarvisHolo.isArm());
+        if (wasOn && window.JarvisHolo.arm) window.JarvisHolo.arm(false);
+        localSay(turn, text, wasOn ? `Boredom mode off${addr()}.` : `Boredom mode is not on${addr()}.`);
+        return;
+      }
       if (intent.kind === 'holo') {
         const info = window.JarvisHolo && window.JarvisHolo.heroInfo ? window.JarvisHolo.heroInfo(intent.holo) : null;
         const heroName = info && info.name ? info.name : 'the hologram';
@@ -2279,7 +2292,7 @@
           } else {
             openHoloView(intent.holo || 'iron-man', intent.part, true, true);
           }
-          localSay(turn, text, `Arming ${heroName} on your arm${addr()}. Move your arm to move the suit.`);
+          localSay(turn, text, `Boredom mode: putting ${heroName} on your arm${addr()}. Move your arm to move the suit.`);
           return;
         }
         if (holoOpen && !intent.holo && !intent.part) {
@@ -3786,8 +3799,21 @@
     return null;
   }
 
+  // Boredom mode: "boredom mode", "bored mode", "I'm bored", "boredom".
+  // It opens the hologram and puts the suit on your arm (see parseAr for the arm suit).
+  function parseBoredom(text) {
+    let norm = String(text || '').toLowerCase().replace(/[\u2019]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    if (!norm || norm.length > 50) return null;
+    if (/^(?:stop|turn off|switch off|end|exit|close|deactivate)\s+(?:the\s+)?(?:boredom|bored)(?:\s+mode)?$/.test(norm)) return { kind: 'boredom-off' };
+    if (/^(?:boredom|bored|bordem)\s+mode$/.test(norm)) return { kind: 'boredom' };
+    if (/^(?:start|turn on|open|activate|enable|launch|do|put on|give me)\s+(?:the\s+)?(?:boredom|bored|bordem)(?:\s+mode)?$/.test(norm)) return { kind: 'boredom' };
+    if (/^(?:boredom|i'?m\s+bored|i\s+am\s+bored|i'?m\s+so\s+bored|so\s+bored|bored|bore\s+me|entertain\s+me)$/.test(norm)) return { kind: 'boredom' };
+    return null;
+  }
+
   function parseLocalIntent(text) {
-    return parseDeck(text) || parseHud(text) || parseFullscreen(text) || parseLock(text) || parseBriefing(text) || parseCommitments(text) || parseContract(text) || parseSnapchat(text) || parseAr(text) || parseCamera(text) || parseReminder(text) || parseTimer(text) || parseMusic(text) || parseDesign(text) || parseMakeApp(text) || parseHolo(text) || parseHelpAnswer(text) || parseDesktop(text) || parseOpenSite(text) || parseCallPhone(text) || parseQuickAnswer(text) || null;
+    return parseDeck(text) || parseHud(text) || parseFullscreen(text) || parseLock(text) || parseBriefing(text) || parseCommitments(text) || parseContract(text) || parseSnapchat(text) || parseBoredom(text) || parseAr(text) || parseCamera(text) || parseReminder(text) || parseTimer(text) || parseMusic(text) || parseDesign(text) || parseMakeApp(text) || parseHolo(text) || parseHelpAnswer(text) || parseDesktop(text) || parseOpenSite(text) || parseCallPhone(text) || parseQuickAnswer(text) || null;
   }
 
   // Snapchat reply from a screenshot: "reply to my snapchat message".
