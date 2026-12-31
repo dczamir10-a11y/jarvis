@@ -2276,8 +2276,13 @@
       if (intent.kind === 'holo') {
         const info = window.JarvisHolo && window.JarvisHolo.heroInfo ? window.JarvisHolo.heroInfo(intent.holo) : null;
         const heroName = info && info.name ? info.name : 'the hologram';
-        openHoloView(intent.holo, intent.part);
-        localSay(turn, text, intent.part ? `Bringing up ${heroName}: ${intent.part}${addr()}.` : `Bringing up ${heroName}${addr()}.`);
+        let suitName = '';
+        if (intent.suit && window.JarvisHolo && window.JarvisHolo.suits) {
+          const hit = window.JarvisHolo.suits(intent.holo).find((s) => s.id === intent.suit);
+          if (hit) suitName = hit.name;
+        }
+        openHoloView(intent.holo, intent.part, false, false, intent.suit);
+        localSay(turn, text, suitName ? `Bringing up ${heroName}, ${suitName}${addr()}.` : (intent.part ? `Bringing up ${heroName}: ${intent.part}${addr()}.` : `Bringing up ${heroName}${addr()}.`));
         return;
       }
       if (intent.kind === 'ar') {
@@ -2290,7 +2295,7 @@
           if (holoOpen && !intent.holo) {
             if (window.JarvisHolo.arm) window.JarvisHolo.arm(true);
           } else {
-            openHoloView(intent.holo || 'iron-man', intent.part, true, true);
+            openHoloView(intent.holo || 'iron-man', intent.part, true, true, intent.suit);
           }
           localSay(turn, text, `Boredom mode: putting ${heroName} on your arm${addr()}. Move your arm to move the suit.`);
           return;
@@ -2299,7 +2304,7 @@
           if (window.JarvisHolo.project) window.JarvisHolo.project(true);
           localSay(turn, text, `Projecting the hologram on the camera${addr()}. Drag it onto your hand.`);
         } else {
-          openHoloView(intent.holo || 'iron-man', intent.part, true);
+          openHoloView(intent.holo || 'iron-man', intent.part, true, false, intent.suit);
           localSay(turn, text, `Projecting ${heroName} on the camera${addr()}. Drag it onto your hand.`);
         }
         return;
@@ -3670,6 +3675,32 @@
     ['suit', 'suit'], ['armou?r', 'armor'], ['emblem', 'emblem'], ['ring', 'ring'], ['belt', 'belt'], ['claws?', 'claws'],
     ['cloak', 'cloak'], ['gauntlets?', 'gauntlets'], ['thrusters?', 'thrusters'], ['repulsors?', 'repulsors'], ['shooters?', 'shooter']
   ];
+  // Suit names for the voice and typed commands: "Iron Man Mark 50", "War Machine",
+  // "Killmonger", "Black Panther upgraded", "Reverse Flash New 52", "TV Reverse Flash".
+  const HOLO_SUITS = [
+    { hero: 'iron-man', re: 'mark\\s*(?:3|iii)(?![0-9a-z])', suit: 'mk3' },
+    { hero: 'iron-man', re: 'mark\\s*(?:42|xlii)(?![0-9a-z])', suit: 'mk42' },
+    { hero: 'iron-man', re: 'mark\\s*(?:50|l)(?![0-9a-z])', suit: 'mk50' },
+    { hero: 'iron-man', re: 'war\\s*machine(?![a-z])', suit: 'war-machine' },
+    { hero: 'black-panther', re: 'killmonger|gold(?:en)?\\s+(?:suit|panther|armou?r)(?![a-z])', suit: 'killmonger' },
+    { hero: 'black-panther', re: 'upgraded(?:\\s+suit)?(?![a-z])', suit: 'upgraded' },
+    { hero: 'reverse-flash', re: 'new\\s*52(?![0-9])', suit: 'new52' },
+    { hero: 'reverse-flash', re: '(?:tv\\s+(?:series|show)|tv(?![a-z])|television)', suit: 'tv' },
+    { hero: 'spider-man', re: 'brand\\s*new\\s*day(?![a-z])', suit: 'brand-new-day' },
+    { hero: 'spider-man', re: '(?:movie|film)\\s+suit(?![a-z])', suit: 'movie' }
+  ];
+  // Find a suit name in a phrase and remove it, so the rest reads like a normal
+  // hologram command ("show me Iron Man Mark 50" -> "show me Iron Man").
+  function holoSuitMatch(norm) {
+    const s = String(norm || '');
+    for (const e of HOLO_SUITS) {
+      const m = s.match(new RegExp('(?:^|\\b)(?:' + e.re + ')', 'i'));
+      if (!m) continue;
+      const text = (s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim();
+      return { hero: e.hero, suit: e.suit, text: text };
+    }
+    return null;
+  }
 
   // Find a named hero and a named part in a clean, lower-case sentence.
   function holoTarget(norm) {
@@ -3691,22 +3722,32 @@
     norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:jarvis[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
     if (!norm || norm.length > 90) return null;
     if (!/^(?:(?:can|could|would)\s+you\s+)?(?:pull up|bring up|put up|open|show me|show|display|load|give me|a hologram of|hologram of)\b/.test(norm)) return null;
+    const sm = holoSuitMatch(norm);
+    const base = sm ? sm.text : norm;
     const HEAD_OK = /^(?:can|could|would|you|we|please|pull|up|put|bring|open|show|me|display|load|give|a|an|the|my|your|hologram|holo|file|files|model|everything|all|info|information|record|records|detail|details|have|on|about|of|for|to|arc|reactor|helmet|mask|cowl|suit|armou?r|emblem|ring|belt|claws?|cloak|gauntlets?|thrusters?|repulsors?|shooters?|web)$/;
     const TAIL_OK = /^(?:hologram|holo|file|model|records?|info|information|details?|please|now|sir|jarvis|the|of|a|an|my|your|arc|reactor|helmet|mask|cowl|suit|armou?r|emblem|ring|belt|claws?|cloak|gauntlets?|thrusters?|repulsors?|shooters?|web)$/;
     for (const [hre, id] of HOLO_HEROES) {
-      const m = norm.match(new RegExp('(?:^|\\b)(?:' + hre + ')(?:\\b|$)'));
+      const m = base.match(new RegExp('(?:^|\\b)(?:' + hre + ')(?:\\b|$)'));
       if (!m) continue;
-      const head = norm.slice(0, m.index);
+      const head = base.slice(0, m.index);
       const headWords = head.replace(/[^a-z]+/g, ' ').trim().split(/\s+/).filter(Boolean);
       if (headWords.some((w) => !HEAD_OK.test(w))) return null;
-      const tail = norm.slice(m.index + m[0].length);
+      const tail = base.slice(m.index + m[0].length);
       const tailWords = tail.replace(/[^a-z]+/g, ' ').trim().split(/\s+/).filter(Boolean);
       if (tailWords.some((w) => !TAIL_OK.test(w))) return null;
       let part = null;
       for (const [pre, pid] of HOLO_PARTS) {
-        if (new RegExp('(?:^|\\b)' + pre + '(?:\\b|$)').test(norm)) { part = pid; break; }
+        if (new RegExp('(?:^|\\b)' + pre + '(?:\\b|$)').test(base)) { part = pid; break; }
       }
-      return { kind: 'holo', holo: id, part: part };
+      return { kind: 'holo', holo: id, part: part, suit: (sm && (!sm.hero || sm.hero === id)) ? sm.suit : null };
+    }
+    // A suit name can stand alone: "show me War Machine", "show me the movie suit".
+    if (sm && sm.hero) {
+      let part = null;
+      for (const [pre, pid] of HOLO_PARTS) {
+        if (new RegExp('(?:^|\\b)' + pre + '(?:\\b|$)').test(base)) { part = pid; break; }
+      }
+      return { kind: 'holo', holo: sm.hero, part: part, suit: sm.suit };
     }
     return null;
   }
@@ -3726,14 +3767,16 @@
     const leadCue = /^(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:project|add|put|place|stick|set|show|display|open|start|turn on|bring up|pull up|launch|switch to|go to|enter)\b/.test(norm);
     const andProject = /\b(?:and|then)\s+project\b/.test(norm);
     const holoOpen = Boolean(window.JarvisHolo && window.JarvisHolo.isOpen && window.JarvisHolo.isOpen());
+    const sm = holoSuitMatch(norm);
     const designWord = /\b(?:project\w*|holo(?:gram)?|suit|armou?r|design|hero|camera|repulsor\w*|gauntlets?|shooters?|claws?|emblem|helmet|mask|cowl|reactor|ring|belt|cloak|hood|thrusters?)\b/.test(norm)
+      || Boolean(sm)
       || (holoOpen && /\b(?:it|this|that|them)\b/.test(norm));
     const projectVerb = /^(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?project\b/.test(norm);
     if (!arCue || (!leadCue && !handPlace && !andProject && !/\b(?:mode|view|projection)\b/.test(norm))) {
       if (!(leadCue && handPlace && designWord) && !(handPlace && andProject && designWord) && !(projectVerb && designWord) && !(armPlace && designWord) && !(leadCue && armPlace)) return null;
     }
-    const t = holoTarget(norm);
-    return { kind: 'ar', holo: t.holo, part: t.part, arm: armPlace };
+    const t = holoTarget(sm ? sm.text : norm);
+    return { kind: 'ar', holo: t.holo, part: t.part, arm: armPlace, suit: (sm && (!sm.hero || !t.holo || sm.hero === t.holo)) ? sm.suit : null };
   }
 
   // Everyday weather questions: "what's the weather", "weather in London tomorrow",
@@ -3873,11 +3916,15 @@
     return false;
   }
 
-  function openHoloView(hero, part, project, arm) {
+  function openHoloView(hero, part, project, arm, suit) {
     if (!window.JarvisHolo) return;
     closePanels();
     hideAppCard();
-    window.JarvisHolo.open(hero || 'spider-man', part && part !== 'all' ? part : null, project ? { ar: true, arm: Boolean(arm) } : null);
+    const opts = {};
+    if (project) { opts.ar = true; opts.arm = Boolean(arm); }
+    if (suit) opts.suit = suit;
+    const hasOpts = opts.ar || opts.suit;
+    window.JarvisHolo.open(hero || 'spider-man', part && part !== 'all' ? part : null, hasOpts ? opts : null);
   }
 
   // Suit-part and formula questions ("what battery do I need for a 12 volt motor").

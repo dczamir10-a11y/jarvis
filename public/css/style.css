@@ -1896,6 +1896,32 @@ body {
 }
 #holo .holo-heroes button .holo-dot { width: 7px; height: 7px; }
 #holo .holo-heroes button.on { background: rgba(60, 140, 210, 0.75); border-color: rgba(150, 230, 255, 0.8); color: #f2fbff; font-weight: 600; }
+/* Suit picker: its own row under the character tabs, only for heroes with more than one suit. */
+#holo .holo-suits {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 0 2px 2px;
+  flex: 1 0 100%;
+  order: 4;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+#holo .holo-suits[hidden] { display: none; }
+#holo .holo-suits::-webkit-scrollbar { display: none; }
+#holo .holo-suits button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  min-height: 32px;
+  font-size: 12px;
+  border-radius: 8px;
+  background: rgba(14, 34, 60, 0.6);
+  border-color: rgba(120, 180, 255, 0.28);
+  color: #bfe0ff;
+}
+#holo .holo-suits button.on { background: #63c8ff; border-color: #8fe0ff; color: #03101f; font-weight: 600; }
 #holo button.on { background: #63c8ff; border-color: #8fe0ff; color: #03101f; font-weight: 600; }
 #holo button {
   font-family: var(--font);
@@ -2090,7 +2116,7 @@ body {
 }
 
 @media (min-width: 1000px) {
-  #holo .holo-head { flex-wrap: nowrap; }
+  #holo .holo-head { flex-wrap: wrap; }
   #holo .holo-heroes {
     order: 2;
     flex: 1 1 auto;
@@ -2100,6 +2126,8 @@ body {
     padding: 0;
   }
   #holo .holo-head-btns { order: 3; margin-left: 0; }
+  /* The suit picker gets its own centered row on wide screens. */
+  #holo .holo-suits { order: 4; flex: 1 0 100%; justify-content: center; padding-top: 2px; }
   #holo .holo-foot {
     position: absolute;
     right: 14px;
@@ -2120,7 +2148,8 @@ body {
   #holo .holo-parts button { width: 100%; text-align: left; padding: 8px 12px; }
   #holo .holo-actions { flex-direction: column; gap: 6px; }
   #holo .holo-actions button { width: 100%; padding: 9px 10px; line-height: 1.2; }
-  #holo .holo-info { top: 10px; right: 14px; max-width: 330px; }
+  /* Leave room for the right-hand parts panel so the hint and suit note stay readable. */
+  #holo .holo-info { top: 10px; right: 232px; max-width: 330px; }
 }
 
 @media (max-width: 640px) {

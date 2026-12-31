@@ -1264,18 +1264,18 @@
   // This makes the suit look like cloth and muscle, not wire.
   // ---------------------------------------------------------------------------
   const SPIDEY_MAT = {
-    red:    { base: [186, 24, 34],   spec: 0.38, shin: 26, ambient: 0.36, rim: [255, 96, 96],   rimK: 0.42 },
-    blue:   { base: [18, 56, 148],   spec: 0.34, shin: 22, ambient: 0.36, rim: [86, 150, 255],  rimK: 0.42 },
+    red:    { base: [178, 22, 32],   spec: 0.46, shin: 32, ambient: 0.36, rim: [255, 104, 100], rimK: 0.50 },
+    blue:   { base: [20, 62, 156],   spec: 0.44, shin: 28, ambient: 0.36, rim: [96, 160, 255], rimK: 0.50 },
     belt:   { base: [214, 24, 34],   spec: 0.58, shin: 36, ambient: 0.36, rim: [255, 110, 110], rimK: 0.36 },
-    web:    { base: [16, 12, 16],    spec: 0.30, shin: 24, ambient: 0.30, rim: [130, 60, 70],   rimK: 0.30 },
-    frame:  { base: [9, 10, 14],     spec: 0.35, shin: 34, ambient: 0.25, rim: [110, 125, 150], rimK: 0.40 },
-    lens:   { base: [226, 236, 250], spec: 0.85, shin: 50, ambient: 0.62, rim: [150, 215, 255], rimK: 0.30 },
-    silver: { base: [156, 166, 180], spec: 0.95, shin: 60, ambient: 0.38, rim: [190, 225, 255], rimK: 0.40 }
+    web:    { base: [34, 10, 14],    spec: 0.50, shin: 36, ambient: 0.30, rim: [255, 140, 130], rimK: 0.40 },
+    frame:  { base: [8, 9, 12],      spec: 0.40, shin: 36, ambient: 0.25, rim: [110, 125, 150], rimK: 0.40 },
+    lens:   { base: [232, 240, 252], spec: 0.90, shin: 54, ambient: 0.62, rim: [160, 220, 255], rimK: 0.32 },
+    silver: { base: [168, 178, 192], spec: 0.95, shin: 60, ambient: 0.38, rim: [200, 232, 255], rimK: 0.40 }
   };
   // Line widths are fractions of the figure scale (pixels = width * scale).
   const SPIDEY_LINE = {
-    web:        { core: '#0a0a0d', hl: 'rgba(255,150,150,0.42)', w: 0.0062, hw: 0.0022 },
-    backWeb:    { core: '#340a0e', hl: 'rgba(255,120,120,0.35)', w: 0.0062, hw: 0.0020 },
+    web:        { core: '#2a090c', hl: 'rgba(255,186,176,0.55)', w: 0.0066, hw: 0.0024 },
+    backWeb:    { core: '#340a0e', hl: 'rgba(255,140,130,0.45)', w: 0.0066, hw: 0.0022 },
     emblem:     { core: '#07090e', hl: 'rgba(208,228,250,0.72)', w: 0.0150, hw: 0.0050, glow: 7, layer: 2 },
     emblemFill: { core: '#07090e', hl: 'rgba(208,228,250,0.72)', w: 0.0150, hw: 0.0044, glow: 7, fill: true, layer: 2 },
     backEmblem: { core: '#420a10', hl: 'rgba(255,120,120,0.45)', w: 0.0120, hw: 0.0042, layer: 2 },
@@ -1284,7 +1284,9 @@
   };
   let SPIDEY_MESH = null;
 
-  function buildSpiderSolid() {
+  function buildSpiderSolid(suit) {
+    // "movie" is the red and blue film suit; "brand-new-day" keeps the red belt and black webbing.
+    const movie = !suit || suit === 'movie';
     const V = [], faces = [], lines = [];
 
     function vert(p) { V.push(p); return V.length - 1; }
@@ -1524,15 +1526,17 @@
     addRingCap(torsoRows[0], BODY[0].y, false, 'blue', 'suit');
     addRingCap(torsoRows[torsoRows.length - 1], BODY[BODY.length - 1].y, true, 'red', 'suit');
 
-    // Raised red belt with a soft bevel.
-    const beltRows = addLoft([
-      { y: 0.842, rx: bodyAt(0.842).rx + 0.002, rz: bodyAt(0.842).rz + 0.002 },
-      { y: 0.848, rx: bodyAt(0.848).rx + 0.012, rz: bodyAt(0.848).rz + 0.012 },
-      { y: 0.874, rx: bodyAt(0.874).rx + 0.012, rz: bodyAt(0.874).rz + 0.012 },
-      { y: 0.902, rx: bodyAt(0.902).rx + 0.012, rz: bodyAt(0.902).rz + 0.012 },
-      { y: 0.908, rx: bodyAt(0.908).rx + 0.002, rz: bodyAt(0.908).rz + 0.002 }
-    ], 28, () => 'belt', 'belt');
-    void beltRows;
+    // Brand New Day has a raised red belt with a soft bevel. The film suit has no belt.
+    if (!movie) {
+      const beltRows = addLoft([
+        { y: 0.842, rx: bodyAt(0.842).rx + 0.002, rz: bodyAt(0.842).rz + 0.002 },
+        { y: 0.848, rx: bodyAt(0.848).rx + 0.012, rz: bodyAt(0.848).rz + 0.012 },
+        { y: 0.874, rx: bodyAt(0.874).rx + 0.012, rz: bodyAt(0.874).rz + 0.012 },
+        { y: 0.902, rx: bodyAt(0.902).rx + 0.012, rz: bodyAt(0.902).rz + 0.012 },
+        { y: 0.908, rx: bodyAt(0.908).rx + 0.002, rz: bodyAt(0.908).rz + 0.002 }
+      ], 28, () => 'belt', 'belt');
+      void beltRows;
+    }
 
     // Neck.
     addTube([{ x: 0, y: 1.43, z: 0, r: 0.086 }, { x: 0, y: 1.50, z: 0, r: 0.078 }, { x: 0, y: 1.57, z: 0, r: 0.072 }], 16, 'red', 'suit', {});
@@ -1585,9 +1589,10 @@
       const idx = poly.map(vert);
       for (let i = 0; i < idx.length; i++) addFaceIdx(ci, idx[i], idx[(i + 1) % idx.length], mat, part, [0, 0, 1], 0.05);
     }
+    // The film suit has bigger, sharper white lenses in a thick black frame.
     for (const side of [-1, 1]) {
-      addFan(eyeLoop(side, 1.0, 0.010), 'frame', 'mask');
-      addFan(eyeLoop(side, 0.82, 0.0135), 'lens', 'mask');
+      addFan(eyeLoop(side, movie ? 1.14 : 1.0, 0.010), 'frame', 'mask');
+      addFan(eyeLoop(side, movie ? 1.00 : 0.82, movie ? 0.0125 : 0.0135), 'lens', 'mask');
     }
 
     // ---- Arms: red shoulder cap, blue arm, short red glove, red hand ----
@@ -1626,7 +1631,8 @@
     ];
     for (const s of [-1, 1]) {
       const arm = armNodes.map((n) => ({ x: s * n.x, y: n.y, z: n.z, r: n.r }));
-      addTube(arm, 14, (y) => (y > 1.272 ? 'red' : (y > 0.838 ? 'blue' : 'red')), 'suit', {});
+      // Film suit: the whole arm is red with webbing. Brand New Day: blue sleeve between shoulder and glove.
+      addTube(arm, 14, movie ? (() => 'red') : ((y) => (y > 1.272 ? 'red' : (y > 0.838 ? 'blue' : 'red'))), 'suit', {});
       addEllipsoid([s * 0.468, 0.765, 0.072], [0.044, 0.088, 0.036], 6, 14, 'red', 'suit');
       addEllipsoid([s * 0.432, 0.797, 0.096], [0.021, 0.041, 0.023], 5, 10, 'red', 'suit');
       const leg = legNodes.map((n) => ({ x: s * n.x, y: n.y, z: n.z, r: n.r }));
@@ -1704,10 +1710,14 @@
     ];
     function addSpiderMark(front) {
       const mat = front ? 'emblem' : 'backEmblem', pad = front ? 0.008 : 0.006;
-      chestLine(spiderBody.concat([spiderBody[0]]), front, front ? 'emblemFill' : 'backEmblemFill', pad);
+      // The film suit has a slightly larger spider on the chest.
+      const k = movie ? 1.16 : 1, cy0 = 1.312;
+      const sc = (p) => [p[0] * k, cy0 + (p[1] - cy0) * k];
+      chestLine(spiderBody.map(sc).concat([sc(spiderBody[0])]), front, front ? 'emblemFill' : 'backEmblemFill', pad);
       for (const leg of spiderLegs) {
-        chestLine(leg, front, mat, pad);
-        chestLine(leg.map((p) => [-p[0], p[1]]), front, mat, pad);
+        const L = leg.map(sc);
+        chestLine(L, front, mat, pad);
+        chestLine(L.map((p) => [-p[0], p[1]]), front, mat, pad);
       }
     }
     addSpiderMark(true);
@@ -1718,6 +1728,11 @@
       for (const y of [1.352, 1.312]) addLimbRing(armNodes, y, s, 'web', 'suit', 1.008, 24);
       addLimbStripe(armNodes, s, 0, 1.362, 1.282, 'web', 'suit', 6);
       addLimbStripe(armNodes, s, Math.PI, 1.362, 1.282, 'web', 'suit', 6);
+      if (movie) {
+        // Raised webbing runs down the whole red sleeve and around the forearm.
+        for (const y of [1.255, 1.190, 1.125, 1.060, 0.995, 0.930]) addLimbRing(armNodes, y, s, 'web', 'suit', 1.010, 20);
+        for (const ang of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) addLimbStripe(armNodes, s, ang, 1.272, 0.842, 'web', 'suit', 12);
+      }
       addLimbRing(armNodes, 0.849, s, 'seam', 'suit', 1.008, 18);
       for (const y of [0.836, 0.821]) addLimbRing(armNodes, y, s, 'web', 'suit', 1.010, 18);
       for (const y of [0.812, 0.762]) {
@@ -1748,9 +1763,11 @@
     return { verts: V, faces: faces, lines: lines };
   }
 
-  function spiderSolid() {
-    if (!SPIDEY_MESH) SPIDEY_MESH = buildSpiderSolid();
-    return SPIDEY_MESH;
+  const SPIDEY_MESHES = {};
+  function spiderSolid(suit) {
+    const k = suit || 'movie';
+    if (!SPIDEY_MESHES[k]) SPIDEY_MESHES[k] = buildSpiderSolid(k);
+    return SPIDEY_MESHES[k];
   }
 
   // ---------------------------------------------------------------------------
@@ -1805,9 +1822,157 @@
     ridge:     { core: 'rgba(34,40,52,0.88)', hl: 'rgba(238,244,255,0.55)', w: 0.0052, hw: 0.0018 },
     hoodTrim:  { core: 'rgba(120,84,16,0.90)', hl: 'rgba(255,226,150,0.66)', w: 0.0066, hw: 0.0022 }
   };
+  // ---- Suit variants ----
+  // Each hero keeps its first suit as the default. More suits are picked with the
+  // suit buttons under the hero tabs, or by voice ("Iron Man Mark 50").
+  //   mat:    materials to change or add (the names the figure builder uses)
+  //   line:   detail-line styles to change or add
+  //   colors: glow, floor light and pool light for that suit
+  const SUITS = {
+    'spider-man': [
+      { id: 'movie', name: 'Movie suit', note: 'The film suit: red with raised dark webbing, blue sides and legs, big white eye lenses and the black spider.' },
+      { id: 'brand-new-day', name: 'Brand New Day',
+        note: 'Red and blue suit with black webbing, a raised red belt and the long-legged black spider.',
+        mat: {
+          red:  { base: [186, 24, 34], spec: 0.38, shin: 26, ambient: 0.36, rim: [255, 96, 96],  rimK: 0.42 },
+          blue: { base: [18, 56, 148], spec: 0.34, shin: 22, ambient: 0.36, rim: [86, 150, 255], rimK: 0.42 },
+          web:  { base: [16, 12, 16], spec: 0.30, shin: 24, ambient: 0.30, rim: [130, 60, 70],  rimK: 0.30 }
+        },
+        line: {
+          web:     { core: '#0a0a0d', hl: 'rgba(255,150,150,0.42)', w: 0.0062, hw: 0.0022 },
+          backWeb: { core: '#340a0e', hl: 'rgba(255,120,120,0.35)', w: 0.0062, hw: 0.0020 }
+        }
+      }
+    ],
+    'iron-man': [
+      { id: 'mk3', name: 'Mark III', note: 'The first film armor: red and gold plates, a gold faceplate and a round blue-white arc reactor.' },
+      { id: 'mk42', name: 'Mark XLII',
+        note: 'Red and gold armor that flies to Tony in pieces: gold forearms and longer gold leg plates.',
+        mat: {
+          red:  { base: [204, 30, 24],  spec: 0.72, shin: 44, rim: [255, 128, 96],  rimK: 0.46 },
+          gold: { base: [232, 174, 40], spec: 0.94, shin: 52, rim: [255, 232, 160], rimK: 0.50 }
+        },
+        colors: { glow: '#ffb347', floor: '#ffb04a', pool: [255, 176, 90] }
+      },
+      { id: 'mk50', name: 'Mark L',
+        note: 'Nanotech armor from Infinity War: red and gold plates with glowing blue nanotech lines.',
+        mat: {
+          red:   { base: [188, 22, 24],  spec: 0.82, shin: 54, ambient: 0.34, rim: [255, 110, 100], rimK: 0.50 },
+          gold:  { base: [228, 170, 42], spec: 0.96, shin: 58, ambient: 0.42, rim: [255, 230, 160], rimK: 0.52 },
+          emit:  { emit: [96, 228, 255] },
+          emitW: { emit: [222, 250, 255] },
+          eye:   { emit: [205, 248, 255] }
+        },
+        line: {
+          nano: { core: 'rgba(60,190,255,0.95)', hl: 'rgba(220,250,255,0.95)', w: 0.0052, hw: 0.0018, glow: 10 }
+        },
+        colors: { glow: '#7fe4ff', floor: '#63d8ff', pool: [90, 200, 255] }
+      },
+      { id: 'war-machine', name: 'War Machine',
+        note: 'Gunmetal grey armor with silver plates, a shoulder cannon and a pale blue reactor.',
+        mat: {
+          red:   { base: [78, 86, 100],   spec: 0.66, shin: 36, ambient: 0.34, rim: [150, 190, 240], rimK: 0.46 },
+          gold:  { base: [168, 176, 190], spec: 0.92, shin: 50, ambient: 0.40, rim: [216, 232, 255], rimK: 0.46 },
+          dark:  { base: [34, 38, 46],    spec: 0.50, shin: 32, ambient: 0.30, rim: [110, 130, 160], rimK: 0.35 },
+          emit:  { emit: [140, 226, 255] },
+          emitW: { emit: [238, 250, 255] },
+          eye:   { emit: [226, 244, 255] }
+        },
+        colors: { glow: '#a8d4ff', floor: '#8fc0f0', pool: [120, 180, 240] }
+      }
+    ],
+    'black-panther': [
+      { id: 'classic', name: 'Classic', note: 'Black vibranium suit with silver claws and purple belt lines.' },
+      { id: 'upgraded', name: 'Upgraded',
+        note: 'Civil War style suit: the vibranium weave glows purple along every seam.',
+        mat: {
+          black:  { base: [26, 22, 44],    spec: 0.58, shin: 30, ambient: 0.34, rim: [140, 110, 255], rimK: 0.55 },
+          purple: { emit: [150, 100, 255] },
+          lens:   { base: [236, 226, 255], spec: 0.85, shin: 50, ambient: 0.60, rim: [180, 140, 255], rimK: 0.34 }
+        },
+        line: {
+          trim: { core: 'rgba(120,70,255,0.95)', hl: 'rgba(226,196,255,0.92)', w: 0.0048, hw: 0.0018, glow: 9 }
+        },
+        colors: { glow: '#b98cff', floor: '#a980ff', pool: [160, 110, 255] }
+      },
+      { id: 'killmonger', name: 'Killmonger',
+        note: 'Gold suit with a black mask, gloves, boots and belt, like the suit Erik Killmonger wears.',
+        mat: {
+          black:  { base: [26, 22, 20],    spec: 0.58, shin: 30, ambient: 0.32, rim: [120, 95, 60],  rimK: 0.42 },
+          purple: { base: [206, 156, 40],  spec: 0.92, shin: 46, ambient: 0.42, rim: [255, 226, 150], rimK: 0.50 },
+          silver: { base: [244, 196, 66],  spec: 0.96, shin: 52, ambient: 0.44, rim: [255, 236, 170], rimK: 0.50 },
+          lens:   { base: [255, 232, 170], spec: 0.90, shin: 52, ambient: 0.60, rim: [255, 220, 150], rimK: 0.34 }
+        },
+        line: {
+          trim: { core: 'rgba(96,66,10,0.9)', hl: 'rgba(255,226,150,0.7)', w: 0.0046, hw: 0.0018, glow: 5 }
+        },
+        colors: { glow: '#ffcf5a', floor: '#ffc04d', pool: [255, 190, 80] }
+      }
+    ],
+    'reverse-flash': [
+      { id: 'classic', name: 'Classic', note: 'Yellow suit with red boots, gloves, belt and lightning bolt.' },
+      { id: 'tv', name: 'TV series',
+        note: 'Yellow and deep red suit from the television series, with a red lightning bolt.',
+        mat: {
+          yellow: { base: [212, 160, 18], spec: 0.36, shin: 24, ambient: 0.40, rim: [255, 220, 120], rimK: 0.40 },
+          red:    { base: [128, 16, 22],  spec: 0.50, shin: 30, ambient: 0.34, rim: [255, 90, 80],   rimK: 0.40 },
+          dark:   { base: [34, 10, 12],   spec: 0.30, shin: 24, ambient: 0.30, rim: [120, 46, 46],   rimK: 0.25 },
+          eye:    { emit: [255, 70, 46] }
+        },
+        colors: { glow: '#ffcc4a', floor: '#ffd24a', pool: [255, 205, 80] }
+      },
+      { id: 'new52', name: 'New 52',
+        note: 'Black and yellow suit with a red lightning bolt and glowing red eyes.',
+        mat: {
+          yellow: { base: [234, 190, 24], spec: 0.48, shin: 28, ambient: 0.40, rim: [255, 232, 140], rimK: 0.44 },
+          red:    { base: [20, 18, 22],   spec: 0.42, shin: 34, ambient: 0.24, rim: [80, 78, 96],   rimK: 0.22 },
+          gold:   { base: [246, 202, 52], spec: 0.85, shin: 46, ambient: 0.44, rim: [255, 238, 170], rimK: 0.42 },
+          dark:   { base: [14, 12, 16],   spec: 0.30, shin: 24, ambient: 0.30, rim: [90, 70, 70],   rimK: 0.25 },
+          eye:    { emit: [255, 64, 44] }
+        },
+        line: {
+          bolt: { core: 'rgba(255,58,42,0.98)', hl: 'rgba(255,214,190,0.95)', w: 0.0074, hw: 0.0028, glow: 13 }
+        },
+        colors: { glow: '#ff5a3c', floor: '#ff6a4a', pool: [255, 90, 60] }
+      }
+    ]
+  };
+  const heroSuit = {};
+  const SUIT_MAT_CACHE = {}, SUIT_LINE_CACHE = {};
+  function suitDef(heroId, sid) {
+    const list = SUITS[heroId];
+    if (!list) return null;
+    return list.find((s) => s.id === sid) || list[0];
+  }
+  function currentSuitId(heroId) {
+    const s = suitDef(heroId, heroSuit[heroId]);
+    return s ? s.id : '';
+  }
+  function mergeMats(base, over) {
+    if (!over) return base;
+    const out = Object.assign({}, base);
+    for (const k of Object.keys(over)) out[k] = Object.assign({}, base[k] || {}, over[k]);
+    return out;
+  }
+  function matsFor(heroId, sid) {
+    const key = heroId + '|' + sid;
+    if (!SUIT_MAT_CACHE[key]) {
+      const s = suitDef(heroId, sid);
+      SUIT_MAT_CACHE[key] = mergeMats(heroId === 'spider-man' ? SPIDEY_MAT : HERO_MAT[heroId], s && s.mat);
+    }
+    return SUIT_MAT_CACHE[key];
+  }
+  function linesFor(heroId, sid) {
+    const key = heroId + '|' + sid;
+    if (!SUIT_LINE_CACHE[key]) {
+      const s = suitDef(heroId, sid);
+      SUIT_LINE_CACHE[key] = mergeMats(heroId === 'spider-man' ? SPIDEY_LINE : HERO_LINE, s && s.line);
+    }
+    return SUIT_LINE_CACHE[key];
+  }
   const HERO_MESH = {};
 
-  function buildHeroSolid(id) {
+  function buildHeroSolid(id, suit) {
     const V = [], faces = [], lines = [];
 
     function vert(p) { V.push(p); return V.length - 1; }
@@ -2019,8 +2184,16 @@
 
     const headPart = id === 'iron-man' ? 'helmet' : (id === 'flash' || id === 'reverse-flash') ? 'cowl' : 'mask';
     const suitPart = (id === 'iron-man' || id === 'doctor-doom') ? 'armor' : 'suit';
-    const torsoMat = id === 'iron-man' ? 'red' : id === 'black-panther' ? 'black' : id === 'flash' ? 'red' : id === 'reverse-flash' ? 'yellow' : 'metal';
-    const beltMat = id === 'iron-man' ? 'gold' : id === 'black-panther' ? 'purple' : id === 'flash' ? 'gold' : id === 'reverse-flash' ? 'red' : 'brass';
+    // Suit variant switches (see SUITS above).
+    const S = suit || '';
+    const isMk42 = id === 'iron-man' && S === 'mk42';
+    const isMk50 = id === 'iron-man' && S === 'mk50';
+    const isWar = id === 'iron-man' && S === 'war-machine';
+    const isUpgraded = id === 'black-panther' && S === 'upgraded';
+    const isKill = id === 'black-panther' && S === 'killmonger';
+    const isNew52 = id === 'reverse-flash' && S === 'new52';
+    const torsoMat = id === 'iron-man' ? 'red' : id === 'black-panther' ? (isKill ? 'purple' : 'black') : id === 'flash' ? 'red' : id === 'reverse-flash' ? 'yellow' : 'metal';
+    const beltMat = id === 'iron-man' ? 'gold' : id === 'black-panther' ? (isKill ? 'black' : 'purple') : id === 'flash' ? 'gold' : id === 'reverse-flash' ? 'red' : 'brass';
 
     // ---- Torso, belt and neck ----
     const torsoRows = addLoft(BODY, 32, () => torsoMat, suitPart);
@@ -2245,14 +2418,14 @@
     }
 
     // ---- Arms, hands, legs and feet ----
-    const armMat = id === 'iron-man' ? ((y) => (y > 1.272 ? 'red' : (y > 1.135 ? 'gold' : 'red')))
+    const armMat = id === 'iron-man' ? ((y) => (isMk42 ? (y > 1.135 ? 'red' : 'gold') : (y > 1.272 ? 'red' : (y > 1.135 ? 'gold' : 'red'))))
       : id === 'reverse-flash' ? ((y) => (y > 0.838 ? 'yellow' : 'red'))
       : id === 'doctor-doom' ? (() => 'metalD')
-      : (id === 'black-panther' ? (() => 'black') : (() => 'red'));
-    const legMat = id === 'iron-man' ? ((y) => (y > 0.58 && y < 0.78 ? 'gold' : 'red'))
+      : (id === 'black-panther' ? (isKill ? ((y) => (y > 0.875 ? 'purple' : 'black')) : (() => 'black')) : (() => 'red'));
+    const legMat = id === 'iron-man' ? ((y) => (isMk42 ? (y > 0.50 && y < 0.80 ? 'gold' : 'red') : (y > 0.58 && y < 0.78 ? 'gold' : 'red')))
       : id === 'reverse-flash' ? ((y) => (y > 0.30 ? 'yellow' : 'red'))
       : id === 'doctor-doom' ? (() => 'metal')
-      : (id === 'black-panther' ? (() => 'black') : (() => 'red'));
+      : (id === 'black-panther' ? (isKill ? ((y) => (y > 0.30 ? 'purple' : 'black')) : (() => 'black')) : (() => 'red'));
     const handMat = id === 'iron-man' ? 'red' : id === 'black-panther' ? 'black' : id === 'doctor-doom' ? 'metal' : 'red';
 
     for (const s of [-1, 1]) {
@@ -2279,6 +2452,18 @@
     }
 
     // ---- Special pieces ----
+    if (isWar) {
+      // Shoulder cannon on the right shoulder.
+      const s = -1;
+      addEllipsoid([s * 0.300, 1.436, -0.010], [0.064, 0.050, 0.062], 6, 14, 'dark', 'armor');
+      addTube([
+        { x: s * 0.305, y: 1.488, z: -0.005, r: 0.026 },
+        { x: s * 0.305, y: 1.528, z: 0.005, r: 0.022 },
+        { x: s * 0.305, y: 1.552, z: 0.060, r: 0.030 },
+        { x: s * 0.305, y: 1.552, z: 0.200, r: 0.026 },
+        { x: s * 0.305, y: 1.552, z: 0.265, r: 0.034 }
+      ], 12, 'silver', 'armor', { capStart: true, capEnd: true });
+    }
     if (id === 'black-panther') {
       for (let i = -3; i <= 3; i++) {
         const a = i * 0.30, x = Math.sin(a) * 0.155, y0 = 1.415;
@@ -2420,12 +2605,56 @@
       }
     }
 
+    // ---- Extra glowing detail lines for some suits ----
+    if (isMk50) {
+      // Nanotech: glowing blue lines run over the chest, arms and legs.
+      for (const front of [true, false]) {
+        for (const s of [-1, 1]) {
+          torsoLine([[s * 0.155, 1.395], [s * 0.175, 1.300], [s * 0.150, 1.190], [s * 0.110, 1.115]], front, 'nano', 'armor', 0.005);
+          torsoLine([[s * 0.062, 1.330], [s * 0.072, 1.250], [s * 0.060, 1.160]], front, 'nano', 'armor', 0.005);
+        }
+      }
+      for (const s of [-1, 1]) {
+        limbStripe(armNodes, s, Math.PI / 2, 1.285, 1.090, 'nano', 'armor', 8);
+        limbStripe(armNodes, s, -Math.PI / 2, 1.285, 1.090, 'nano', 'armor', 8);
+        limbStripe(legNodes, s, Math.PI / 2, 0.800, 0.320, 'nano', 'armor', 12);
+        limbStripe(legNodes, s, -Math.PI / 2, 0.800, 0.320, 'nano', 'armor', 12);
+        limbRing(armNodes, 1.190, s, 'nano', 'armor', 1.010, 18);
+        limbRing(legNodes, 0.560, s, 'nano', 'armor', 1.010, 18);
+        limbRing(legNodes, 0.330, s, 'nano', 'armor', 1.010, 18);
+      }
+    }
+    if (isUpgraded) {
+      // Vibranium weave: extra glowing purple lines on the chest and back.
+      for (const front of [true, false]) {
+        torsoLine([[0, 1.400], [0, 1.280], [0, 1.150], [0, 1.050]], front, 'trim', 'suit', 0.005);
+        for (const s of [-1, 1]) torsoLine([[s * 0.09, 1.390], [s * 0.13, 1.290], [s * 0.13, 1.170], [s * 0.08, 1.070]], front, 'trim', 'suit', 0.005);
+      }
+    }
+    if (isNew52) {
+      // Red lightning lines over the black and yellow suit.
+      for (const s of [-1, 1]) {
+        limbStripe(armNodes, s, Math.PI / 2, 1.280, 0.870, 'bolt', 'suit', 10);
+        limbStripe(armNodes, s, -Math.PI / 2, 1.280, 0.870, 'bolt', 'suit', 10);
+        limbStripe(legNodes, s, Math.PI / 2, 0.790, 0.320, 'bolt', 'suit', 12);
+        limbStripe(legNodes, s, -Math.PI / 2, 0.790, 0.320, 'bolt', 'suit', 12);
+        limbRing(armNodes, 1.190, s, 'bolt', 'suit', 1.012, 18);
+        limbRing(armNodes, 1.020, s, 'bolt', 'suit', 1.012, 18);
+        limbRing(legNodes, 0.620, s, 'bolt', 'suit', 1.012, 20);
+        limbRing(legNodes, 0.400, s, 'bolt', 'suit', 1.012, 20);
+      }
+      for (const front of [true, false]) {
+        for (const s of [-1, 1]) torsoLine([[s * 0.09, 1.395], [s * 0.14, 1.300], [s * 0.12, 1.180], [s * 0.06, 1.090]], front, 'bolt', 'suit', 0.005);
+      }
+    }
+
     return { verts: V, faces: faces, lines: lines };
   }
 
-  function heroSolid(id) {
-    if (!HERO_MESH[id]) HERO_MESH[id] = buildHeroSolid(id);
-    return HERO_MESH[id];
+  function heroSolid(id, suit) {
+    const key = id + '|' + (suit || '');
+    if (!HERO_MESH[key]) HERO_MESH[key] = buildHeroSolid(id, suit);
+    return HERO_MESH[key];
   }
 
   function modelFor(hero) {
@@ -2596,6 +2825,9 @@
   let arX = 0.5, arY = 0.56, arSize = 1;
   // Suit on my arm: the tracked hand and forearm come from the camera.
   let arArmBtn = null;
+  // Suit picker under the hero tabs, and the glow colours of the suit on screen.
+  let suitsEl = null;
+  let suitColors = null;
   let armOn = false, armTargetPts = null, armPts = null, armAlpha = 0, armGrow = 0;
   let open = false, raf = 0, lastT = 0;
   let yaw = -0.5, pitch = 0.08, zoom = 1, autoSpin = true, selected = null;
@@ -2604,6 +2836,8 @@
   // Pixel budget keeps the canvas light on big or high-density screens. Quality drops if frames get slow.
   const PIXEL_BUDGET = 1500000;
   let quality = 1, slowFrames = 0, fastFrames = 0;
+  // Smooth (gradient) shading turns off by itself when frames arrive slowly.
+  let smoothOff = false, smoothSlow = 0, smoothFast = 0;
   let bgGrad = null, poolGrad = null, poolRad = 0, poolHero = '';
   let bgCanvas = null, haloGrad = null, haloHero = '', haloX = 0, haloY = 0, haloR = 0;
   const pointers = new Map();
@@ -2621,6 +2855,7 @@
       '<div class="holo-head">' +
         '<div class="holo-title"><span class="holo-dot"></span>J.A.R.V.I.S.<span class="holo-sub" id="holo-sub">HOLOGRAM FILE</span></div>' +
         '<div id="holo-heroes" class="holo-heroes" role="tablist" aria-label="Characters"></div>' +
+        '<div id="holo-suits" class="holo-suits" role="group" aria-label="Suits" hidden></div>' +
         '<div class="holo-head-btns">' +
           '<button id="holo-file-toggle" type="button" aria-expanded="false">Real file</button>' +
           '<button id="holo-close" type="button" aria-label="Close the hologram">Close</button>' +
@@ -2665,6 +2900,7 @@
     dlBtn = root.querySelector('#holo-dl');
     heroEls = root.querySelector('#holo-heroes');
     subEl = root.querySelector('#holo-sub');
+    suitsEl = root.querySelector('#holo-suits');
     fileEl = root.querySelector('#holo-file');
     fileBtn = root.querySelector('#holo-file-toggle');
     handBtn = root.querySelector('#holo-hand');
@@ -2688,6 +2924,11 @@
       const btn = e.target.closest('button[data-hero]');
       if (!btn) return;
       setHero(btn.dataset.hero, null);
+    });
+    suitsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-suit]');
+      if (!btn) return;
+      setSuit(btn.dataset.suit);
     });
 
     root.querySelector('#holo-close').addEventListener('click', close);
@@ -2879,7 +3120,57 @@
   }
 
   function subLabel() {
-    return (current.custom ? 'NEW DESIGN · ' : armOn ? 'BOREDOM MODE · ' : 'HOLOGRAM FILE · ') + current.name.toUpperCase();
+    const head = (current.custom ? 'NEW DESIGN · ' : armOn ? 'BOREDOM MODE · ' : 'HOLOGRAM FILE · ') + current.name.toUpperCase();
+    const list = SUITS[current.id];
+    const s = suitDef(current.id, currentSuitId(current.id));
+    // Show the suit name when the hero has more than one suit and it is not the first.
+    if (s && list && list.length > 1 && s.id !== list[0].id) return head + ' · ' + s.name.toUpperCase();
+    return head;
+  }
+
+  // Parts that exist on the suit on screen (the film Spider-Man suit has no belt).
+  function partsNow() {
+    const list = current.parts;
+    if (current.id === 'spider-man' && currentSuitId('spider-man') === 'movie') {
+      return list.filter((p) => p.id !== 'belt').map((p) => (p.id === 'suit'
+        ? Object.assign({}, p, { note: 'Film suit: red chest, arms, gloves and boots with raised webbing, blue sides and legs, and the black spider emblem.' })
+        : p));
+    }
+    return list;
+  }
+
+  function applySuitColors() {
+    const s = suitDef(current.id, currentSuitId(current.id));
+    suitColors = (s && s.colors) ? Object.assign({}, current.colors, s.colors) : null;
+  }
+
+  function rebuildSuits() {
+    if (!suitsEl) return;
+    suitsEl.innerHTML = '';
+    const list = SUITS[current.id];
+    if (!list || list.length < 2) { suitsEl.hidden = true; return; }
+    suitsEl.hidden = false;
+    const cur = currentSuitId(current.id);
+    for (const s of list) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.suit = s.id;
+      b.textContent = s.name;
+      if (s.id === cur) { b.classList.add('on'); b.setAttribute('aria-pressed', 'true'); }
+      suitsEl.appendChild(b);
+    }
+  }
+
+  function setSuit(suitId) {
+    const list = SUITS[current.id];
+    const s = suitDef(current.id, suitId);
+    if (!list || !s) return false;
+    heroSuit[current.id] = s.id;
+    applySuitColors();
+    if (subEl) subEl.textContent = subLabel();
+    rebuildSuits();
+    select(selected);
+    return true;
   }
 
   function stopArFollow(silent) {
@@ -3357,7 +3648,7 @@
     all.dataset.part = 'all';
     all.textContent = 'All parts';
     chipsEl.appendChild(all);
-    for (const p of current.parts) {
+    for (const p of partsNow()) {
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.part = p.id;
@@ -3431,7 +3722,8 @@
   }
 
   function select(partId) {
-    selected = current.parts.some((p) => p.id === partId) ? partId : null;
+    const parts = partsNow();
+    selected = parts.some((p) => p.id === partId) ? partId : null;
     if (chipsEl) {
       chipsEl.querySelectorAll('button[data-part]').forEach((b) => {
         const on = (b.dataset.part === 'all' && !selected) || b.dataset.part === selected;
@@ -3439,20 +3731,24 @@
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
     }
-    const part = current.parts.find((p) => p.id === selected);
+    const part = parts.find((p) => p.id === selected);
     if (part) {
       setInfo(part.name + ': ' + part.note);
       dlBtn.textContent = 'Download ' + part.name.toLowerCase() + ' .stl';
     } else {
-      setInfo(arOn ? arIdleInfo() : 'Drag to turn · pinch or scroll to zoom · tap a part');
-      dlBtn.textContent = 'Download ' + current.parts[0].name.toLowerCase() + ' .stl';
+      const list = SUITS[current.id];
+      const s = suitDef(current.id, currentSuitId(current.id));
+      const alt = s && list && list.length > 1 && s.id !== list[0].id;
+      setInfo(arOn ? arIdleInfo() : (alt ? s.name + ': ' + s.note : 'Drag to turn · pinch or scroll to zoom · tap a part'));
+      dlBtn.textContent = 'Download ' + parts[0].name.toLowerCase() + ' .stl';
     }
     updateInfoReserve();
   }
 
   function setHero(heroId, partId) {
     current = findHero(heroId);
-    selected = current.parts.some((p) => p.id === partId) ? partId : null;
+    applySuitColors();
+    selected = partsNow().some((p) => p.id === partId) ? partId : null;
     yaw = -0.5; pitch = 0.08; zoom = 1; autoSpin = true;
     if (subEl) subEl.textContent = subLabel();
     if (dlBtn) dlBtn.hidden = Boolean(current.custom);
@@ -3463,6 +3759,7 @@
         b.setAttribute('aria-selected', on ? 'true' : 'false');
       });
     }
+    rebuildSuits();
     modelFor(current);
     rebuildChips();
     select(selected);
@@ -3531,7 +3828,7 @@
 
   function drawFloor(t, still) {
     // Glowing turntable under the figure: rings, ticks and a light pool.
-    const col = current.colors;
+    const col = suitColors || current.colors;
     const RINGS = [0.42, 0.60, 0.80, 0.97];
     const TICKS = 28;
     ctx.save();
@@ -3570,13 +3867,14 @@
     // Soft light pool on the floor. The gradient is cached, so it is not rebuilt every frame.
     project([0, 0, 0], pa);
     const rad = Math.max(8, 1.05 * scale);
-    if (!poolGrad || poolHero !== current.id || Math.abs(rad - poolRad) > 0.5) {
+    const glowKey = current.id + '|' + currentSuitId(current.id);
+    if (!poolGrad || poolHero !== glowKey || Math.abs(rad - poolRad) > 0.5) {
       const g = ctx.createRadialGradient(pa[0], pa[1], 0, pa[0], pa[1], rad);
       const pool = col.pool || [70, 190, 255];
       g.addColorStop(0, 'rgba(' + pool[0] + ',' + pool[1] + ',' + pool[2] + ', 0.24)');
       g.addColorStop(0.6, 'rgba(' + pool[0] + ',' + pool[1] + ',' + pool[2] + ', 0.08)');
       g.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      poolGrad = g; poolRad = rad; poolHero = current.id;
+      poolGrad = g; poolRad = rad; poolHero = glowKey;
     }
     ctx.globalAlpha = 1;
     ctx.fillStyle = poolGrad;
@@ -3613,9 +3911,9 @@
     void still;
   }
 
-  // Deep-space backdrop: gradient, faint blueprint grid, dust specks and a dark
-  // edge. Drawn once per size into an offscreen canvas so the main loop only
-  // copies it. Returns null where offscreen canvas is not available.
+  // Future-city backdrop: deep blue space, a glowing horizon with a perspective
+  // floor grid, light shafts, scan lines, stars and a dark edge. Drawn once per
+  // size into an offscreen canvas so the main loop only copies it.
   function buildBg() {
     if (typeof document === 'undefined' || !document.createElement) return null;
     const cv = document.createElement('canvas');
@@ -3625,32 +3923,81 @@
     cv.height = ch;
     const c = cv.getContext('2d');
     if (!c) return null;
-    const g = c.createRadialGradient(cw * 0.5, ch * 0.45, 0, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.75);
-    g.addColorStop(0, '#08203f');
-    g.addColorStop(0.55, '#030f1f');
-    g.addColorStop(1, '#01060d');
+    const g = c.createRadialGradient(cw * 0.5, ch * 0.46, 0, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.78);
+    g.addColorStop(0, '#0a2a52');
+    g.addColorStop(0.5, '#041428');
+    g.addColorStop(1, '#01060e');
     c.fillStyle = g;
     c.fillRect(0, 0, cw, ch);
-    // Blueprint grid.
+    // Faint blueprint grid in the sky.
     const step = Math.max(28, Math.min(64, Math.round(Math.max(cw, ch) / 16)));
-    c.strokeStyle = 'rgba(90, 170, 255, 0.07)';
+    c.strokeStyle = 'rgba(90, 170, 255, 0.055)';
     c.lineWidth = 1;
     c.beginPath();
     for (let x = (cw / 2) % step; x < cw; x += step) { c.moveTo(x + 0.5, 0); c.lineTo(x + 0.5, ch); }
     for (let y = (ch / 2) % step; y < ch; y += step) { c.moveTo(0, y + 0.5); c.lineTo(cw, y + 0.5); }
     c.stroke();
-    // Dust specks.
-    let seed = 1234567;
+    // Horizon glow, low in the frame like light from a far future city.
+    const hy = ch * 0.62;
+    const hg = c.createLinearGradient(0, hy - 80, 0, hy + 40);
+    hg.addColorStop(0, 'rgba(40,140,255,0)');
+    hg.addColorStop(0.72, 'rgba(70,190,255,0.20)');
+    hg.addColorStop(1, 'rgba(40,140,255,0)');
+    c.fillStyle = hg;
+    c.fillRect(0, hy - 80, cw, 120);
+    // Perspective floor grid running to the horizon.
+    c.save();
+    c.strokeStyle = 'rgba(96, 186, 255, 0.16)';
+    c.lineWidth = 1;
+    c.beginPath();
+    const vpx = cw * 0.5;
+    for (let i = -14; i <= 14; i++) {
+      c.moveTo(vpx + i * 11, hy);
+      c.lineTo(vpx + (i * cw) / 10, ch);
+    }
+    for (let i = 1; i <= 12; i++) {
+      const t = i / 12, y = hy + (ch - hy) * t * t * t;
+      c.moveTo(0, y); c.lineTo(cw, y);
+    }
+    c.stroke();
+    c.restore();
+    // Bright horizon line.
+    const lineG = c.createLinearGradient(0, 0, cw, 0);
+    lineG.addColorStop(0, 'rgba(90,200,255,0)');
+    lineG.addColorStop(0.5, 'rgba(170,232,255,0.6)');
+    lineG.addColorStop(1, 'rgba(90,200,255,0)');
+    c.fillStyle = lineG;
+    c.fillRect(0, hy, cw, 1.5);
+    // Vertical light shafts rising from the horizon.
+    let seed = 424242;
+    const rndA = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let i = 0; i < 13; i++) {
+      const x = cw * (0.04 + 0.92 * rndA()), wd = 14 + rndA() * 54, hgt = ch * (0.30 + 0.55 * rndA());
+      const lg = c.createLinearGradient(0, hy, 0, hy - hgt);
+      lg.addColorStop(0, 'rgba(110, 200, 255, 0.11)');
+      lg.addColorStop(1, 'rgba(110, 200, 255, 0)');
+      c.fillStyle = lg;
+      c.beginPath();
+      c.moveTo(x - wd * 0.18, hy); c.lineTo(x + wd * 0.18, hy); c.lineTo(x + wd, hy - hgt); c.lineTo(x - wd, hy - hgt);
+      c.closePath(); c.fill();
+    }
+    // Fine scan lines over the whole backdrop, like a hologram screen.
+    c.globalAlpha = 0.05;
+    c.fillStyle = '#9fdcff';
+    for (let y = 0; y < ch; y += 4) c.fillRect(0, y, cw, 1);
+    c.globalAlpha = 1;
+    // Stars and dust specks.
+    seed = 1234567;
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    for (let i = 0; i < 90; i++) {
-      const x = rnd() * cw, y = rnd() * ch, r = 0.4 + rnd() * 1.3;
-      c.globalAlpha = 0.15 + rnd() * 0.45;
-      c.fillStyle = i % 3 === 0 ? '#bfe9ff' : '#6fb8ff';
+    for (let i = 0; i < 150; i++) {
+      const x = rnd() * cw, y = rnd() * ch, r = 0.4 + rnd() * 1.4;
+      c.globalAlpha = 0.12 + rnd() * 0.5;
+      c.fillStyle = i % 3 === 0 ? '#dff3ff' : '#6fb8ff';
       c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
     }
     c.globalAlpha = 1;
     // Dark edge.
-    const v = c.createRadialGradient(cw * 0.5, ch * 0.5, Math.min(cw, ch) * 0.32, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.78);
+    const v = c.createRadialGradient(cw * 0.5, ch * 0.5, Math.min(cw, ch) * 0.34, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.8);
     v.addColorStop(0, 'rgba(0,0,0,0)');
     v.addColorStop(1, 'rgba(0,2,8,0.72)');
     c.fillStyle = v;
@@ -3658,18 +4005,94 @@
     return cv;
   }
 
+  // "#rrggbb" plus an alpha value to an rgba() string.
+  function hexA(hex, a) {
+    const m = /^#([0-9a-f]{6})$/i.exec(String(hex || ''));
+    if (!m) return 'rgba(127,216,255,' + a + ')';
+    const n = parseInt(m[1], 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+
+  // Light cone from the floor projector up through the figure, with thin beams
+  // that rise inside it. This gives the "looking into the future" feel.
+  function drawBeam(t) {
+    const col = suitColors || current.colors;
+    const glow = col.glow || '#7fd8ff';
+    const baseY = oy + MID_Y * scale;
+    const topY = oy - scale * 1.15;
+    const halfBase = scale * 0.52, halfTop = scale * 1.0;
+    const g = ctx.createLinearGradient(0, baseY, 0, topY);
+    g.addColorStop(0, hexA(glow, 0.26));
+    g.addColorStop(0.35, hexA(glow, 0.11));
+    g.addColorStop(1, hexA(glow, 0));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(ox - halfBase, baseY);
+    ctx.lineTo(ox + halfBase, baseY);
+    ctx.lineTo(ox + halfTop, topY);
+    ctx.lineTo(ox - halfTop, topY);
+    ctx.closePath();
+    ctx.fill();
+    // Thin light edges on the cone.
+    ctx.globalAlpha = 0.3;
+    ctx.strokeStyle = hexA(col.hot || '#dff6ff', 0.55);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(ox - halfBase, baseY); ctx.lineTo(ox - halfTop, topY);
+    ctx.moveTo(ox + halfBase, baseY); ctx.lineTo(ox + halfTop, topY);
+    ctx.stroke();
+    // Rising light streaks inside the cone.
+    const tt = t || 0;
+    for (let i = 0; i < 5; i++) {
+      const ph = ((tt * 0.00012 + i * 0.211) % 1);
+      const yy = baseY - ph * (baseY - topY);
+      const xx = ox + Math.sin(i * 2.3 + ph * 6) * (halfBase + ph * (halfTop - halfBase)) * 0.55;
+      ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.5;
+      ctx.fillStyle = hexA(col.hot || '#e8f8ff', 0.8);
+      ctx.fillRect(xx - 0.8, yy - 22, 1.6, 22);
+    }
+    ctx.restore();
+  }
+
+  // Futuristic frame: corner brackets and small side ticks that blink in a wave.
+  function drawHud(t) {
+    const m = 10, L = Math.min(26, w * 0.05);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(140, 220, 255, 0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(m, m + L); ctx.lineTo(m, m); ctx.lineTo(m + L, m);
+    ctx.moveTo(w - m - L, m); ctx.lineTo(w - m, m); ctx.lineTo(w - m, m + L);
+    ctx.moveTo(m, h - m - L); ctx.lineTo(m, h - m); ctx.lineTo(m + L, h - m);
+    ctx.moveTo(w - m - L, h - m); ctx.lineTo(w - m, h - m); ctx.lineTo(w - m, h - m - L);
+    ctx.stroke();
+    const tt = t || 0;
+    ctx.fillStyle = 'rgba(150, 225, 255, 0.6)';
+    for (let i = 0; i < 9; i++) {
+      const on = (Math.floor(tt / 260) + i) % 9 < 3;
+      const y = h * 0.34 + i * 12;
+      ctx.globalAlpha = on ? 0.7 : 0.25;
+      ctx.fillRect(m + 2, y, on ? 8 : 4, 2);
+      ctx.fillRect(w - m - (on ? 10 : 6), y, on ? 8 : 4, 2);
+    }
+    ctx.restore();
+  }
+
   // Soft glow behind the figure in the character's own colours.
   function drawHalo() {
-    const col = current.colors;
+    const col = suitColors || current.colors;
     const cxp = ox, cyp = oy - scale * 0.12;
     const hr = Math.max(70, scale * 1.75);
-    if (!haloGrad || haloHero !== current.id || Math.abs(hr - haloR) > 1 || Math.abs(cxp - haloX) > 1 || Math.abs(cyp - haloY) > 1) {
+    const glowKey = current.id + '|' + currentSuitId(current.id);
+    if (!haloGrad || haloHero !== glowKey || Math.abs(hr - haloR) > 1 || Math.abs(cxp - haloX) > 1 || Math.abs(cyp - haloY) > 1) {
       const g = ctx.createRadialGradient(cxp, cyp, 0, cxp, cyp, hr);
       const c = col.pool || [70, 190, 255];
       g.addColorStop(0, 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ', 0.26)');
       g.addColorStop(0.5, 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ', 0.10)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
-      haloGrad = g; haloHero = current.id; haloX = cxp; haloY = cyp; haloR = hr;
+      haloGrad = g; haloHero = glowKey; haloX = cxp; haloY = cyp; haloR = hr;
     }
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -3701,7 +4124,7 @@
 
   // Small glowing motes that rise around the base of the hologram.
   function drawSparks(t) {
-    const col = current.colors;
+    const col = suitColors || current.colors;
     const glow = col.glow || '#7fd8ff';
     const hot = col.hot || '#eaf7ff';
     const tt = t || 0;
@@ -3728,8 +4151,33 @@
     ctx.restore();
   }
 
+  // Smooth normals: one normal per shared vertex, averaged from the faces that
+  // touch it. Soft surfaces (cloth, skin, shells) then shade smoothly, while
+  // pieces with their own vertices (emblems, plates) keep sharp edges.
+  function meshNormals(mesh) {
+    if (mesh.vn) return mesh.vn;
+    const V = mesh.verts, F = mesh.faces, nv = V.length;
+    const vn = new Float32Array(nv * 3);
+    for (let i = 0; i < F.length; i++) {
+      const f = F[i], a = V[f.a], b = V[f.b], c = V[f.c];
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      vn[f.a * 3] += nx; vn[f.a * 3 + 1] += ny; vn[f.a * 3 + 2] += nz;
+      vn[f.b * 3] += nx; vn[f.b * 3 + 1] += ny; vn[f.b * 3 + 2] += nz;
+      vn[f.c * 3] += nx; vn[f.c * 3 + 1] += ny; vn[f.c * 3 + 2] += nz;
+    }
+    for (let i = 0; i < nv; i++) {
+      const x = vn[i * 3], y = vn[i * 3 + 1], z = vn[i * 3 + 2];
+      const l = Math.hypot(x, y, z) || 1;
+      vn[i * 3] = x / l; vn[i * 3 + 1] = y / l; vn[i * 3 + 2] = z / l;
+    }
+    mesh.vn = vn;
+    return vn;
+  }
+
   // Solid figures: shaded faces and detail lines, sorted back to front.
-  const spScratch = { px: null, py: null, pz: null };
+  const spScratch = { px: null, py: null, pz: null, nx: null, ny: null, nz: null };
   // Reused each frame so the drawing makes almost no new objects or colour strings.
   const itemPool = [];
   const sortBuf = [];
@@ -3752,9 +4200,10 @@
 
   function drawSolid(heroId) {
     const spidey = heroId === 'spider-man';
-    const mesh = spidey ? spiderSolid() : heroSolid(heroId);
-    const MAT = spidey ? SPIDEY_MAT : HERO_MAT[heroId];
-    const LINE = spidey ? SPIDEY_LINE : HERO_LINE;
+    const sid = currentSuitId(heroId);
+    const mesh = spidey ? spiderSolid(sid) : heroSolid(heroId, sid);
+    const MAT = matsFor(heroId, sid);
+    const LINE = linesFor(heroId, sid);
     const V = mesh.verts, F = mesh.faces, L = mesh.lines, nv = V.length;
     if (!spScratch.px || spScratch.px.length < nv) {
       const cap = Math.max(4096, nv * 2);
@@ -3777,11 +4226,14 @@
     // Key light stays at the upper left of the screen, so highlights move over the suit as it turns.
     const LX = -0.36, LY = 0.55, LZ = 0.75;
     const HX = -0.192, HY = 0.294, HZ = 0.936;
-    function shade(mat, x1, y2, z2) {
-      const m = MAT[mat];
+    const cTmp = [0, 0, 0], cA = [0, 0, 0], cB = [0, 0, 0], cC = [0, 0, 0];
+    function lit(m, x1, y2, z2, out) {
       if (m.emit) {
         const k = 0.94 + 0.06 * Math.max(0, x1 * LX + y2 * LY + z2 * LZ);
-        return shadeRgb(Math.min(255, Math.round(m.emit[0] * k)), Math.min(255, Math.round(m.emit[1] * k)), Math.min(255, Math.round(m.emit[2] * k)));
+        out[0] = Math.min(255, Math.round(m.emit[0] * k));
+        out[1] = Math.min(255, Math.round(m.emit[1] * k));
+        out[2] = Math.min(255, Math.round(m.emit[2] * k));
+        return;
       }
       const diff = Math.max(0, x1 * LX + y2 * LY + z2 * LZ);
       // A cool fill light from the right keeps the dark side readable.
@@ -3793,11 +4245,33 @@
       }
       const fres = Math.pow(1 - Math.min(1, z2), 2.2) * m.rimK * 1.2;
       const light = m.ambient + 0.82 * diff + fill;
-      const r = Math.min(255, Math.round(m.base[0] * light + 255 * spec + m.rim[0] * fres));
-      const g = Math.min(255, Math.round(m.base[1] * light + 255 * spec + m.rim[1] * fres));
-      const b = Math.min(255, Math.round(m.base[2] * light + 255 * spec + m.rim[2] * fres));
-      return shadeRgb(r, g, b);
+      out[0] = Math.min(255, Math.round(m.base[0] * light + 255 * spec + m.rim[0] * fres));
+      out[1] = Math.min(255, Math.round(m.base[1] * light + 255 * spec + m.rim[1] * fres));
+      out[2] = Math.min(255, Math.round(m.base[2] * light + 255 * spec + m.rim[2] * fres));
     }
+    function shade(mat, x1, y2, z2) {
+      lit(MAT[mat], x1, y2, z2, cTmp);
+      return shadeRgb(cTmp[0], cTmp[1], cTmp[2]);
+    }
+
+    // Smooth shading: each face is filled with a small gradient between the
+    // colours at its corners, using the average normal at each corner. The
+    // result is a round, glossy look instead of hard flat tiles. On slow
+    // machines the plain flat fill comes back (see frame()), so turning stays smooth.
+    const vn = meshNormals(mesh);
+    if (!spScratch.nx || spScratch.nx.length < nv) {
+      const cap = Math.max(4096, nv * 2);
+      spScratch.nx = new Float32Array(cap);
+      spScratch.ny = new Float32Array(cap);
+      spScratch.nz = new Float32Array(cap);
+    }
+    const nxS = spScratch.nx, nyS = spScratch.ny, nzS = spScratch.nz;
+    for (let i = 0; i < nv; i++) {
+      const nx0 = vn[i * 3], ny0 = vn[i * 3 + 1], nz0 = vn[i * 3 + 2];
+      const x1 = nx0 * cy + nz0 * sy, z1 = -nx0 * sy + nz0 * cy;
+      nxS[i] = x1; nyS[i] = ny0 * cp - z1 * sp; nzS[i] = ny0 * sp + z1 * cp;
+    }
+    const useSmooth = !smoothOff;
 
     itemCount = 0;
     for (let fi = 0; fi < F.length; fi++) {
@@ -3809,7 +4283,27 @@
       if (!it) { it = {}; itemPool[itemCount] = it; }
       itemCount++;
       it.z = (pz[f.a] + pz[f.b] + pz[f.c]) / 3 + (f.bias || 0);
-      it.layer = 0; it.kind = 0; it.f = f; it.col = shade(f.mat, x1, y2, z2); it.part = f.part;
+      it.layer = 0; it.kind = 0; it.f = f; it.part = f.part; it.grad = null;
+      if (!useSmooth) { it.col = shade(f.mat, x1, y2, z2); continue; }
+      const m = MAT[f.mat], a = f.a, b = f.b, c = f.c;
+      lit(m, nxS[a], nyS[a], nzS[a], cA);
+      lit(m, nxS[b], nyS[b], nzS[b], cB);
+      lit(m, nxS[c], nyS[c], nzS[c], cC);
+      const la = cA[0] * 0.3 + cA[1] * 0.59 + cA[2] * 0.11;
+      const lb = cB[0] * 0.3 + cB[1] * 0.59 + cB[2] * 0.11;
+      const lc = cC[0] * 0.3 + cC[1] * 0.59 + cC[2] * 0.11;
+      const lo = la <= lb ? (la <= lc ? a : c) : (lb <= lc ? b : c);
+      const hi = la >= lb ? (la >= lc ? a : c) : (lb >= lc ? b : c);
+      const cLo = lo === a ? cA : lo === b ? cB : cC;
+      const cHi = hi === a ? cA : hi === b ? cB : cC;
+      const sLo = shadeRgb(cLo[0], cLo[1], cLo[2]);
+      const sHi = shadeRgb(cHi[0], cHi[1], cHi[2]);
+      const gx = px[hi] - px[lo], gy = py[hi] - py[lo];
+      if (sLo === sHi || gx * gx + gy * gy < 1.5) { it.col = sLo; continue; }
+      const g = ctx.createLinearGradient(px[lo], py[lo], px[hi], py[hi]);
+      g.addColorStop(0, sLo);
+      g.addColorStop(1, sHi);
+      it.grad = g;
     }
 
     // Web lines: keep only runs that face the viewer.
@@ -3857,7 +4351,7 @@
       ctx.globalAlpha = dim ? 0.16 : 1;
       if (it.kind === 0) {
         const f = it.f;
-        ctx.fillStyle = it.col;
+        ctx.fillStyle = it.grad || it.col;
         ctx.beginPath();
         ctx.moveTo(px[f.a], py[f.a]);
         ctx.lineTo(px[f.b], py[f.b]);
@@ -3939,6 +4433,7 @@
 
       drawHalo();
       drawFloor(t, still);
+      drawBeam(t);
     }
 
     if (arOn && armOn) {
@@ -3996,8 +4491,9 @@
       // When the real record panel is open it covers the bottom-left corner, so skip that line there.
       if (!fileOpen()) ctx.fillText('SUBJECT: ' + current.subject + ' · ' + current.name.toUpperCase(), 16, h - 16);
       ctx.textAlign = 'right';
-      ctx.fillText(selected ? 'PART: ' + selected.toUpperCase() : 'PARTS: ' + current.parts.length, w - 16, h - 16);
+      ctx.fillText(selected ? 'PART: ' + selected.toUpperCase() : 'PARTS: ' + partsNow().length, w - 16, h - 16);
       ctx.restore();
+      drawHud(t);
       drawScanBand(t);
       drawSparks(t);
     }
@@ -4010,6 +4506,9 @@
     lastT = ts;
     // If frames arrive slowly, draw fewer pixels so the turn stays smooth. Go back up when frames are fast again.
     if (raw > 0 && raw < 0.2) {
+      if (raw > 0.030) { smoothSlow++; smoothFast = 0; } else { smoothFast++; if (smoothSlow > 0) smoothSlow--; }
+      if (smoothSlow > 10 && !smoothOff) { smoothOff = true; smoothSlow = 0; smoothFast = 0; }
+      else if (smoothOff && smoothFast > 160) { smoothOff = false; smoothSlow = 0; smoothFast = 0; }
       if (raw > 0.026) { slowFrames++; fastFrames = 0; }
       else { fastFrames++; if (slowFrames > 0) slowFrames--; }
       if (slowFrames > 16 && quality > 0.4) {
@@ -4033,6 +4532,7 @@
     root.hidden = false;
     open = true;
     quality = 1; slowFrames = 0; fastFrames = 0;
+    smoothOff = false; smoothSlow = 0; smoothFast = 0;
     resize();
     select(selected);
     renderFile();
@@ -4055,6 +4555,7 @@
   function openView(heroId, partId, opts) {
     if (!root) buildDom();
     setHero(heroId || 'spider-man', partId || null);
+    if (opts && opts.suit) setSuit(opts.suit);
     show();
     if (opts && opts.ar) {
       const p = toggleAr(true);
@@ -4094,11 +4595,21 @@
     isProjecting: function () { return arOn; },
     arm: toggleArm,
     isArm: function () { return armOn; },
+    // Suits: list the suits of a hero, pick one for the hero on screen, or read the current one.
+    suits: function (heroId) {
+      const list = SUITS[heroId || current.id] || [];
+      return list.map((s) => ({ id: s.id, name: s.name, note: s.note }));
+    },
+    setSuit: function (suitId) {
+      if (!root) buildDom();
+      return setSuit(suitId);
+    },
+    suit: function () { return currentSuitId(current.id); },
     design: designView,
     heroes: HEROES.map((h) => ({ id: h.id, name: h.name })),
     heroInfo: function (id) {
       const h = findHero(id);
-      return { id: h.id, name: h.name, realName: h.subject, fact: h.fact, brief: h.brief, parts: h.parts.map((p) => ({ id: p.id, name: p.name })) };
+      return { id: h.id, name: h.name, realName: h.subject, fact: h.fact, brief: h.brief, parts: h.parts.map((p) => ({ id: p.id, name: p.name })), suits: (SUITS[h.id] || []).map((s) => ({ id: s.id, name: s.name })) };
     },
     // Used by the automated check to test the print files.
     stl: function (heroId, partId) { return trianglesToStl(stlFor(findHero(heroId), partId)); },
