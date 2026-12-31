@@ -1,10 +1,12 @@
 /*
  * J.A.R.V.I.S. New Year animation.
  *
- * When the clock reaches January 1 (local time), Jarvis fills the screen with
- * fireworks, glowing rings and "HAPPY NEW YEAR" for about 20 seconds. It also
- * plays once if the page is opened later on January 1. It runs once per New
- * Year in a browser tab, and never needs the internet or any outside code.
+ * In the last 10 seconds of December 31 (local time), Jarvis counts down from
+ * 10 to 1. When the clock reaches January 1, he fills the screen with
+ * fireworks, glowing rings and "HAPPY NEW YEAR" for about 20 seconds. If the
+ * page is opened during the countdown or later on January 1, it still plays
+ * once. It runs once per New Year in a browser tab, and never needs the
+ * internet or any outside code.
  *
  * app.js listens for the "jarvis-newyear" event to speak the greeting.
  * Test hook: window.JarvisNewYear.show(year, ms) plays it on demand.
@@ -13,6 +15,7 @@
   'use strict';
 
   const SHOW_MS = 20000;
+  const COUNT_MS = 10000; // countdown starts 10 seconds before midnight
   const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   const el = document.createElement('div');
@@ -21,6 +24,10 @@
   el.setAttribute('aria-hidden', 'true');
   el.innerHTML =
     '<canvas id="newyear-canvas"></canvas>' +
+    '<div id="newyear-count" aria-hidden="true">' +
+      '<p id="newyear-count-label">New Year in</p>' +
+      '<span id="newyear-count-num">10</span>' +
+    '</div>' +
     '<div id="newyear-words">' +
       '<p id="newyear-kicker">J.A.R.V.I.S.</p>' +
       '<h1 id="newyear-title">HAPPY NEW YEAR</h1>' +
@@ -32,6 +39,7 @@
   const canvas = el.querySelector('#newyear-canvas');
   const ctx = canvas.getContext ? canvas.getContext('2d') : null;
   const yearEl = el.querySelector('#newyear-year');
+  const countNumEl = el.querySelector('#newyear-count-num');
 
   let w = 1;
   let h = 1;
@@ -49,6 +57,11 @@
   let nextDust = 0;
   let audio = null;
   let nextBoom = 0;
+  let counting = false;
+  let countTimer = 0;
+  let countTarget = 0;
+  let countYear = 0;
+  let countShown = 0;
 
   function isNewYearsDay(now) {
     const d = new Date(now);
@@ -126,6 +139,30 @@
       osc.connect(gain).connect(audio.destination);
       osc.start(t0);
       osc.stop(t0 + 0.6);
+    } catch (e) { /* sound is optional */ }
+  }
+
+  // Short beep for each countdown step. Sound needs one touch of the page first.
+  function tickSound(last) {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+      if (!audio) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audio = new AC();
+      }
+      if (audio.state !== 'running') return;
+      const t0 = audio.currentTime;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(last ? 880 : 660, t0);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.12, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.25);
     } catch (e) { /* sound is optional */ }
   }
 
@@ -254,8 +291,72 @@
     raf = requestAnimationFrame(frame);
   }
 
+  function stopCountdown() {
+    counting = false;
+    clearInterval(countTimer);
+    countTimer = 0;
+    el.classList.remove('counting');
+    if (countNumEl) countNumEl.classList.remove('pop');
+  }
+
+  // Show one number. It changes once a second and pops in each time.
+  function updateCountdown() {
+    if (!counting) return;
+    const left = countTarget - Date.now();
+    if (left <= 0) { finishCountdown(); return; }
+    const n = Math.min(10, Math.ceil(left / 1000));
+    if (n === countShown) return;
+    countShown = n;
+    countNumEl.textContent = String(n);
+    countNumEl.classList.remove('pop');
+    void countNumEl.offsetWidth;
+    countNumEl.classList.add('pop');
+    tickSound(n <= 3);
+  }
+
+  function finishCountdown() {
+    if (!counting) return;
+    const year = countYear;
+    stopCountdown();
+    el.classList.remove('on');
+    el.hidden = true;
+    if (ctx) ctx.clearRect(0, 0, w, h);
+    markShown(year);
+    show(year);
+  }
+
+  function startCountdown(target, year) {
+    if (counting) return false;
+    counting = true;
+    countTarget = target;
+    countYear = year;
+    countShown = 0;
+    showing = false;
+    cancelAnimationFrame(raf);
+    clearTimeout(hideTimer);
+    clearTimeout(fadeTimer);
+    size();
+    el.hidden = false;
+    el.classList.add('counting');
+    el.classList.remove('on');
+    void el.offsetWidth;
+    el.classList.add('on');
+    window.addEventListener('resize', onResize);
+    updateCountdown();
+    if (counting) countTimer = setInterval(updateCountdown, 60);
+    return true;
+  }
+
   function hide() {
-    if (!showing) return;
+    if (!showing && !counting) return;
+    stopCountdown();
+    window.removeEventListener('resize', onResize);
+    if (!showing) {
+      el.classList.remove('on');
+      el.hidden = true;
+      if (ctx) ctx.clearRect(0, 0, w, h);
+      return;
+    }
     showing = false;
     cancelAnimationFrame(raf);
     clearTimeout(hideTimer);
@@ -270,6 +371,8 @@
   function show(year, ms) {
     year = Number(year) || new Date().getFullYear();
     const dur = Math.max(1200, Number(ms) || SHOW_MS);
+    stopCountdown();
+    window.removeEventListener('resize', onResize);
     if (showing) {
       cancelAnimationFrame(raf);
       clearTimeout(hideTimer);
@@ -326,15 +429,32 @@
     if (showing) size();
   }
 
-  // Called by the timer every half second. Plays once on January 1 (local time).
+  function nextYearStart(now) {
+    const d = new Date(now);
+    return new Date(d.getFullYear() + 1, 0, 1, 0, 0, 0, 0).getTime();
+  }
+
+  // Called by the timer every half second.
+  // - In the last 10 seconds of December 31: count down from 10 to 1.
+  // - On January 1: play the fireworks and greeting once (local time).
   function check(now) {
     now = Number(now) || Date.now();
-    if (!isNewYearsDay(now)) return false;
-    const year = new Date(now).getFullYear();
-    if (wasShown(year)) return false;
-    markShown(year);
-    show(year);
-    return true;
+    const d = new Date(now);
+    if (isNewYearsDay(now)) {
+      const year = d.getFullYear();
+      if (wasShown(year)) return false;
+      markShown(year);
+      show(year);
+      return true;
+    }
+    if (d.getMonth() === 11 && d.getDate() === 31) {
+      const target = nextYearStart(now);
+      const year = d.getFullYear() + 1;
+      if (target - now <= COUNT_MS && !counting && !wasShown(year)) {
+        return startCountdown(target, year);
+      }
+    }
+    return false;
   }
 
   const timer = setInterval(() => check(Date.now()), 500);
@@ -344,9 +464,11 @@
     show,
     hide,
     check,
-    next: () => new Date(new Date().getFullYear() + 1, 0, 1, 0, 0, 0, 0).getTime(),
+    next: () => nextYearStart(Date.now()),
+    countdownStart: () => nextYearStart(Date.now()) - COUNT_MS,
     isShown: wasShown,
     isShowing: () => showing,
-    stopTimer: () => clearInterval(timer)
+    isCounting: () => counting,
+    stopTimer: () => { clearInterval(timer); stopCountdown(); }
   };
 })();

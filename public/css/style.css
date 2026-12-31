@@ -2849,6 +2849,40 @@ a:focus-visible,
   height: 100%;
   display: block;
 }
+#newyear-count {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #eaf7ff;
+}
+#newyear.counting #newyear-count { display: flex; }
+#newyear.counting #newyear-words { opacity: 0; }
+#newyear-count-label {
+  margin: 0 0 8px;
+  font-size: clamp(13px, 1.6vw, 22px);
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  color: rgba(150, 220, 255, 0.9);
+  text-shadow: 0 0 18px rgba(80, 170, 255, 0.65);
+}
+#newyear-count-num {
+  font-size: clamp(110px, 30vw, 380px);
+  font-weight: 800;
+  line-height: 0.95;
+  color: #ffffff;
+  text-shadow: 0 0 24px #7fe6ff, 0 0 80px #3b9dff, 0 0 160px rgba(255, 210, 90, 0.55);
+}
+#newyear-count-num.pop { animation: nyCount 0.9s cubic-bezier(0.2, 0.9, 0.25, 1.1) both; }
+@keyframes nyCount {
+  0% { opacity: 0; transform: scale(1.7); }
+  25% { opacity: 1; transform: scale(1); }
+  82% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0.25; transform: scale(0.9); }
+}
 #newyear-words {
   position: absolute;
   inset: 0;
@@ -2925,5 +2959,6 @@ a:focus-visible,
   #newyear.on #newyear-title,
   #newyear.on #newyear-year,
   #newyear.on #newyear-sub { animation: none; opacity: 1; transform: none; }
+  #newyear-count-num.pop { animation: none; }
   #newyear { transition-duration: 0.01s; }
 }
