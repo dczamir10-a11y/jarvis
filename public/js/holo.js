@@ -2277,7 +2277,59 @@
 
     // ---- Head (colours chosen by character) ----
     const HC = HEAD.c, HRX = HEAD.rx, HRY = HEAD.ry, HRZ = HEAD.rz;
+    // Iron Man helmet rows, from the chin up to the crown. Each row has a half
+    // width, a half depth and a small shift back, so the jaw tapers and the back
+    // of the helmet has a full dome.
+    const HELM = [
+      { y: 1.492, rx: 0.058, rz: 0.064, zc: 0.016 },
+      { y: 1.508, rx: 0.078, rz: 0.088, zc: 0.012 },
+      { y: 1.530, rx: 0.095, rz: 0.110, zc: 0.008 },
+      { y: 1.558, rx: 0.109, rz: 0.128, zc: 0.004 },
+      { y: 1.595, rx: 0.124, rz: 0.142, zc: 0.000 },
+      { y: 1.635, rx: 0.135, rz: 0.152, zc: -0.004 },
+      { y: 1.675, rx: 0.141, rz: 0.155, zc: -0.007 },
+      { y: 1.712, rx: 0.140, rz: 0.152, zc: -0.010 },
+      { y: 1.745, rx: 0.133, rz: 0.144, zc: -0.012 },
+      { y: 1.778, rx: 0.119, rz: 0.130, zc: -0.014 },
+      { y: 1.806, rx: 0.098, rz: 0.108, zc: -0.015 },
+      { y: 1.828, rx: 0.076, rz: 0.088, zc: -0.016 },
+      { y: 1.841, rx: 0.048, rz: 0.058, zc: -0.016 },
+      { y: 1.848, rx: 0.022, rz: 0.030, zc: -0.016 }
+    ];
+    const HELM_P = 2.5;
+    function helmAt(y) {
+      if (y <= HELM[0].y) return HELM[0];
+      for (let i = 0; i < HELM.length - 1; i++) {
+        const a = HELM[i], b = HELM[i + 1];
+        if (y >= a.y && y <= b.y) {
+          const t = (y - a.y) / (b.y - a.y);
+          return { y: y, rx: a.rx + (b.rx - a.rx) * t, rz: a.rz + (b.rz - a.rz) * t, zc: a.zc + (b.zc - a.zc) * t };
+        }
+      }
+      return HELM[HELM.length - 1];
+    }
+    // A point on the helmet shell. The cross-section is a squarer ellipse, which
+    // gives flat cheek planes and crisp corners instead of a round egg.
+    function helmPt(a, y, grow) {
+      const s = helmAt(y), ca = Math.cos(a), sa = Math.sin(a), g = grow || 0;
+      const sx = (ca < 0 ? -1 : 1) * Math.pow(Math.abs(ca), 2 / HELM_P);
+      const sz = (sa < 0 ? -1 : 1) * Math.pow(Math.abs(sa), 2 / HELM_P);
+      // The back is a little flatter than a ball and the front is slightly flat.
+      const fz = sa > 0 ? sz * (1 - 0.035 * sz * sz * sz) : -Math.pow(-sz, 0.82);
+      return [(s.rx + g) * sx, y, s.zc + (s.rz + g) * fz];
+    }
+    function helmZ(x, y, pad) {
+      const s = helmAt(y), q = Math.min(0.985, Math.abs(x) / s.rx);
+      const sz = Math.pow(1 - Math.pow(q, HELM_P), 1 / HELM_P);
+      return s.zc + (s.rz + (pad || 0)) * sz * (1 - 0.035 * sz * sz * sz);
+    }
+    function helmZBack(x, y, pad) {
+      const s = helmAt(y), q = Math.min(0.985, Math.abs(x) / s.rx);
+      const sz = Math.pow(1 - Math.pow(q, HELM_P), 1 / HELM_P);
+      return s.zc - (s.rz + (pad || 0)) * Math.pow(sz, 0.82);
+    }
     function headZ(x, y, pad) {
+      if (id === 'iron-man') return helmZ(x, y, pad);
       const k = Math.max(0.02, 1 - Math.pow(x / HRX, 2) - Math.pow((y - HC[1]) / HRY, 2));
       return HC[2] + HRZ * Math.sqrt(k) + (pad || 0);
     }
@@ -2288,76 +2340,113 @@
     else if (id === 'flash') headMatFn = () => 'red';
     else if (id === 'reverse-flash') headMatFn = () => 'yellow';
     else if (id === 'doctor-doom') headMatFn = () => 'mask';
-    const HLON = 48, HLAT = 22, headRows = [], latMin = (-74 * Math.PI) / 180, latMax = (87 * Math.PI) / 180;
-    for (let i = 0; i <= HLAT; i++) {
-      const lat = latMin + ((latMax - latMin) * i) / HLAT, cl = Math.cos(lat), sl = Math.sin(lat);
-      const tj = Math.max(0, (-lat - 0.22) / 1.05);
-      const rrx = HRX * cl * (1 - HEAD.jaw * tj * tj), rrz = HRZ * cl * (1 - 0.06 * tj * tj), row = [];
-      for (let j = 0; j < HLON; j++) {
-        const a = (2 * Math.PI * j) / HLON;
-        row.push(vert([rrx * Math.cos(a), HC[1] + HRY * sl, HC[2] + rrz * Math.sin(a)]));
+    if (id === 'iron-man') {
+      // Red neck guard under the helmet, so the jaw has something to sit on.
+      addLoft([
+        { y: 1.432, rx: 0.108, rz: 0.100, z: -0.004 },
+        { y: 1.470, rx: 0.102, rz: 0.098, z: -0.006 },
+        { y: 1.510, rx: 0.094, rz: 0.092, z: -0.008 },
+        { y: 1.545, rx: 0.086, rz: 0.086, z: -0.010 }
+      ], 30, () => 'red', headPart);
+      // Helmet shell: rings of the squarer cross-section, capped at chin and crown.
+      const HN = 60, rows = HELM.map((s) => {
+        const row = [];
+        for (let j = 0; j < HN; j++) row.push(vert(helmPt((2 * Math.PI * j) / HN, s.y, 0)));
+        return row;
+      });
+      for (let i = 0; i < rows.length - 1; i++) {
+        const ym = (HELM[i].y + HELM[i + 1].y) / 2, sm = helmAt(ym);
+        for (let j = 0; j < HN; j++) {
+          const j2 = (j + 1) % HN;
+          addQuad(rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j], headMatFn(0, ym, 0), headPart, (px, py, pz) => [px, (py - 1.655) * 0.45, pz - sm.zc]);
+        }
       }
-      headRows.push(row);
-    }
-    for (let i = 0; i < headRows.length - 1; i++) {
-      for (let j = 0; j < HLON; j++) {
-        const j2 = (j + 1) % HLON, a = headRows[i][j], b = headRows[i][j2], c = headRows[i + 1][j2], d = headRows[i + 1][j];
-        const cx = (V[a][0] + V[b][0] + V[c][0] + V[d][0]) / 4, cy = (V[a][1] + V[b][1] + V[c][1] + V[d][1]) / 4, cz = (V[a][2] + V[b][2] + V[c][2] + V[d][2]) / 4;
-        addQuad(a, b, c, d, headMatFn(cx, cy, cz), headPart, (px, py, pz) => [px, (py - HC[1]) * 0.6, pz - HC[2]]);
+      const hBotI = vert([0, HELM[0].y, HELM[0].zc]), topS = HELM[HELM.length - 1], hTopI = vert([0, topS.y, topS.zc]);
+      const topRow = rows[rows.length - 1];
+      for (let j = 0; j < HN; j++) {
+        const j2 = (j + 1) % HN;
+        addFaceIdx(hBotI, rows[0][j], rows[0][j2], 'red', headPart, [V[rows[0][j]][0], -1, V[rows[0][j]][2] - HELM[0].zc]);
+        addFaceIdx(hTopI, topRow[j2], topRow[j], 'red', headPart, [V[topRow[j]][0], 1, V[topRow[j]][2] - topS.zc]);
       }
-    }
-    const hBot = vert([0, HC[1] - HRY, HC[2]]), hTop = vert([0, HC[1] + HRY, HC[2]]);
-    const capMat = id === 'iron-man' ? 'red' : id === 'doctor-doom' ? 'mask' : id === 'black-panther' ? 'black' : id === 'flash' ? 'red' : 'yellow';
-    for (let j = 0; j < HLON; j++) {
-      const j2 = (j + 1) % HLON;
-      addFaceIdx(hBot, headRows[0][j], headRows[0][j2], capMat, headPart, [V[headRows[0][j]][0], -1, V[headRows[0][j]][2]]);
-      addFaceIdx(hTop, headRows[headRows.length - 1][j2], headRows[headRows.length - 1][j], capMat, headPart, [V[headRows[headRows.length - 1][j]][0], 1, V[headRows[headRows.length - 1][j]][2]]);
+    } else {
+      const HLON = 48, HLAT = 22, headRows = [], latMin = (-74 * Math.PI) / 180, latMax = (87 * Math.PI) / 180;
+      for (let i = 0; i <= HLAT; i++) {
+        const lat = latMin + ((latMax - latMin) * i) / HLAT, cl = Math.cos(lat), sl = Math.sin(lat);
+        const tj = Math.max(0, (-lat - 0.22) / 1.05);
+        const rrx = HRX * cl * (1 - HEAD.jaw * tj * tj), rrz = HRZ * cl * (1 - 0.06 * tj * tj), row = [];
+        for (let j = 0; j < HLON; j++) {
+          const a = (2 * Math.PI * j) / HLON;
+          row.push(vert([rrx * Math.cos(a), HC[1] + HRY * sl, HC[2] + rrz * Math.sin(a)]));
+        }
+        headRows.push(row);
+      }
+      for (let i = 0; i < headRows.length - 1; i++) {
+        for (let j = 0; j < HLON; j++) {
+          const j2 = (j + 1) % HLON, a = headRows[i][j], b = headRows[i][j2], c = headRows[i + 1][j2], d = headRows[i + 1][j];
+          const cx = (V[a][0] + V[b][0] + V[c][0] + V[d][0]) / 4, cy = (V[a][1] + V[b][1] + V[c][1] + V[d][1]) / 4, cz = (V[a][2] + V[b][2] + V[c][2] + V[d][2]) / 4;
+          addQuad(a, b, c, d, headMatFn(cx, cy, cz), headPart, (px, py, pz) => [px, (py - HC[1]) * 0.6, pz - HC[2]]);
+        }
+      }
+      const hBot = vert([0, HC[1] - HRY, HC[2]]), hTop = vert([0, HC[1] + HRY, HC[2]]);
+      const capMat = id === 'doctor-doom' ? 'mask' : id === 'black-panther' ? 'black' : id === 'flash' ? 'red' : 'yellow';
+      for (let j = 0; j < HLON; j++) {
+        const j2 = (j + 1) % HLON;
+        addFaceIdx(hBot, headRows[0][j], headRows[0][j2], capMat, headPart, [V[headRows[0][j]][0], -1, V[headRows[0][j]][2]]);
+        addFaceIdx(hTop, headRows[headRows.length - 1][j2], headRows[headRows.length - 1][j], capMat, headPart, [V[headRows[headRows.length - 1][j]][0], 1, V[headRows[headRows.length - 1][j]][2]]);
+      }
     }
 
-    // Iron Man: the gold face plate is a curved patch that follows the helmet, so its
-    // outline is a smooth curve instead of a stair-step of red and gold tiles.
+    // Iron Man: sharp gold face plate with a brow peak, cheek points and a
+    // squared chin, framed by a dark bevel band.
     if (id === 'iron-man') {
-      const MN = 36, FN = 5, fcy = 1.638, fa = 0.094, fb = 0.126;
-      const fz = (x, y) => headZ(x, y, 0.004);
-      const fRef = (x, y, z) => [x, y - HC[1], z - HC[2]];
-      const cIdx = vert([0, fcy, fz(0, fcy)]);
-      let prevRow = null;
-      for (let r = 1; r <= FN; r++) {
-        const k = r / FN, row = [];
+      const MN = 56, fcy = 1.636;
+      function facePt(t, k) {
+        const ct = Math.cos(t), st = Math.sin(t);
+        const uy = (st < 0 ? -1 : 1) * Math.pow(Math.abs(st), 0.72);
+        const ux = (ct < 0 ? -1 : 1) * Math.pow(Math.abs(ct), 0.72);
+        const hw = 0.101 * (1 - 0.36 * Math.pow(Math.max(0, -uy), 1.6));
+        const x = ux * hw * k;
+        let y = fcy + (uy > 0 ? 0.114 : 0.126) * uy * k;
+        if (uy > 0) y += 0.014 * Math.pow(uy, 3) * Math.exp(-(x / 0.042) * (x / 0.042));
+        return [x, y];
+      }
+      const fRef = (qx, qy, qz) => [qx * 0.9, (qy - 1.655) * 0.5, qz + 0.006];
+      const ring = (k, pad) => {
+        const row = [];
         for (let j = 0; j < MN; j++) {
-          const t = (2 * Math.PI * j) / MN, ct = Math.cos(t), st = Math.sin(t);
-          // Rounded square outline (superellipse), a little narrower at the jaw.
-          const uy = (st < 0 ? -1 : 1) * Math.pow(Math.abs(st), 0.72);
-          const ax0 = (ct < 0 ? -1 : 1) * Math.pow(Math.abs(ct), 0.72) * fa * k * (1 - 0.17 * Math.max(0, -uy) * k);
-          const ay0 = fcy + fb * k * uy;
-          row.push(vert([ax0, ay0, fz(ax0, ay0)]));
+          const p = facePt((2 * Math.PI * j) / MN, k);
+          row.push(vert([p[0], p[1], helmZ(p[0], p[1], pad)]));
         }
+        return row;
+      };
+      const cIdx = vert([0, fcy, helmZ(0, fcy, 0.0065)]);
+      let prev = null;
+      for (const k of [0.16, 0.32, 0.48, 0.63, 0.77, 0.88, 0.94]) {
+        const row = ring(k, 0.0065);
         for (let j = 0; j < MN; j++) {
           const j2 = (j + 1) % MN;
-          if (!prevRow) {
-            const p1 = V[row[j]], p2 = V[row[j2]];
-            // Bias lifts the plate just above the red helmet in the draw order; the
-            // eyes and mouth use a larger bias, so they stay on top of the plate.
-            addFaceIdx(cIdx, row[j], row[j2], 'gold', headPart, fRef((p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2, (p1[2] + p2[2]) / 2), 0.03);
-            faces[faces.length - 1].nc = true;
-          } else {
-            addQuad(prevRow[j], prevRow[j2], row[j2], row[j], 'gold', headPart, (qx, qy, qz) => fRef(qx, qy, qz), 0.03);
-            faces[faces.length - 1].nc = true;
-            faces[faces.length - 2].nc = true;
-          }
+          if (!prev) addFaceIdx(cIdx, row[j], row[j2], 'gold', headPart, fRef(0, fcy, 0.16), 0.03);
+          else addQuad(prev[j], prev[j2], row[j2], row[j], 'gold', headPart, fRef, 0.03);
+          faces[faces.length - 1].nc = true;
+          if (prev) faces[faces.length - 2].nc = true;
         }
-        prevRow = row;
+        prev = row;
       }
-      // Dark seam around the gold face plate, so its shape reads clearly.
+      // Dark bevel band around the gold plate; the red shell shows again beyond it.
+      const outer = ring(1.02, 0.0045);
+      for (let j = 0; j < MN; j++) {
+        const j2 = (j + 1) % MN;
+        addQuad(prev[j], prev[j2], outer[j2], outer[j], 'dark', headPart, fRef, 0.028);
+        faces[faces.length - 1].nc = true;
+        faces[faces.length - 2].nc = true;
+      }
+      // Dark seam line on the outer edge of the bevel.
       const edgePts = [];
       for (let j = 0; j < MN; j++) {
-        const t = (2 * Math.PI * j) / MN, ct = Math.cos(t), st = Math.sin(t);
-        const uy = (st < 0 ? -1 : 1) * Math.pow(Math.abs(st), 0.72);
-        const ex = (ct < 0 ? -1 : 1) * Math.pow(Math.abs(ct), 0.72) * fa * (1 - 0.17 * Math.max(0, -uy));
-        const ey = fcy + fb * uy;
-        edgePts.push([ex, ey, fz(ex, ey) + 0.0035]);
+        const p = facePt((2 * Math.PI * j) / MN, 1.03);
+        edgePts.push([p[0], p[1], helmZ(p[0], p[1], 0.006)]);
       }
-      addLine(edgePts, (p) => [p[0], p[1] - HC[1], p[2] - HC[2]], 'faceEdge', headPart, { closed: true });
+      addLine(edgePts, (p) => fRef(p[0], p[1], p[2]), 'faceEdge', headPart, { closed: true });
     }
 
     // ---- Small helpers for details, rings and chest marks ----
@@ -2509,6 +2598,19 @@
         }
       }
     }
+    // Helpers for the Iron Man helmet: a flat patch, a front seam and a back seam.
+    function helmFan(pts2, mat, part, pad, bias) {
+      let gx = 0, gy = 0; pts2.forEach((p) => { gx += p[0]; gy += p[1]; }); gx /= pts2.length; gy /= pts2.length;
+      const ci = vert([gx, gy, helmZ(gx, gy, pad + 0.002)]);
+      const idx = pts2.map((p) => vert([p[0], p[1], helmZ(p[0], p[1], pad)]));
+      for (let i = 0; i < idx.length; i++) addFaceIdx(ci, idx[i], idx[(i + 1) % idx.length], mat, part, [0, 0, 1], bias == null ? 0.05 : bias);
+    }
+    function helmLine(pts2, style, pad) {
+      addLine(pts2.map((p) => [p[0], p[1], helmZ(p[0], p[1], pad || 0.004)]), (p) => [p[0] * 0.6, (p[1] - 1.655) * 0.4, (p[2] + 0.006) * 1.6], style, headPart, {});
+    }
+    function helmBackLine(pts2, style, pad) {
+      addLine(pts2.map((p) => [p[0], p[1], helmZBack(p[0], p[1], pad || 0.004)]), (p) => [p[0] * 0.6, (p[1] - 1.655) * 0.4, (p[2] + 0.006) * 1.6], style, headPart, {});
+    }
     // A hand: palm, four fingers and a thumb (instead of a plain mitten shape).
     function addHand(s, mat, part) {
       const hr = CFG.hand[1] / 0.094, hx = HX, hy = HY, hz = HZ;
@@ -2569,16 +2671,29 @@
     // ---- Face and head details ----
     if (id === 'iron-man') {
       for (const s of [-1, 1]) {
-        addTube([{ x: s * 0.132, y: 1.655, z: 0.006, r: 0.040 }, { x: s * 0.158, y: 1.655, z: 0.006, r: 0.034 }, { x: s * 0.168, y: 1.655, z: 0.006, r: 0.020 }], 18, 'gold', 'helmet', { capEnd: true });
-        addFrontFan(ovalFront(s, s * 0.056, 1.671, 0.043, 0.0125, 0.006, 0.007, 0.55, 16), 'dark', 'helmet');
-        addFrontFan(ovalFront(s, s * 0.056, 1.671, 0.035, 0.0074, 0.006, 0.011, 0.55, 16), 'eye', 'helmet');
+        // Round gold ear disc with a dark centre.
+        addTube([{ x: s * 0.126, y: 1.652, z: -0.006, r: 0.044 }, { x: s * 0.150, y: 1.652, z: -0.006, r: 0.040 }, { x: s * 0.164, y: 1.652, z: -0.006, r: 0.026 }], 24, 'gold', 'helmet', { capEnd: true });
+        addTube([{ x: s * 0.163, y: 1.652, z: -0.006, r: 0.015 }, { x: s * 0.168, y: 1.652, z: -0.006, r: 0.010 }], 16, 'dark', 'helmet', { capEnd: true });
+        // Slanted eye slits, narrow at the nose and sharp at the outer corner.
+        helmFan([[s * 0.014, 1.657], [s * 0.091, 1.675], [s * 0.093, 1.690], [s * 0.020, 1.673]], 'dark', 'helmet', 0.012, 0.05);
+        helmFan([[s * 0.022, 1.661], [s * 0.087, 1.678], [s * 0.088, 1.687], [s * 0.026, 1.670]], 'eye', 'helmet', 0.014, 0.055);
       }
-      addFrontFan(ovalFront(1, 0, 1.548, 0.034, 0.0056, 0, 0.010, 0.5, 16), 'dark', 'helmet');
-      // Brow ridge and cheek seams on the red helmet.
-      headLine([[-0.062, 1.790], [0, 1.808], [0.062, 1.790]], 'panel');
-      headLine([[0, 1.808], [0, 1.834]], 'panel');
+      // Mouth slot.
+      helmFan([[-0.033, 1.547], [-0.021, 1.553], [0.021, 1.553], [0.033, 1.547], [0.021, 1.541], [-0.021, 1.541]], 'dark', 'helmet', 0.012, 0.05);
+      // Seams on the gold plate, from the mouth corners down to the chin.
       for (const s of [-1, 1]) {
-        headLine([[s * 0.104, 1.752], [s * 0.128, 1.700], [s * 0.122, 1.620], [s * 0.096, 1.552]], 'panel');
+        helmLine([[s * 0.036, 1.546], [s * 0.046, 1.527], [s * 0.032, 1.516]], 'faceEdge', 0.0085);
+      }
+      // Red helmet: brow seam, temple seams and the centre crest.
+      headLine([[-0.078, 1.764], [-0.044, 1.786], [0, 1.795], [0.044, 1.786], [0.078, 1.764]], 'panel');
+      headLine([[0, 1.795], [0, 1.832]], 'panel');
+      for (const s of [-1, 1]) {
+        headLine([[s * 0.108, 1.760], [s * 0.132, 1.692], [s * 0.126, 1.612], [s * 0.100, 1.550]], 'panel');
+      }
+      // Back of the helmet: centre crest and two side seams.
+      helmBackLine([[0, 1.840], [0, 1.795], [0, 1.730], [0, 1.650], [0, 1.575], [0, 1.510]], 'panel');
+      for (const s of [-1, 1]) {
+        helmBackLine([[s * 0.060, 1.806], [s * 0.098, 1.735], [s * 0.106, 1.652], [s * 0.086, 1.572], [s * 0.050, 1.512]], 'panel');
       }
     } else if (id === 'black-panther') {
       for (const s of [-1, 1]) {
