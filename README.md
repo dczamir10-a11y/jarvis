@@ -355,6 +355,8 @@ The photo style was built after studying `interface.png` (1672 × 941). The phot
 
 **Voice upgrades.** The extra effects Jarvis adds by voice (Christmas lights, snow, fireworks, rainbow glow, shooting stars, disco lights, floating hearts) are drawn on a transparent canvas over the stage (`public/js/upgrades.js`), so they show in both screen styles and never block a click. The installed list is saved in this browser and comes back after a reload. The effects are a fixed set built into the page: voice control only switches them on or off. Jarvis does not write or download new code.
 
+**New Year animation.** When the clock reaches January 1 (local time), Jarvis fills the screen for about 20 seconds with fireworks, glowing rings, golden dust and a big “HAPPY NEW YEAR” with the year (`public/js/newyear.js`, styles `#newyear` in `public/css/style.css`). He also says “Happy New Year, sir” in his own voice when the greeting event `jarvis-newyear` fires (`public/js/app.js`). If the page is opened later on January 1, the animation still plays once in that tab (a session note stops it from repeating). It plays no sound when the browser has not allowed sound yet, and with reduced motion it shows still bursts instead of moving sparks. `window.JarvisNewYear.show(year, ms)` plays it on demand.
+
 Behind the scenes, the frontend was checked against the photo in a headless browser at 1600 × 900: the clock, date, state text, dot and core are centred on the photo's own elements, and the debug mode (D) shows each area. Font sizes scale with the photo, so the whole overlay stays aligned at any window size.
 
 ---
@@ -439,6 +441,7 @@ With Groq GPT-OSS models, Groq advises putting the persona instructions in the u
         ├── overlay.js     Photo-style canvas + SVG animation layer (glow, arcs, particles, waveform)
         ├── orb.js         New default orb: particle sphere, halo, star dust, state and voice reactions
         ├── upgrades.js    Voice upgrades: Christmas lights, snow, fireworks, rainbow glow, shooting stars, disco lights, hearts
+        ├── newyear.js     New Year animation: fireworks and “HAPPY NEW YEAR” on January 1
         ├── suithelp.js    Built-in spoken answers for suit parts, wiring, batteries and formula questions
         ├── permissions.js Safe/approval permission check, approval box, Settings Permissions block
         ├── faceid.js      Face ID / screen lock: lock screen, passkey unlock, recovery code, Settings Face ID block

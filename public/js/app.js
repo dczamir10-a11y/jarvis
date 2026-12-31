@@ -7381,6 +7381,15 @@
     window.addEventListener('jarvis-unlocked', () => {
       setTimeout(() => { if (settings.handsFree && appState === 'idle' && !(window.FaceId && FaceId.isLocked && FaceId.isLocked())) scheduleHF(350); }, 700);
     });
+    // New Year animation (public/js/newyear.js) fires this at midnight on Jan 1.
+    window.addEventListener('jarvis-newyear', (e) => {
+      if (window.FaceId && FaceId.isLocked && FaceId.isLocked()) return;
+      const year = (e && e.detail && e.detail.year) || (new Date()).getFullYear();
+      const line = `Happy New Year${addr()}. Welcome to ${year}. I wish you a bright year ahead.`;
+      pushMsg('assistant', line);
+      showAssistant(line);
+      enqueueSpeech(line);
+    });
     if (deskCodeBtn) deskCodeBtn.addEventListener('click', getPairingCode);
     if (deskCopyServerBtn) deskCopyServerBtn.addEventListener('click', async () => {
       if (!deskServerUrl) return;
