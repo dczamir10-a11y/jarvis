@@ -753,6 +753,8 @@ async function draftSkill(description) {
 app.use('/api/vision', express.json({ limit: '8mb' }));
 // Reading a chat screenshot for a Snapchat reply carries the same picture size.
 app.use('/api/snapchat/read', express.json({ limit: '8mb' }));
+// Scanning parts for the maker inventory also carries a camera picture.
+app.use('/api/maker/parts/scan', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '64kb' }));
 // Twilio sends its call webhooks as form posts.
 app.use(express.urlencoded({ extended: false, limit: '64kb' }));
@@ -3019,6 +3021,365 @@ app.post('/api/vision', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Maker workspace (like the workshop assistant in the Naz Louis video):
+// projects with a brief, a plan in phases and a parts list; a parts inventory
+// filled by typing or by a camera scan; and parts designed as OpenSCAD code.
+// The server writes the code only: it cannot slice or start a 3D printer.
+// Saved in data/maker.json and copied to the private backup repo.
+//   GET  /api/maker                -> { projects, inventory }
+//   POST /api/maker/project        { idea, name? } -> draft a project
+//   POST /api/maker/plan           { id, message } -> change the plan
+//   POST /api/maker/step           { id, index, done } -> tick a plan step
+//   POST /api/maker/delete         { id } -> remove a project
+//   POST /api/maker/parts          { action: 'add'|'remove', name, qty }
+//   POST /api/maker/parts/scan     { image } -> read parts in a picture
+//   POST /api/maker/cad            { id, prompt } -> OpenSCAD code for a part
+// ---------------------------------------------------------------------------
+const MAKER_FILE = path.join(__dirname, 'data', 'maker.json');
+const MAKER_MAX_PROJECTS = 30;
+const MAKER_MAX_CAD = 12;
+const MAKER_MAX_CODE = 12000;
+let maker = loadMaker();
+
+function makerText(v, max) {
+  return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
+}
+function makerId() { return crypto.randomBytes(4).toString('hex'); }
+function makerCleanPlan(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((s) => {
+      if (typeof s === 'string') return { title: makerText(s, 80), detail: '', done: false };
+      if (!s || typeof s !== 'object') return null;
+      const title = makerText(s.title || s.name || s.step, 80);
+      if (!title) return null;
+      return { title, detail: makerText(s.detail || s.description || s.how || '', 240), done: Boolean(s.done) };
+    })
+    .filter(Boolean)
+    .slice(0, 10);
+}
+function makerCleanParts(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((p) => {
+      const name = makerText(typeof p === 'string' ? p : (p && (p.name || p.part)), 60);
+      if (!name) return null;
+      const raw = typeof p === 'object' && p ? parseInt(p.qty != null ? p.qty : (p.count != null ? p.count : 1), 10) : 1;
+      const qty = Math.max(1, Math.min(999, Number.isFinite(raw) ? raw : 1));
+      const note = typeof p === 'object' && p ? makerText(p.note || p.why || '', 80) : '';
+      return { name, qty, note };
+    })
+    .filter(Boolean)
+    .slice(0, 40);
+}
+function makerCleanInv(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((p) => {
+      if (!p || typeof p !== 'object') return null;
+      const name = makerText(p.name, 60);
+      if (!name) return null;
+      const qty = Math.max(0, Math.min(999, parseInt(p.qty, 10) || 0));
+      if (!qty) return null;
+      return { id: makerText(p.id, 16) || makerId(), name, qty, note: makerText(p.note, 80), addedAt: Number(p.addedAt) || Date.now() };
+    })
+    .filter(Boolean)
+    .slice(0, 300);
+}
+function makerCleanProject(p) {
+  if (!p || typeof p !== 'object') return null;
+  const name = makerText(p.name, 60);
+  if (!name) return null;
+  const cad = (Array.isArray(p.cad) ? p.cad : [])
+    .map((c) => {
+      if (!c || typeof c !== 'object') return null;
+      const code = String(c.code || '').replace(/\r\n/g, '\n').slice(0, MAKER_MAX_CODE);
+      if (!code.trim()) return null;
+      return { id: makerText(c.id, 16) || makerId(), name: makerText(c.name, 60) || 'Part', note: makerText(c.note, 240), code, createdAt: Number(c.createdAt) || Date.now() };
+    })
+    .filter(Boolean)
+    .slice(-MAKER_MAX_CAD);
+  return {
+    id: makerText(p.id, 16) || makerId(),
+    name,
+    brief: makerText(p.brief, 600),
+    plan: makerCleanPlan(p.plan),
+    parts: makerCleanParts(p.parts),
+    cad,
+    createdAt: Number(p.createdAt) || Date.now(),
+    updatedAt: Number(p.updatedAt) || Date.now()
+  };
+}
+function loadMaker() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(MAKER_FILE, 'utf8'));
+    if (!parsed || typeof parsed !== 'object') return { projects: [], inventory: [] };
+    return {
+      projects: (Array.isArray(parsed.projects) ? parsed.projects : []).map(makerCleanProject).filter(Boolean).slice(-MAKER_MAX_PROJECTS),
+      inventory: makerCleanInv(parsed.inventory)
+    };
+  } catch {
+    return { projects: [], inventory: [] };
+  }
+}
+function saveMaker() {
+  try {
+    fs.mkdirSync(path.dirname(MAKER_FILE), { recursive: true });
+    fs.writeFileSync(MAKER_FILE, JSON.stringify(maker, null, 2));
+  } catch { /* keep the workspace in memory only */ }
+  backupStateToRepo('maker.json', maker);
+}
+function addInventoryPart(name, qty, note) {
+  const key = String(name || '').toLowerCase();
+  if (!key) return null;
+  const amount = Math.max(1, Math.min(999, parseInt(qty, 10) || 1));
+  const item = maker.inventory.find((p) => p.name.toLowerCase() === key);
+  if (item) {
+    item.qty = Math.min(999, item.qty + amount);
+    if (note) item.note = note;
+    return item;
+  }
+  const fresh = { id: makerId(), name: makerText(name, 60), qty: amount, note: makerText(note, 80), addedAt: Date.now() };
+  maker.inventory.push(fresh);
+  if (maker.inventory.length > 300) maker.inventory.splice(0, maker.inventory.length - 300);
+  return fresh;
+}
+function removeInventoryPart(name, qty) {
+  const key = String(name || '').toLowerCase();
+  if (!key) return null;
+  const amount = Math.max(1, Math.min(999, parseInt(qty, 10) || 1));
+  const item = maker.inventory.find((p) => p.name.toLowerCase() === key) || maker.inventory.find((p) => p.name.toLowerCase().includes(key));
+  if (!item) return null;
+  item.qty -= amount;
+  if (item.qty <= 0) maker.inventory = maker.inventory.filter((p) => p !== item);
+  return item;
+}
+
+// Read a JSON object from a brain reply (the brain sometimes adds a fence).
+function parseBrainJson(text) {
+  const raw = String(text || '').replace(/```(?:json)?/gi, '').trim();
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try { return JSON.parse(raw.slice(start, end + 1)); } catch { return null; }
+}
+
+// Plain (non-streaming) brain answer as text; null when every brain fails.
+async function brainText(brief, ask, maxTokens = 1200, timeoutMs = 45000) {
+  for (const provider of brainProviders(false)) {
+    try {
+      const upstream = await fetch(provider.url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${provider.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(brainPayload(provider, brief, [{ role: 'user', content: ask }], false, maxTokens, 'low')),
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (!upstream.ok) { noteBrainFailure(provider, upstream.status); continue; }
+      const data = await upstream.json();
+      const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      if (content && String(content).trim()) return String(content);
+    } catch { /* try the next brain */ }
+  }
+  return null;
+}
+async function brainJson(brief, ask, maxTokens = 1200, timeoutMs = 45000) {
+  return parseBrainJson(await brainText(brief, ask, maxTokens, timeoutMs));
+}
+
+const MAKER_BASE_RULES = 'You are Boris, a calm, sharp workshop assistant like the one in a maker video: a partner who helps the user design and build real things at a workbench. Use plain everyday English, short sentences, no filler.';
+const MAKER_CAD_RULES = 'You write 3D-printable parts as OpenSCAD code for a maker with a home 3D printer. Rules: use only built-in OpenSCAD shapes (cube, cylinder, sphere, difference, union, translate, rotate, linear_extrude, hull); NEVER use include, use, import or external libraries; put every size in a named variable at the top with a short comment; set $fn = 48 for round shapes; make one solid printable part with a flat base to sit on the print bed; add a few short comments that explain each step; keep it from 15 to 80 lines; do not add text outside this exact form:\nNAME: <2 to 5 word part name>\nNOTE: <one short sentence with print advice: material, layer height, supports or orientation, and one size to check before printing>\nCODE:\n```openscad\n<the complete code>\n```';
+
+function parseCadReply(text, prompt) {
+  const raw = String(text || '');
+  const fence = raw.match(/```(?:scad|openscad|open\s*scad)?[ \t]*\n([\s\S]*?)```/i) || raw.match(/```(?:scad|openscad)?[ \t]*([\s\S]*?)```/i);
+  let code = fence ? fence[1] : '';
+  if (!code.trim()) {
+    const lines = raw.split(/\r?\n/);
+    const start = lines.findIndex((l) => /^(?:\$fn|module\s|difference\s*\(|union\s*\(|cube\s*\(|cylinder\s*\(|[A-Za-z_]\w*\s*=\s*-?[\d.]+)/.test(l.trim()));
+    if (start >= 0) code = lines.slice(start).join('\n');
+  }
+  code = code.replace(/\r\n/g, '\n').trim();
+  if (!code || !/[a-zA-Z]/.test(code)) return null;
+  // Keep it pure OpenSCAD: no file reads, no includes, no shell.
+  if (/\b(?:include|use|import|surface|dxf_dim|dxf_cross|system|exec)\b\s*[<({\s]/i.test(code)) return null;
+  if (code.length > MAKER_MAX_CODE) code = code.slice(0, MAKER_MAX_CODE);
+  const nameM = raw.match(/^\s*NAME\s*:\s*(.+)$/im);
+  const noteM = raw.match(/^\s*NOTE\s*:\s*(.+)$/im);
+  return {
+    name: makerText(nameM && nameM[1], 60) || makerText(prompt, 60) || 'Part',
+    note: makerText(noteM && noteM[1], 240) || 'Check every size in OpenSCAD before you print it.',
+    code
+  };
+}
+
+// Read the parts in a camera picture for the inventory (Groq vision, JSON out).
+async function readPartsFromImage(image) {
+  if (!visionReady()) return { ok: false, status: 503, code: 'vision_not_set', message: 'I cannot see pictures yet, sir. My vision model is not set up.', technical: 'Set GROQ_API_KEY and VISION_MODEL in .env, then restart the server.' };
+  const system = 'You are Boris, a workshop assistant with a camera over the workbench. You look at a camera picture and list the separate physical parts and objects you can clearly see: electronic components, modules and boards, motors, servos, batteries, switches, buttons, resistors, LEDs, wires, connectors, screws, bearings, small tools and hardware. Reply with JSON only, no markdown, in this exact shape: {"parts":[{"name":"short part name","qty":1,"note":"the visible clue, under 12 words"}]}. Use common shop names and add the likely type or size only when the picture shows it (for example "AA battery", "small DC motor", "servo motor", "tactile push button", "resistor"). Do not guess a model number you cannot read. Count identical items when you can. If you cannot see any separate part clearly, reply {"parts":[]}.';
+  const payload = {
+    model: VISION_MODEL,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: [{ type: 'text', text: 'List the parts in this picture for my parts inventory.' }, { type: 'image_url', image_url: { url: image } }] }
+    ],
+    temperature: 0.1,
+    max_completion_tokens: 500
+  };
+  if (/^qwen\//i.test(VISION_MODEL)) payload.reasoning_effort = 'none';
+  try {
+    const r = await fetch(`${GROQ_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${GROQ_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(45000)
+    });
+    const raw = await r.text();
+    let data = null;
+    try { data = JSON.parse(raw); } catch { data = null; }
+    if (!r.ok) {
+      const detail = data && data.error && data.error.message ? data.error.message : raw.slice(0, 200);
+      if (r.status === 429) return { ok: false, status: 429, code: 'vision_rate_limit', message: 'I can look at only a few pictures a minute on the free plan, sir. Wait a moment and try again.', technical: 'Groq vision rate limit: ' + detail };
+      if (r.status === 401 || r.status === 403) return { ok: false, status: 401, code: 'bad_groq_key', message: 'My access key was refused, so I cannot see the picture, sir.', technical: 'Groq rejected GROQ_API_KEY: ' + detail };
+      return { ok: false, status: 502, code: 'vision_unavailable', message: 'My eyes are not answering at the moment, sir. Try again shortly.', technical: `Groq vision failed: HTTP ${r.status} - ${detail}` };
+    }
+    const msg = data && data.choices && data.choices[0] && data.choices[0].message;
+    const parsed = parseBrainJson(msg && msg.content);
+    if (!parsed) return { ok: false, status: 502, code: 'vision_empty', message: 'I could not read the parts in that picture, sir. Hold them in better light and try again.', technical: 'Vision answer was not JSON with a parts list.' };
+    const parts = makerCleanParts(Array.isArray(parsed.parts) ? parsed.parts : []);
+    return { ok: true, parts };
+  } catch (err) {
+    return { ok: false, status: 502, code: 'vision_unavailable', message: 'My eyes are not answering at the moment, sir. Try again shortly.', technical: 'Groq vision request failed: ' + ((err && err.message) || err) };
+  }
+}
+
+app.get('/api/maker', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, projects: maker.projects, inventory: maker.inventory });
+});
+
+app.post('/api/maker/project', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const body = req.body || {};
+  const idea = makerText(body.idea, 400);
+  if (idea.length < 3) return res.status(400).json(fail('bad_request', 'Tell me what you want to build, sir.', 'Body needs "idea" with at least 3 characters.'));
+  let draft = null;
+  if (brainReady()) {
+    const ask = 'The user wants to build this project: ' + idea + '\nDraft one short project workspace. Reply with JSON only, no markdown: {"name":"short project name, 2 to 5 words","brief":"2 or 3 short sentences: what we are building and how it works","plan":[{"title":"short phase name","detail":"one or two short sentences: what to do in this phase"}],"parts":[{"name":"part name","qty":1,"note":"short note: why it is needed or a common size/type"}]}. Give 4 to 6 phases in build order (design, parts, build, test, finish). Give a realistic parts list with quantities. Prefer cheap common parts (AA battery, 9V battery, small DC motor, servo motor, tactile push button, jumper wires, breadboard, LED, resistor, switch, foam board, M3 screws). Do not invent prices. If the user said a purpose that the parts must serve (like a part that must fly off), keep it. Reply in the language of the user. The name must be under 48 characters.';
+    draft = await brainJson(MAKER_BASE_RULES, ask, 1400, 45000);
+  }
+  const drafted = Boolean(draft && Array.isArray(draft.plan) && draft.plan.length);
+  const name = makerText(body.name, 48) || makerText(draft && draft.name, 48) || idea.split(' ').slice(0, 6).join(' ').slice(0, 48);
+  const project = makerCleanProject({
+    id: makerId(),
+    name,
+    brief: (draft && makerText(draft.brief, 600)) || idea,
+    plan: (drafted && draft.plan) || [
+      { title: 'Define the build', detail: idea },
+      { title: 'Collect the parts', detail: 'Check the parts list against the inventory.' },
+      { title: 'Build it', detail: 'Assemble the parts step by step.' },
+      { title: 'Test and fix', detail: 'Try it and note what to change.' }
+    ],
+    parts: (draft && makerCleanParts(draft.parts)) || [],
+    cad: [],
+    createdAt: Date.now(), updatedAt: Date.now()
+  });
+  maker.projects.push(project);
+  if (maker.projects.length > MAKER_MAX_PROJECTS) maker.projects.splice(0, maker.projects.length - MAKER_MAX_PROJECTS);
+  saveMaker();
+  return res.json({ ok: true, project, drafted, projects: maker.projects, inventory: maker.inventory });
+});
+
+app.post('/api/maker/plan', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const body = req.body || {};
+  const project = maker.projects.find((p) => p.id === String(body.id || ''));
+  if (!project) return res.status(404).json(fail('not_found', 'I cannot find that project, sir.', 'Unknown project id.'));
+  const message = makerText(body.message, 300);
+  if (message.length < 2) return res.status(400).json(fail('bad_request', 'Tell me what to change, sir.', 'Body needs "message" with at least 2 characters.'));
+  let out = null;
+  if (brainReady()) {
+    const ask = 'Current project workspace: ' + JSON.stringify({ name: project.name, brief: project.brief, plan: project.plan, parts: project.parts }) + '\nThe user says: "' + message + '"\nUpdate the workspace to follow the user. Keep the good parts of the old plan unless the user changed them. Reply with JSON only, no markdown: {"brief":"...","plan":[{"title":"...","detail":"..."}],"parts":[{"name":"...","qty":1,"note":"..."}],"answer":"one or two short spoken sentences that say what you changed"}. If the user only asks a question, keep brief, plan and parts the same and answer the question in answer. Keep the phases in build order, 4 to 6 of them. Do not invent prices. Reply in the language of the user.';
+    out = await brainJson(MAKER_BASE_RULES, ask, 1500, 45000);
+  }
+  const answer = makerText(out && out.answer, 400) || 'I saved your note in the project, sir.';
+  if (out) {
+    if (out.brief) project.brief = makerText(out.brief, 600);
+    if (Array.isArray(out.plan) && out.plan.length) project.plan = makerCleanPlan(out.plan);
+    if (Array.isArray(out.parts)) project.parts = makerCleanParts(out.parts);
+  } else {
+    project.brief = (project.brief + ' Note: ' + message + '.').slice(0, 600);
+  }
+  project.updatedAt = Date.now();
+  saveMaker();
+  return res.json({ ok: true, project, answer, updated: Boolean(out), projects: maker.projects, inventory: maker.inventory });
+});
+
+app.post('/api/maker/step', (req, res) => {
+  const body = req.body || {};
+  const project = maker.projects.find((p) => p.id === String(body.id || ''));
+  if (!project) return res.status(404).json(fail('not_found', 'I cannot find that project, sir.', 'Unknown project id.'));
+  const index = parseInt(body.index, 10);
+  if (!Number.isInteger(index) || !project.plan[index]) return res.status(400).json(fail('bad_request', 'That plan step is not there, sir.', 'Bad step index.'));
+  project.plan[index].done = Boolean(body.done);
+  project.updatedAt = Date.now();
+  saveMaker();
+  return res.json({ ok: true, project, projects: maker.projects });
+});
+
+app.post('/api/maker/delete', (req, res) => {
+  const id = String((req.body && req.body.id) || '');
+  const before = maker.projects.length;
+  maker.projects = maker.projects.filter((p) => p.id !== id);
+  if (maker.projects.length !== before) saveMaker();
+  return res.json({ ok: true, removed: before - maker.projects.length, projects: maker.projects, inventory: maker.inventory });
+});
+
+app.post('/api/maker/parts', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const body = req.body || {};
+  const action = body.action === 'remove' ? 'remove' : 'add';
+  const name = makerText(body.name, 60);
+  const qty = Math.max(1, Math.min(999, parseInt(body.qty, 10) || 1));
+  if (!name) return res.status(400).json(fail('bad_request', 'Tell me the name of the part, sir.', 'Body needs "name".'));
+  const item = action === 'add' ? addInventoryPart(name, qty, makerText(body.note, 80)) : removeInventoryPart(name, qty);
+  if (action === 'add' || item) saveMaker();
+  return res.json({ ok: true, action, name, qty, item: item || null, inventory: maker.inventory });
+});
+
+app.post('/api/maker/parts/scan', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const image = typeof (req.body && req.body.image) === 'string' ? req.body.image : '';
+  if (!VISION_DATA_URL.test(image)) return res.status(400).json(fail('vision_bad_image', 'That picture is not in a form I can read, sir. Take the photo again.', 'image must be a data URL: data:image/png|jpeg|webp;base64,...'));
+  if (image.length > VISION_MAX_CHARS) return res.status(413).json(fail('vision_too_big', 'That picture is too large for me, sir. Take it again.', 'image data is over ' + VISION_MAX_CHARS + ' characters'));
+  const read = await readPartsFromImage(image);
+  if (!read.ok) return res.status(read.status).json(fail(read.code, read.message, read.technical));
+  const added = [];
+  for (const part of read.parts) {
+    const item = addInventoryPart(part.name, part.qty, part.note);
+    if (item) added.push({ name: item.name, qty: part.qty, note: item.note });
+  }
+  if (added.length) saveMaker();
+  return res.json({ ok: true, found: added, added: added.length, inventory: maker.inventory });
+});
+
+app.post('/api/maker/cad', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const body = req.body || {};
+  const project = maker.projects.find((p) => p.id === String(body.id || ''));
+  if (!project) return res.status(404).json(fail('not_found', 'I cannot find that project, sir. Start a project first.', 'Unknown project id.'));
+  const prompt = makerText(body.prompt, 300);
+  if (prompt.length < 2) return res.status(400).json(fail('bad_request', 'Tell me which part to design, sir.', 'Body needs "prompt".'));
+  if (!brainReady()) return res.status(503).json(fail('brain_not_set', 'My reasoning engine is not connected, sir, so I cannot write the CAD code yet.', 'No brain provider configured.'));
+  const ask = 'Project: ' + project.name + '. ' + (project.brief ? 'Brief: ' + project.brief + '. ' : '') + 'Design this part: ' + prompt + (project.parts.length ? ' Parts on hand for this project: ' + project.parts.map((p) => p.name + ' x' + p.qty).join(', ') + '.' : '') + ' Reply in the language of the user, but keep OpenSCAD keywords and the NAME:/NOTE:/CODE: labels in English.';
+  const text = await brainText(MAKER_CAD_RULES, ask, 2600, 55000);
+  const cad = parseCadReply(text, prompt);
+  if (!cad) return res.status(502).json(fail('cad_failed', 'I could not write the CAD code just now, sir. Try again with a simpler part.', 'Empty or unreadable CAD answer from the brain.'));
+  const item = { id: makerId(), name: cad.name, note: cad.note, code: cad.code, createdAt: Date.now() };
+  project.cad.push(item);
+  if (project.cad.length > MAKER_MAX_CAD) project.cad.splice(0, project.cad.length - MAKER_MAX_CAD);
+  project.updatedAt = Date.now();
+  saveMaker();
+  return res.json({ ok: true, cad: item, project, projects: maker.projects, inventory: maker.inventory, canSlice: false, note: 'Code only: Boris cannot slice or start a printer. Download the .scad file, open it in the free OpenSCAD app, export an STL, then slice it for your printer.' });
+});
+
+// ---------------------------------------------------------------------------
 // Face ID lock (WebAuthn): lock Boris when it opens and unlock it with the
 // device's own Face ID, Touch ID, fingerprint or screen lock. The browser does
 // the face/fingerprint check; this server stores only the public key and
@@ -4926,6 +5287,7 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`  Fish Audio voice    : ${fishReady() ? 'configured' : 'MISSING FISH_AUDIO_API_KEY / FISH_VOICE_ID'}  (model: ${FISH_TTS_MODEL})`);
   console.log(`  Spotify music       : ${spotifyReady() ? 'configured' : 'not set (optional; "on Spotify" plays on YouTube instead)'}`);
   console.log(`  Clip maker          : ${clipReady() ? 'ready (ffmpeg)' : 'not ready (ffmpeg was not found)'}`);
+  console.log(`  Maker workspace     : ready (${maker.projects.length} project(s), ${maker.inventory.length} part type(s) on hand)`);
   console.log(`  Briefing sources    : Google ${googleReady() ? (googleTokens.refreshToken ? 'connected' : 'ready to connect in Settings') : 'not set'}, GitHub ${githubReady() ? 'ready (' + GITHUB_REPOS.length + ' repos)' : 'not set'}`);
   console.log(`  Commitment tracker  : ${tasks.filter((t) => t.status === 'open').length} open task(s) saved`);
   console.log(`  Twilio calls        : ${phoneReady() ? 'configured (two-way talk in Boris voice)' : 'not set (needed for two-way calls)'}  (${TWILIO_FROM || 'no number'})`);

@@ -104,6 +104,28 @@
   const clipMsgEl = $('#clip-msg');
   const clipVideoEl = $('#clip-video');
   let clipFile = null;
+  const camScanPartsBtn = $('#cam-scanparts');
+  const panelMaker = $('#panel-maker');
+  const mkIdea = $('#mk-idea');
+  const mkNew = $('#mk-new');
+  const mkProjects = $('#mk-projects');
+  const mkProject = $('#mk-project');
+  const mkName = $('#mk-name');
+  const mkBrief = $('#mk-brief');
+  const mkPlan = $('#mk-plan');
+  const mkParts = $('#mk-parts');
+  const mkChange = $('#mk-change');
+  const mkPlanSend = $('#mk-plan-send');
+  const mkCadPrompt = $('#mk-cad-prompt');
+  const mkCadGo = $('#mk-cad-go');
+  const mkCadList = $('#mk-cad-list');
+  const mkDel = $('#mk-del');
+  const mkPartName = $('#mk-part-name');
+  const mkPartQty = $('#mk-part-qty');
+  const mkPartAdd = $('#mk-part-add');
+  const mkScan = $('#mk-scan');
+  const mkInventory = $('#mk-inventory');
+  const mkMsg = $('#mk-msg');
   let clipObjectUrl = '';
   let clipBusyClient = false;
   const chatReplyBox = $('#chat-reply');
@@ -2366,6 +2388,7 @@
       if (intent.kind === 'contract') { handleContractIntent(intent, text); return; }
       if (intent.kind === 'camera') { handleCameraIntent(intent, text); return; }
       if (intent.kind === 'clip') { handleClipIntent(intent, text); return; }
+      if (intent.kind === 'maker') { handleMakerIntent(intent, text); return; }
       if (intent.kind === 'snapchat-reply') { handleSnapchatReplyIntent(text); return; }
       const reply = intent.reply;
       pushMsg('assistant', reply);
@@ -3988,7 +4011,7 @@
   }
 
   function parseLocalIntent(text) {
-    return parseDeck(text) || parseHud(text) || parseFullscreen(text) || parseLock(text) || parseBriefing(text) || parseCommitments(text) || parseContract(text) || parseSnapchat(text) || parseProjection(text) || parseAr(text) || parseCamera(text) || parseClip(text) || parseReminder(text) || parseTimer(text) || parseMusic(text) || parseDesign(text) || parseMakeApp(text) || parseHolo(text) || parseHelpAnswer(text) || parseDesktop(text) || parseOpenSite(text) || parseCallPhone(text) || parseQuickAnswer(text) || null;
+    return parseDeck(text) || parseHud(text) || parseFullscreen(text) || parseLock(text) || parseBriefing(text) || parseCommitments(text) || parseContract(text) || parseSnapchat(text) || parseProjection(text) || parseAr(text) || parseCamera(text) || parseClip(text) || parseMaker(text) || parseReminder(text) || parseTimer(text) || parseMusic(text) || parseDesign(text) || parseMakeApp(text) || parseHolo(text) || parseHelpAnswer(text) || parseDesktop(text) || parseOpenSite(text) || parseCallPhone(text) || parseQuickAnswer(text) || null;
   }
 
   // Snapchat reply from a screenshot: "reply to my snapchat message".
@@ -4019,6 +4042,7 @@
     if (!norm || norm.length > 60) return null;
     if (/^(?:open|start|turn on|switch on|use)\s+(?:the\s+|my\s+)?(?:camera|webcam|selfie camera)$/.test(norm)) return { kind: 'camera', action: 'start' };
     if (/^(?:turn off|switch off|stop|close)\s+(?:the\s+)?(?:camera|webcam)$/.test(norm)) return { kind: 'camera', action: 'stop' };
+    if (/^(?:scan|count|log)\s+(?:the\s+|these\s+|my\s+)?parts(?:\s+(?:for\s+me|into\s+(?:my\s+)?(?:inventory|parts)|to\s+my\s+(?:inventory|parts)|now))?$/.test(norm) || /^(?:add|put)\s+these\s+parts\s+(?:to|in|into)\s+my\s+(?:parts|inventory)(?:\s+list|\s+box)?$/.test(norm)) return { kind: 'camera', action: 'scanparts' };
     if (/^(?:stop|end|turn off|switch off|quit)\s+(?:the\s+)?(?:live\s+)?(?:camera\s+)?watch(?:ing)?$/.test(norm) || /^(?:stop|quit)\s+watching(?:\s+(?:the\s+)?(?:camera|desk))?$/.test(norm)) return { kind: 'camera', action: 'watch-off' };
     if (/^(?:watch|keep watching|monitor|keep an eye on)\s+(?:the\s+|my\s+)?(?:camera|desk|room|workspace|table|screen|feed)(?:\s+for\s+me)?$/.test(norm)) return { kind: 'camera', action: 'watch' };
     if (/^(?:start|begin|turn on|switch on)\s+(?:the\s+)?(?:(?:live\s+)?watch(?:ing)?|watching(?:\s+(?:the\s+)?camera)?)$/.test(norm)) return { kind: 'camera', action: 'watch' };
@@ -5086,6 +5110,7 @@
     if (camAskBtn) { camAskBtn.hidden = true; camAskBtn.disabled = false; camAskBtn.textContent = 'Ask Boris what I see'; }
     if (camQuestion) { camQuestion.hidden = true; camQuestion.disabled = false; camQuestion.value = ''; }
     if (camIdentifyBtn) { camIdentifyBtn.hidden = true; camIdentifyBtn.disabled = false; camIdentifyBtn.textContent = 'Identify this'; }
+    if (camScanPartsBtn) { camScanPartsBtn.hidden = true; camScanPartsBtn.disabled = false; camScanPartsBtn.textContent = 'Scan parts'; }
     if (camWatchBtn) { camWatchBtn.textContent = 'Watch live'; camWatchBtn.classList.remove('on'); camWatchBtn.setAttribute('aria-pressed', 'false'); }
     if (camAnswer) { camAnswer.hidden = true; camAnswer.textContent = ''; camAnswer.classList.remove('thinking'); }
   }
@@ -5121,6 +5146,7 @@
     if (camAskBtn) camAskBtn.hidden = false;
     if (camQuestion) camQuestion.hidden = false;
     if (camIdentifyBtn) { camIdentifyBtn.hidden = false; camIdentifyBtn.disabled = false; camIdentifyBtn.textContent = 'Identify this'; }
+    if (camScanPartsBtn) { camScanPartsBtn.hidden = false; camScanPartsBtn.disabled = false; camScanPartsBtn.textContent = 'Scan parts'; }
     if (chatReplyBox) chatReplyBox.hidden = true;
     if (camAnswer) { camAnswer.hidden = true; camAnswer.textContent = ''; camAnswer.classList.remove('thinking'); }
     camSay('Camera is on. Press “Take photo” or “Ask Boris what I see”, or say “what do you see” or “read the text on this page”.');
@@ -5675,6 +5701,16 @@
       localSay(turn, said, seen.message);
       return;
     }
+    if (intent.action === 'scanparts') {
+      const ok = await startCamera();
+      if (turn !== activeTurn) return;
+      if (!ok) { localSay(turn, said, (camMsgEl && camMsgEl.textContent) || ('I could not turn the camera on' + addr() + '.')); return; }
+      showAssistant('…', { placeholder: true });
+      const seen = await scanParts();
+      if (turn !== activeTurn) return;
+      localSay(turn, said, seen.message);
+      return;
+    }
     if (intent.action === 'start') {
       const ok = await startCamera();
       if (turn !== activeTurn) return;
@@ -5792,7 +5828,397 @@
     localSay(activeTurn, 'lock jarvis', 'Locking now' + addr() + '.');
   }
 
-  const PANELS = { timers: panelTimers, history: panelHistory, settings: panelSettings, computer: panelComputer, tasks: panelTasks, scan: panelScan, camera: panelCamera, clip: panelClip };
+  // ---------------------------------------------------------------------------
+  // Maker workspace: projects with a plan and a parts list, a parts box, and
+  // CAD parts written as OpenSCAD code. Server: /api/maker*.
+  // ---------------------------------------------------------------------------
+  const MK = { projects: [], inventory: [], activeId: '', busy: false };
+
+  function mkSay(text) { if (mkMsg) mkMsg.textContent = text || ''; }
+  function mkEl(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  async function makerFetch(path, body) {
+    const opts = body
+      ? { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' }, body: JSON.stringify(body) }
+      : { cache: 'no-store', headers: { 'ngrok-skip-browser-warning': '1' } };
+    const res = await fetch(path, opts);
+    let data = null;
+    try { data = await res.json(); } catch { data = null; }
+    if (!res.ok || !data || !data.ok) {
+      const e = data && data.error;
+      throw new Error((e && e.message) || 'The maker workspace did not answer, sir. Try again.');
+    }
+    return data;
+  }
+  function mkApply(data) {
+    if (data && Array.isArray(data.projects)) MK.projects = data.projects;
+    if (data && Array.isArray(data.inventory)) MK.inventory = data.inventory;
+    if (data && data.project) MK.activeId = data.project.id;
+    if (!MK.projects.some((p) => p.id === MK.activeId)) MK.activeId = MK.projects.length ? MK.projects[MK.projects.length - 1].id : '';
+  }
+  function mkHave(name) {
+    const key = String(name || '').toLowerCase();
+    let have = 0;
+    for (const item of MK.inventory) {
+      const k = item.name.toLowerCase();
+      if (k === key || k.includes(key) || key.includes(k)) have += item.qty;
+    }
+    return have;
+  }
+
+  function renderMaker() {
+    if (!mkProjects) return;
+    mkProjects.textContent = '';
+    if (!MK.projects.length) mkProjects.appendChild(mkEl('p', 'panel-hint', 'No projects yet, sir. Type an idea above and press “Draft with Boris”.'));
+    for (const p of MK.projects) {
+      const b = mkEl('button', 'mk-item' + (p.id === MK.activeId ? ' active' : ''), p.name);
+      b.type = 'button';
+      b.addEventListener('click', () => { MK.activeId = p.id; renderMaker(); });
+      mkProjects.appendChild(b);
+    }
+    const proj = MK.projects.find((p) => p.id === MK.activeId);
+    if (mkProject) mkProject.hidden = !proj;
+    if (proj) {
+      if (mkName) mkName.textContent = proj.name;
+      if (mkBrief) mkBrief.textContent = proj.brief || '';
+      if (mkPlan) {
+        mkPlan.textContent = '';
+        proj.plan.forEach((step, i) => {
+          const li = mkEl('li', 'mk-step' + (step.done ? ' done' : ''));
+          const lab = mkEl('label', 'mk-check');
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = Boolean(step.done);
+          cb.addEventListener('change', async () => {
+            try { const d = await makerFetch('/api/maker/step', { id: proj.id, index: i, done: cb.checked }); mkApply(d); renderMaker(); }
+            catch (e) { mkSay(e.message); cb.checked = !cb.checked; }
+          });
+          lab.appendChild(cb);
+          lab.appendChild(mkEl('span', '', step.title));
+          li.appendChild(lab);
+          if (step.detail) li.appendChild(mkEl('p', 'panel-hint', step.detail));
+          mkPlan.appendChild(li);
+        });
+      }
+      if (mkParts) {
+        mkParts.textContent = '';
+        if (!proj.parts.length) mkParts.appendChild(mkEl('li', 'panel-hint', 'No parts list yet, sir. Press “Update plan” with a note, or ask Boris to add parts.'));
+        for (const part of proj.parts) {
+          const have = mkHave(part.name);
+          const li = mkEl('li', 'mk-part' + (have >= part.qty ? ' have' : ''));
+          li.appendChild(mkEl('span', 'mk-part-name', part.name + (part.qty > 1 ? ' ×' + part.qty : '')));
+          li.appendChild(mkEl('span', 'mk-part-have', have >= part.qty ? 'have ' + have : (have ? 'have ' + have + ', need ' + part.qty : 'missing')));
+          if (part.note) li.appendChild(mkEl('span', 'mk-part-note', part.note));
+          mkParts.appendChild(li);
+        }
+      }
+      if (mkCadList) {
+        mkCadList.textContent = '';
+        if (!proj.cad.length) mkCadList.appendChild(mkEl('p', 'panel-hint', 'No CAD parts yet, sir. Type a part above and press “Design in CAD”.'));
+        for (const c of proj.cad.slice().reverse()) {
+          const box = mkEl('div', 'mk-cad-item');
+          box.appendChild(mkEl('b', '', c.name));
+          if (c.note) box.appendChild(mkEl('span', 'mk-cad-note', ' ' + c.note));
+          const code = mkEl('pre', 'mk-code', c.code);
+          code.hidden = true;
+          const view = mkEl('button', 'link-btn', 'Show code');
+          view.type = 'button';
+          view.addEventListener('click', () => { code.hidden = !code.hidden; view.textContent = code.hidden ? 'Show code' : 'Hide code'; });
+          const dl = document.createElement('a');
+          dl.className = 'link-btn';
+          dl.textContent = 'Download .scad';
+          dl.download = (String(c.name || 'part').replace(/[^a-z0-9_-]+/gi, '-').toLowerCase() || 'part') + '.scad';
+          dl.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(c.code);
+          const row = mkEl('div', 'vl-actions');
+          row.appendChild(view);
+          row.appendChild(dl);
+          box.appendChild(row);
+          box.appendChild(code);
+          mkCadList.appendChild(box);
+        }
+      }
+    }
+    if (mkInventory) {
+      mkInventory.textContent = '';
+      if (!MK.inventory.length) mkInventory.appendChild(mkEl('li', 'panel-hint', 'Your parts box is empty, sir. Add parts above, or hold them up to the camera and press “Scan parts”.'));
+      for (const item of MK.inventory) {
+        const li = mkEl('li', 'mk-inv-item');
+        li.appendChild(mkEl('span', 'mk-inv-name', item.name + ' ×' + item.qty));
+        const rm = mkEl('button', 'link-btn', '−1');
+        rm.type = 'button';
+        rm.title = 'Remove one';
+        rm.addEventListener('click', async () => {
+          try { const d = await makerFetch('/api/maker/parts', { action: 'remove', name: item.name, qty: 1 }); mkApply(d); renderMaker(); }
+          catch (e) { mkSay(e.message); }
+        });
+        li.appendChild(rm);
+        mkInventory.appendChild(li);
+      }
+    }
+  }
+
+  async function refreshMakerPanel() {
+    try { const d = await makerFetch('/api/maker'); mkApply(d); renderMaker(); }
+    catch (e) { mkSay(e.message); }
+  }
+
+  async function makerNewProject(idea, name) {
+    const text = String(idea || '').trim();
+    if (text.length < 3) return { ok: false, message: 'Tell me what you want to build, sir. For example: “a propeller that flies off a small motor”.' };
+    if (MK.busy) return { ok: false, message: 'I am still working on the last thing, sir.' };
+    MK.busy = true;
+    if (mkNew) { mkNew.disabled = true; mkNew.textContent = 'Drafting the plan…'; }
+    mkSay('Drafting the project plan and parts list…');
+    try {
+      const body = { idea: text };
+      if (name) body.name = String(name).trim().slice(0, 48);
+      const d = await makerFetch('/api/maker/project', body);
+      mkApply(d);
+      if (mkIdea && !name) mkIdea.value = '';
+      renderMaker();
+      const n = d.project.plan.length;
+      const m = d.project.parts.length;
+      const message = d.drafted
+        ? 'Project “' + d.project.name + '” is ready with ' + n + ' phases and ' + m + ' parts. Press “Update plan” to correct it, or “Design in CAD” to write code for a part.'
+        : 'Project “' + d.project.name + '” is saved. My brain was busy, so the plan is a simple starting list. Press “Update plan” to improve it.';
+      mkSay(message);
+      return { ok: true, message, project: d.project };
+    } catch (e) {
+      mkSay(e.message);
+      return { ok: false, message: e.message };
+    } finally {
+      MK.busy = false;
+      if (mkNew) { mkNew.disabled = false; mkNew.textContent = 'Draft with Boris'; }
+    }
+  }
+
+  async function makerUpdatePlan(project, message) {
+    const proj = project || MK.projects.find((p) => p.id === MK.activeId);
+    const text = String(message || '').trim();
+    if (!proj) return { ok: false, message: 'Start a project first, sir, then tell me what to change.' };
+    if (text.length < 2) return { ok: false, message: 'Tell me what to change in the plan, sir.' };
+    if (MK.busy) return { ok: false, message: 'I am still working on the last thing, sir.' };
+    MK.busy = true;
+    if (mkPlanSend) { mkPlanSend.disabled = true; mkPlanSend.textContent = 'Updating…'; }
+    mkSay('Updating the plan…');
+    try {
+      const d = await makerFetch('/api/maker/plan', { id: proj.id, message: text });
+      mkApply(d);
+      if (mkChange) mkChange.value = '';
+      renderMaker();
+      mkSay(d.answer);
+      return { ok: true, message: d.answer, project: d.project };
+    } catch (e) {
+      mkSay(e.message);
+      return { ok: false, message: e.message };
+    } finally {
+      MK.busy = false;
+      if (mkPlanSend) { mkPlanSend.disabled = false; mkPlanSend.textContent = 'Update plan'; }
+    }
+  }
+
+  async function makerDesignCad(project, prompt) {
+    const proj = project || MK.projects.find((p) => p.id === MK.activeId);
+    const text = String(prompt || '').trim();
+    if (!proj) return { ok: false, message: 'I need a project first, sir. Say “start a project for …” and I will draft the plan, then I can design parts for it.' };
+    if (text.length < 2) return { ok: false, message: 'Tell me which part to design, sir. For example: “a motor mount for a 28 mm motor”.' };
+    if (MK.busy) return { ok: false, message: 'I am still working on the last thing, sir.' };
+    MK.busy = true;
+    if (mkCadGo) { mkCadGo.disabled = true; mkCadGo.textContent = 'Designing…'; }
+    mkSay('Writing the CAD code for the part… This can take a moment.');
+    try {
+      const d = await makerFetch('/api/maker/cad', { id: proj.id, prompt: text });
+      mkApply(d);
+      if (mkCadPrompt) mkCadPrompt.value = '';
+      renderMaker();
+      const message = '“' + d.cad.name + '” is ready as OpenSCAD code. ' + (d.cad.note || '') + ' Download the .scad file in the Maker panel, open it in the free OpenSCAD app, export an STL, then slice it for your printer. I cannot slice or start a printer myself, sir.';
+      mkSay(message);
+      return { ok: true, message, cad: d.cad };
+    } catch (e) {
+      mkSay(e.message);
+      return { ok: false, message: e.message };
+    } finally {
+      MK.busy = false;
+      if (mkCadGo) { mkCadGo.disabled = false; mkCadGo.textContent = 'Design in CAD'; }
+    }
+  }
+
+  async function makerAddPart(name, qty) {
+    const text = String(name || '').trim();
+    if (!text) return { ok: false, message: 'Tell me the name of the part, sir.' };
+    const amount = Math.max(1, Math.min(999, parseInt(qty, 10) || 1));
+    try {
+      const d = await makerFetch('/api/maker/parts', { action: 'add', name: text, qty: amount });
+      mkApply(d);
+      renderMaker();
+      const message = 'Added ' + amount + ' × ' + text + ' to your parts, sir.';
+      mkSay(message);
+      return { ok: true, message };
+    } catch (e) {
+      mkSay(e.message);
+      return { ok: false, message: e.message };
+    }
+  }
+
+  async function makerRemovePart(name, qty) {
+    const text = String(name || '').trim();
+    if (!text) return { ok: false, message: 'Tell me the name of the part, sir.' };
+    const amount = Math.max(1, Math.min(999, parseInt(qty, 10) || 1));
+    try {
+      const d = await makerFetch('/api/maker/parts', { action: 'remove', name: text, qty: amount });
+      mkApply(d);
+      renderMaker();
+      const message = d.item ? 'Removed ' + amount + ' × ' + d.item.name + ' from your parts, sir.' : 'I did not find ' + text + ' in your parts, sir.';
+      mkSay(message);
+      return { ok: true, message };
+    } catch (e) {
+      mkSay(e.message);
+      return { ok: false, message: e.message };
+    }
+  }
+
+  async function makerDeleteProject() {
+    const proj = MK.projects.find((p) => p.id === MK.activeId);
+    if (!proj) return { ok: false, message: 'There is no project to delete, sir.' };
+    try {
+      const d = await makerFetch('/api/maker/delete', { id: proj.id });
+      mkApply(d);
+      renderMaker();
+      const message = 'Deleted the project “' + proj.name + '”, sir.';
+      mkSay(message);
+      return { ok: true, message };
+    } catch (e) {
+      mkSay(e.message);
+      return { ok: false, message: e.message };
+    }
+  }
+
+  // Read the parts in the camera picture and add them to the parts box.
+  async function scanParts() {
+    if (!camStream) {
+      const ok = await startCamera();
+      if (!ok) return { ok: false, message: (camMsgEl && camMsgEl.textContent) || 'I could not turn the camera on.' };
+    }
+    const jpeg = camFrameJpeg(1024, 0.82);
+    if (!jpeg) return { ok: false, message: 'The camera picture is not ready yet. Hold the parts in view and try again.' };
+    if (camAnswer) { camAnswer.hidden = false; camAnswer.textContent = 'Looking at the parts…'; camAnswer.classList.add('thinking'); }
+    camSay('Looking at the parts for your inventory…');
+    if (camScanPartsBtn) { camScanPartsBtn.disabled = true; camScanPartsBtn.textContent = 'Scanning…'; }
+    try {
+      const d = await makerFetch('/api/maker/parts/scan', { image: jpeg });
+      mkApply(d);
+      const found = (d.found || []).map((p) => p.qty + ' × ' + p.name).join(', ');
+      let message = found ? 'I found ' + found + '. Added to your parts box, sir.' : 'I did not see any separate parts clearly, sir. Put them on a plain surface in good light and try again.';
+      if (!found && MK.inventory.length) message += ' Your parts box has ' + MK.inventory.length + ' kind(s) of part in it.';
+      if (camAnswer) { camAnswer.hidden = false; camAnswer.classList.remove('thinking'); camAnswer.textContent = message; }
+      camSay('Parts scan done.');
+      if (openPanelName === 'maker') renderMaker();
+      return { ok: true, message, found: d.found || [] };
+    } catch (e) {
+      const text = (e && e.message) || 'I could not read the parts in that picture, sir.';
+      if (camAnswer) { camAnswer.hidden = false; camAnswer.classList.remove('thinking'); camAnswer.textContent = text; }
+      camSay(text);
+      return { ok: false, message: text };
+    } finally {
+      if (camScanPartsBtn) { camScanPartsBtn.disabled = false; camScanPartsBtn.textContent = 'Scan parts'; }
+    }
+  }
+
+  function qtyWord(w) {
+    const s = String(w || '').trim();
+    if (!s) return 1;
+    if (/^\d+$/.test(s)) return Math.max(1, Math.min(999, parseInt(s, 10)));
+    const words = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+    return words[s] || 1;
+  }
+
+  // Maker commands: new project, change the plan, design a part in CAD, parts box.
+  function parseMaker(text) {
+    let norm = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    if (!norm) return null;
+    let m;
+    if ((m = norm.match(/^(?:start|create|begin|make|open|new)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?(?:maker\s+)?project\s+(?:called|named)\s+(.+)$/))) {
+      const rest = m[1].trim();
+      const split = rest.match(/^(.{2,48}?)\s+(?:to|for|that|which)\s+(.+)$/);
+      if (split) return { kind: 'maker', action: 'new', name: split[1], idea: rest };
+      return { kind: 'maker', action: 'new', name: rest, idea: rest };
+    }
+    if ((m = norm.match(/^(?:start|create|begin|make|open|new)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?(?:maker\s+)?project(?:\s+(?:for|to\s+build|to\s+make|about|on))?\s*(.*)$/))) {
+      const idea = (m[1] || '').trim();
+      if (!idea) return { kind: 'maker', action: 'open' };
+      return { kind: 'maker', action: 'new', idea };
+    }
+    if ((m = norm.match(/^(?:change|update|edit|fix)\s+(?:the\s+|my\s+)?(?:project\s+)?plan\s*[:,]?\s*(?:to\s+|so\s+)?(.+)$/))) return { kind: 'maker', action: 'plan', message: m[1].trim() };
+    if (/^(?:show|open|continue|resume|view)\s+(?:my\s+|the\s+)?(?:maker|projects?|project workspace|workspace)(?:\s+(?:panel|workspace|plan|status))?$/.test(norm)) return { kind: 'maker', action: 'open' };
+    if (/^(?:what(?:'s|\s+is)\s+(?:the\s+|my\s+)?(?:project\s+)?(?:status|plan)|project status)$/.test(norm)) return { kind: 'maker', action: 'status' };
+    if ((m = norm.match(/^(?:add|put|log|store|save)\s+((?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+)?(.+?)\s+(?:to|in|into)\s+(?:my\s+|the\s+)?(?:parts|inventory|parts box|parts list|parts drawer|maker inventory)$/))) {
+      const name = m[2].trim();
+      if (name && name !== 'it' && name !== 'them') return { kind: 'maker', action: 'addpart', name, qty: qtyWord(m[1]) };
+    }
+    if ((m = norm.match(/^(?:remove|delete|take|use)\s+((?:\d+|a|an|one|two|three|four|five)\s+)?(.+?)\s+(?:from|out of)\s+(?:my\s+|the\s+)?(?:parts|inventory|parts box|parts list|maker inventory)$/))) {
+      const name = m[2].trim();
+      if (name) return { kind: 'maker', action: 'removepart', name, qty: qtyWord(m[1]) };
+    }
+    if (/^(?:what|which)\s+(?:parts|things|components)\s+(?:do\s+i\s+have|have\s+i\s+got|are\s+in\s+my\s+(?:parts|inventory|parts box))(?:\s+.*)?$/.test(norm) || /^(?:show|list|read|check)\s+(?:me\s+)?(?:my\s+)?(?:parts|inventory|parts inventory|parts box)(?:\s+list)?$/.test(norm)) return { kind: 'maker', action: 'inventory' };
+    if ((m = norm.match(/^(?:design|cad|model)\s+(.+)$/))) {
+      if (/^(?:a\s+|an\s+)?(?:new\s+)?(?:suit|weapon|armou?r|exosuit)\b/.test(m[1])) return null;
+      const prompt = m[1].replace(/^(?:me\s+)?(?:a|an|the)\s+/, '').trim();
+      if (prompt.length >= 2) return { kind: 'maker', action: 'cad', prompt };
+    }
+    if ((m = norm.match(/^(?:make|draw|create)\s+(?:me\s+)?(?:a|an)\s+(?:3d\s+)?(?:printable\s+)?part(?:\s+(?:for|called|that|to\s+\w+))?\s*(.*)$/))) {
+      return { kind: 'maker', action: 'cad', prompt: (m[1] || norm.replace(/^(?:make|draw|create)\s+(?:me\s+)?(?:a|an)\s+/, '')).trim() };
+    }
+    if (/^(?:print|slice)\s+(?:it|this|that|the part)(?:\s+(?:for me|now|please))?$/.test(norm)) return { kind: 'maker', action: 'printhelp' };
+    return null;
+  }
+
+  async function handleMakerIntent(intent, said) {
+    const turn = activeTurn;
+    if (intent.action === 'printhelp') {
+      localSay(turn, said, 'I cannot slice a model or start a printer' + addr() + '. I write the part as OpenSCAD code in the Maker panel. Download the .scad file, open it in the free OpenSCAD app, export an STL, then slice it for your printer.');
+      return;
+    }
+    if (intent.action === 'open' || intent.action === 'status') {
+      if (openPanelName !== 'maker') openPanel('maker');
+      showAssistant('…', { placeholder: true });
+      await refreshMakerPanel();
+      if (turn !== activeTurn) return;
+      const proj = MK.projects.find((p) => p.id === MK.activeId);
+      if (!proj) { localSay(turn, said, 'The Maker panel is open' + addr() + '. Tell me what you want to build and I will draft a project plan.'); return; }
+      const open = proj.plan.filter((s) => !s.done).length;
+      const missing = proj.parts.filter((p) => mkHave(p.name) < p.qty).length;
+      let line = 'Project “' + proj.name + '”: ' + (proj.plan.length - open) + ' of ' + proj.plan.length + ' phases done, ' + open + ' left. ';
+      line += missing ? missing + ' part(s) still missing from your parts box. ' : 'You have the parts for it. ';
+      if (proj.cad.length) line += proj.cad.length + ' CAD part(s) designed.';
+      localSay(turn, said, line.trim());
+      return;
+    }
+    if (openPanelName !== 'maker') openPanel('maker');
+    setState('thinking');
+    showAssistant('…', { placeholder: true });
+    let res = { ok: false, message: 'I did not catch that, sir.' };
+    if (intent.action === 'new') res = await makerNewProject(intent.idea, intent.name);
+    else if (intent.action === 'plan') res = await makerUpdatePlan(null, intent.message);
+    else if (intent.action === 'cad') res = await makerDesignCad(null, intent.prompt);
+    else if (intent.action === 'addpart') res = await makerAddPart(intent.name, intent.qty);
+    else if (intent.action === 'removepart') res = await makerRemovePart(intent.name, intent.qty);
+    else if (intent.action === 'inventory') {
+      await refreshMakerPanel();
+      const text = MK.inventory.length
+        ? 'In your parts box' + addr() + ': ' + MK.inventory.map((p) => p.qty + ' × ' + p.name).join(', ') + '.'
+        : 'Your parts box is empty' + addr() + '. Add parts in the Maker panel, or hold them up to the camera and say “scan my parts”.';
+      res = { ok: true, message: text };
+    }
+    if (turn !== activeTurn) return;
+    localSay(turn, said, res.message);
+  }
+
+  const PANELS = { timers: panelTimers, history: panelHistory, settings: panelSettings, computer: panelComputer, tasks: panelTasks, scan: panelScan, camera: panelCamera, clip: panelClip, maker: panelMaker };
   const PANEL_FOR_ICON = { computer: 'computer', calendar: 'timers', tasks: 'tasks', scan: 'scan', mail: 'history', gear: 'settings' };
   let openPanelName = null;
 
@@ -6582,6 +7008,7 @@
     if (act === 'tasks') { openPanel('tasks'); return; }
     if (act === 'camera') { openPanel('camera'); return; }
     if (act === 'clip') { openPanel('clip'); return; }
+    if (act === 'maker') { openPanel('maker'); return; }
     if (act === 'history') { openPanel('history'); return; }
     if (act === 'timers') { openPanel('timers'); return; }
     if (act === 'skills') { handleUserText('what skills do you know', { viaVoice: false }); return; }
@@ -7322,6 +7749,7 @@
     if (name === 'scan') renderContractScan(lastContractScan);
     if (name === 'computer') loadDesktopStatus();
     if (name === 'clip') refreshClipPanel();
+    if (name === 'maker') refreshMakerPanel();
   }
 
   function hasOpenPanel() {
@@ -7900,6 +8328,29 @@
     if (camWatchBtn) camWatchBtn.addEventListener('click', () => {
       if (camWatch.on) { stopCamWatch(); return; }
       startCamWatch();
+    });
+    if (camScanPartsBtn) camScanPartsBtn.addEventListener('click', async () => {
+      const turn = activeTurn;
+      const seen = await scanParts();
+      if (turn === activeTurn && seen && seen.message) localSay(turn, 'scan parts', seen.message);
+    });
+    if (mkNew) mkNew.addEventListener('click', () => { makerNewProject(mkIdea ? mkIdea.value : ''); });
+    if (mkIdea) mkIdea.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); makerNewProject(mkIdea.value); } });
+    if (mkPlanSend) mkPlanSend.addEventListener('click', () => { makerUpdatePlan(null, mkChange ? mkChange.value : ''); });
+    if (mkChange) mkChange.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); makerUpdatePlan(null, mkChange.value); } });
+    if (mkCadGo) mkCadGo.addEventListener('click', () => { makerDesignCad(null, mkCadPrompt ? mkCadPrompt.value : ''); });
+    if (mkCadPrompt) mkCadPrompt.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); makerDesignCad(null, mkCadPrompt.value); } });
+    if (mkDel) mkDel.addEventListener('click', () => { makerDeleteProject(); });
+    if (mkPartAdd) mkPartAdd.addEventListener('click', () => {
+      makerAddPart(mkPartName ? mkPartName.value : '', mkPartQty ? mkPartQty.value : 1).then((r) => { if (r && r.ok && mkPartName) mkPartName.value = ''; });
+    });
+    if (mkPartName) mkPartName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (mkPartAdd) mkPartAdd.click(); } });
+    if (mkScan) mkScan.addEventListener('click', async () => {
+      if (openPanelName !== 'camera') openPanel('camera');
+      const ok = await startCamera();
+      if (!ok) { mkSay((camMsgEl && camMsgEl.textContent) || 'I could not turn the camera on, sir.'); return; }
+      camSay('Hold the parts in view, then press “Scan parts”.');
+      localSay(activeTurn, 'scan parts', 'The camera is on' + addr() + '. Hold the parts in view and press “Scan parts”, or say “scan my parts” again.');
     });
     if (clipPickBtn) clipPickBtn.addEventListener('click', () => { if (clipFileEl) clipFileEl.click(); });
     if (clipFileEl) clipFileEl.addEventListener('change', () => {

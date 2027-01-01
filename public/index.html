@@ -214,6 +214,7 @@
         <div class="panel-body">
           <p class="panel-hint"><b>Live eyes:</b> press <b>Watch live</b> (or say “watch my desk”) and Boris watches the camera on its own. When something on the desk changes he looks at it and tells you what he sees in a few words. Hold an object up and press <b>Identify this</b> (or say “identify this”) and he names it and says what it is for. He sends only a few small pictures a minute to the free vision model, and only when the picture changes.</p>
           <p class="panel-hint">The camera is off until you press <b>Start camera</b> or say “open the camera”. Your browser asks for camera permission the first time. Press <b>Ask Boris what I see</b>, or say “what do you see”, and Boris looks at the current camera picture and tells you in a few words. You can also type a question, like “read the text” or “what is the price?”, or say it: “read the text on this page”, “what is the price on this label”. For that one request the picture goes to Groq (the service that runs Boris's brain); it is not saved or logged. A photo stays on this page until you press <b>Save photo</b>.</p>
+          <p class="panel-hint"><b>Parts scan:</b> hold small parts or electronic components in front of the camera and press <b>Scan parts</b> (or say “scan my parts”). Boris names what he sees and adds it to your parts list in the <b>Maker</b> panel.</p>
           <p class="panel-hint"><b>Snapchat reply from a screenshot:</b> press <b>Pick a screenshot</b> (or say “reply to my Snapchat message”) and choose a picture of the chat. Boris reads the newest message and writes a short reply. Press <b>Copy reply</b> and paste it into Snapchat yourself. Nothing is sent by Boris this way.</p>
           <div class="cam-stage">
             <video id="cam-video" playsinline muted autoplay aria-label="Camera preview" hidden></video>
@@ -230,6 +231,7 @@
             <button id="cam-ask" type="button" class="link-btn" hidden>Ask Boris what I see</button>
             <button id="cam-pick" type="button" class="link-btn">Pick a screenshot</button>
             <button id="cam-identify" type="button" class="link-btn" hidden>Identify this</button>
+            <button id="cam-scanparts" type="button" class="link-btn" hidden>Scan parts</button>
             <button id="cam-watch" type="button" class="link-btn" aria-pressed="false">Watch live</button>
           </div>
           <p class="panel-hint" id="cam-watch-msg" role="status"></p>
@@ -262,6 +264,41 @@
           </div>
           <p class="panel-hint" id="clip-msg" role="status"></p>
           <video id="clip-video" controls playsinline hidden aria-label="Your clip"></video>
+        </div>
+      </section>
+
+      <section id="panel-maker" class="panel" data-area="panel" data-label="Maker panel" aria-label="Maker projects" aria-hidden="true">
+        <h2>Maker <button class="panel-close" type="button" data-close-panel aria-label="Close maker">×</button></h2>
+        <div class="panel-body">
+          <p class="panel-hint">A maker bench for your projects. Boris drafts a plan in phases and a parts list, keeps your parts box, and writes 3D parts as <b>OpenSCAD code</b> that you can download for your printer. Say “start a project for a propeller that flies off a small motor”, “change the plan …”, “design a motor mount”, “add 2 AA batteries to my parts”, “scan my parts” or “what parts do I have”.</p>
+          <label class="row" for="mk-idea"><span>New project</span><input id="mk-idea" type="text" maxlength="300" placeholder="A propeller that flies off a small motor" autocomplete="off"></label>
+          <div class="vl-actions"><button id="mk-new" type="button" class="btn-primary">Draft with Boris</button></div>
+          <p class="panel-hint">Projects</p>
+          <div id="mk-projects" class="mk-list"></div>
+          <div id="mk-project" class="mk-project" hidden>
+            <h3 id="mk-name"></h3>
+            <p id="mk-brief" class="panel-hint"></p>
+            <p class="panel-hint"><b>Plan</b> (tick a phase when it is done)</p>
+            <ol id="mk-plan" class="mk-plan"></ol>
+            <p class="panel-hint"><b>Parts for this project</b></p>
+            <ul id="mk-parts" class="mk-parts"></ul>
+            <label class="row" for="mk-change"><span>Change the plan</span><input id="mk-change" type="text" maxlength="240" placeholder="Use a loose fit so it flies off" autocomplete="off"></label>
+            <div class="vl-actions"><button id="mk-plan-send" type="button" class="link-btn">Update plan</button></div>
+            <label class="row" for="mk-cad-prompt"><span>Design a part</span><input id="mk-cad-prompt" type="text" maxlength="240" placeholder="A motor mount for a 28 mm motor" autocomplete="off"></label>
+            <div class="vl-actions"><button id="mk-cad-go" type="button" class="link-btn">Design in CAD</button></div>
+            <p class="panel-hint"><b>CAD parts</b> (OpenSCAD code only; open the file in the free OpenSCAD app to export an STL for your printer)</p>
+            <div id="mk-cad-list" class="mk-cad"></div>
+            <div class="vl-actions"><button id="mk-del" type="button" class="link-btn">Delete this project</button></div>
+          </div>
+          <p class="panel-hint"><b>Parts I have</b></p>
+          <div class="mk-add">
+            <input id="mk-part-name" type="text" maxlength="60" placeholder="9V battery" autocomplete="off" aria-label="Part name">
+            <input id="mk-part-qty" type="number" min="1" max="999" value="1" aria-label="How many">
+            <button id="mk-part-add" type="button" class="link-btn">Add part</button>
+            <button id="mk-scan" type="button" class="link-btn">Scan parts with camera</button>
+          </div>
+          <ul id="mk-inventory" class="mk-inv"></ul>
+          <p class="panel-hint" id="mk-msg" role="status"></p>
         </div>
       </section>
 
@@ -521,6 +558,7 @@
           <button type="button" data-act="combat"><b>Combat mode</b><span>Red alert screen and sharp replies</span></button>
           <button type="button" data-act="music"><b>Music</b><span>Play a song on YouTube</span></button>
           <button type="button" data-act="clip"><b>Clip</b><span>Cut a short piece from a video</span></button>
+          <button type="button" data-act="maker"><b>Maker</b><span>Projects, parts and CAD designs</span></button>
           <button type="button" data-act="timers"><b>Timers</b><span>Timers and reminders</span></button>
           <button type="button" data-act="history"><b>Transcript</b><span>The shared conversation</span></button>
           <button type="button" data-act="settings"><b>Settings</b><span>Address, locks, Google</span></button>
