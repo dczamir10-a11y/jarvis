@@ -68,6 +68,7 @@
   const panelHistory = $('#panel-history');
   const panelSettings = $('#panel-settings');
   const panelTasks = $('#panel-tasks');
+  const panelVinted = $('#panel-vinted');
   const panelScan = $('#panel-scan');
   const scanTextEl = $('#scan-text');
   const scanRunBtn = $('#scan-run');
@@ -147,6 +148,15 @@
   const tasksFound = $('#tasks-found');
   const tasksMsg = $('#tasks-msg');
   const tasksScanBtn = $('#tasks-scan');
+  const vintedScanBtn = $('#vinted-scan');
+  const vintedOpenSettingsBtn = $('#vinted-open-settings');
+  const vintedMsg = $('#vinted-msg');
+  const vintedSold = $('#vinted-sold');
+  const vintedBuying = $('#vinted-buying');
+  const vintedKind = $('#vinted-kind');
+  const vintedItemInput = $('#vinted-item');
+  const vintedWhen = $('#vinted-when');
+  const vintedAddBtn = $('#vinted-add');
   const svcStatus = $('#svc-status');
 
   const addressInput = $('#set-address');
@@ -2386,6 +2396,7 @@
       if (String(intent.kind || '').startsWith('music-')) { handleMusicIntent(intent); return; }
       if (intent.kind === 'briefing') { handleBriefingIntent(intent, text); return; }
       if (intent.kind === 'commitments') { handleCommitmentsIntent(intent, text); return; }
+      if (intent.kind === 'vinted') { handleVintedIntent(intent, text); return; }
       if (intent.kind === 'deck') { openDeck(); localSay(turn, text, `The command deck is open${addr()}.`); return; }
       if (intent.kind === 'weather') { handleWeatherIntent(intent, text); return; }
       if (intent.kind === 'hud-back') { hudBack(turn, text); return; }
@@ -4019,7 +4030,7 @@
   }
 
   function parseLocalIntent(text) {
-    return parseDeck(text) || parseHud(text) || parseFullscreen(text) || parseLock(text) || parseBriefing(text) || parseCommitments(text) || parseContract(text) || parseSnapchat(text) || parseProjection(text) || parseAr(text) || parseCamera(text) || parseClip(text) || parseMaker(text) || parseReminder(text) || parseTimer(text) || parseMusic(text) || parseDesign(text) || parseMakeApp(text) || parseHolo(text) || parseHelpAnswer(text) || parseDesktop(text) || parseOpenSite(text) || parseCallPhone(text) || parseQuickAnswer(text) || null;
+    return parseDeck(text) || parseHud(text) || parseFullscreen(text) || parseLock(text) || parseBriefing(text) || parseCommitments(text) || parseVinted(text) || parseContract(text) || parseSnapchat(text) || parseProjection(text) || parseAr(text) || parseCamera(text) || parseClip(text) || parseMaker(text) || parseReminder(text) || parseTimer(text) || parseMusic(text) || parseDesign(text) || parseMakeApp(text) || parseHolo(text) || parseHelpAnswer(text) || parseDesktop(text) || parseOpenSite(text) || parseCallPhone(text) || parseQuickAnswer(text) || null;
   }
 
   // Snapchat reply from a screenshot: "reply to my snapchat message".
@@ -6399,7 +6410,7 @@
     localSay(turn, said, res.message);
   }
 
-  const PANELS = { timers: panelTimers, history: panelHistory, settings: panelSettings, computer: panelComputer, tasks: panelTasks, scan: panelScan, camera: panelCamera, clip: panelClip, maker: panelMaker };
+  const PANELS = { timers: panelTimers, history: panelHistory, settings: panelSettings, computer: panelComputer, tasks: panelTasks, vinted: panelVinted, scan: panelScan, camera: panelCamera, clip: panelClip, maker: panelMaker };
   const PANEL_FOR_ICON = { computer: 'computer', calendar: 'timers', tasks: 'tasks', scan: 'scan', mail: 'history', gear: 'settings' };
   let openPanelName = null;
 
@@ -6953,6 +6964,241 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Vinted helper: "check my Vinted", "when should I post my Vinted sale",
+  // "I sold my blue jacket on Vinted, post it by Friday". Server: /api/vinted*,
+  // rules: vinted.js. Boris only reads Vinted mail (read only) or items you add
+  // by hand; he never logs in to Vinted, lists items or sends messages.
+  // ---------------------------------------------------------------------------
+  let vintedManual = [];
+  let vintedEmail = null;
+  let vintedGoogle = false;
+
+  function parseVinted(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return null;
+    let norm = raw.toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    if (!norm) return null;
+    if (/\bvinted\b/.test(norm)) {
+      if (/^(?:open|show|check|scan|manage|see|read|refresh|update)\b/.test(norm)) return { kind: 'vinted', action: 'check' };
+      if (/^(?:i\s+)?(?:sold|sell|listed|ordered|bought|purchased)\b/.test(norm)) return { kind: 'vinted', action: 'add', text: raw };
+      if (/(?:when|what).*(?:deliver|send|post|drop|coming|arrive|pick ?up|collect)|^(?:my\s+)?vinted(?:\s+.*)?$/.test(norm)) return { kind: 'vinted', action: 'check' };
+    }
+    if (/^(?:when should i (?:send|post|drop(?: it)? off|deliver)|what should i (?:send|post|deliver)|when (?:is|will) my (?:vinted )?(?:parcel|package|order) (?:coming|arriving|arrive|come))$/.test(norm)) {
+      return { kind: 'vinted', action: 'check' };
+    }
+    return null;
+  }
+
+  function vintedByWhen(a, b) {
+    return (a.whenAt || Infinity) - (b.whenAt || Infinity);
+  }
+
+  function renderVinted() {
+    if (!vintedSold || !vintedBuying) return;
+    const email = vintedEmail || { sold: [], ordered: [] };
+    const sold = vintedManual.filter((x) => x.kind === 'sold').concat(email.sold || []).sort(vintedByWhen);
+    const ordered = vintedManual.filter((x) => x.kind === 'ordered').concat(email.ordered || []).sort(vintedByWhen);
+    const draw = (host, list, empty) => {
+      host.textContent = '';
+      if (!list.length) {
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.textContent = empty;
+        host.appendChild(p);
+        return;
+      }
+      for (const x of list) {
+        const item = document.createElement('div');
+        item.className = 'item' + (x.overdue ? ' vinted-overdue' : '');
+        const what = document.createElement('div');
+        what.className = 'what';
+        const b = document.createElement('b');
+        b.textContent = x.item;
+        const span = document.createElement('span');
+        const bits = [x.whenLabel || ''];
+        bits.push(x.source === 'email' ? 'from email' : 'added by hand');
+        if (x.order) bits.push('order ' + x.order);
+        span.textContent = bits.filter(Boolean).join(' · ');
+        what.append(b, span);
+        item.appendChild(what);
+        if (x.source !== 'email' && x.id) {
+          const btns = document.createElement('div');
+          btns.className = 'task-btns';
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.textContent = 'Remove';
+          del.addEventListener('click', () => removeVinted(x.id));
+          btns.appendChild(del);
+          item.appendChild(btns);
+        }
+        host.appendChild(item);
+      }
+    };
+    draw(vintedSold, sold, 'Nothing to send right now.');
+    draw(vintedBuying, ordered, 'No parcels on the way right now.');
+  }
+
+  async function refreshVinted() {
+    try {
+      const res = await fetch('/api/vinted', { cache: 'no-store', headers: { 'ngrok-skip-browser-warning': '1' } });
+      const d = res.ok ? await res.json() : null;
+      if (d) {
+        vintedManual = Array.isArray(d.items) ? d.items : [];
+        vintedGoogle = Boolean(d.google);
+      }
+    } catch { /* keep the old list */ }
+    renderVinted();
+  }
+
+  async function scanVinted() {
+    if (vintedScanBtn) vintedScanBtn.disabled = true;
+    if (vintedMsg) vintedMsg.textContent = 'Reading your Vinted emails (read only)…';
+    try {
+      const res = await fetch('/api/vinted/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
+        body: '{}'
+      });
+      if (!res.ok) throw await readError(res, `I could not read your Vinted emails${addr()}.`);
+      const d = await res.json();
+      vintedEmail = {
+        sold: Array.isArray(d.sold) ? d.sold : [],
+        ordered: Array.isArray(d.ordered) ? d.ordered : [],
+        scanned: d.scanned || 0,
+        done: d.done || 0
+      };
+      if (Array.isArray(d.items)) vintedManual = d.items;
+      vintedGoogle = true;
+      renderVinted();
+      if (vintedMsg) {
+        vintedMsg.textContent = d.scanned
+          ? `Read ${d.scanned} Vinted message${d.scanned === 1 ? '' : 's'}: ${vintedEmail.sold.length} to send and ${vintedEmail.ordered.length} on the way.`
+          : 'No Vinted emails found in the last 45 days.';
+      }
+      return { ok: true, data: d };
+    } catch (err) {
+      const e = normalizeErr(err, `I could not read your Vinted emails${addr()}.`);
+      if (vintedMsg) vintedMsg.textContent = e.message;
+      return { ok: false, error: e };
+    } finally {
+      if (vintedScanBtn) vintedScanBtn.disabled = false;
+    }
+  }
+
+  async function addVinted(body) {
+    const res = await fetch('/api/vinted/add', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
+      body: JSON.stringify(body || {})
+    });
+    if (!res.ok) throw await readError(res, `I could not add that Vinted item${addr()}.`);
+    const d = await res.json();
+    if (Array.isArray(d.items)) vintedManual = d.items;
+    renderVinted();
+    return d.item;
+  }
+
+  async function removeVinted(id) {
+    try {
+      const res = await fetch('/api/vinted/remove', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
+        body: JSON.stringify({ id })
+      });
+      if (!res.ok) throw await readError(res, `I could not remove that Vinted item${addr()}.`);
+      const d = await res.json();
+      if (Array.isArray(d.items)) vintedManual = d.items;
+      renderVinted();
+      if (vintedMsg) vintedMsg.textContent = 'Removed.';
+    } catch (err) {
+      if (vintedMsg) vintedMsg.textContent = normalizeErr(err, `I could not remove that Vinted item${addr()}.`).message;
+    }
+  }
+
+  async function addVintedFromForm() {
+    const item = vintedItemInput ? vintedItemInput.value.trim() : '';
+    if (item.length < 2) { if (vintedMsg) vintedMsg.textContent = 'Type the item name first.'; return; }
+    try {
+      const added = await addVinted({ kind: vintedKind ? vintedKind.value : 'sold', item, when: vintedWhen && vintedWhen.value ? vintedWhen.value : '' });
+      if (vintedItemInput) vintedItemInput.value = '';
+      if (vintedWhen) vintedWhen.value = '';
+      if (vintedMsg) vintedMsg.textContent = `Added: ${added.item} — ${added.whenLabel}.`;
+    } catch (err) {
+      if (vintedMsg) vintedMsg.textContent = normalizeErr(err, `I could not add that Vinted item${addr()}.`).message;
+    }
+  }
+
+  function vintedVoiceLine(sold, ordered) {
+    const bits = [];
+    if (sold.length) {
+      bits.push(`${sold.length} to send: ` + sold.slice(0, 3).map((x) => `${x.item}, ${x.whenLabel}`).join('; ') + (sold.length > 3 ? `; and ${sold.length - 3} more` : '') + '.');
+    }
+    if (ordered.length) {
+      bits.push(`${ordered.length} on the way: ` + ordered.slice(0, 3).map((x) => `${x.item}, ${x.whenLabel}`).join('; ') + (ordered.length > 3 ? `; and ${ordered.length - 3} more` : '') + '.');
+    }
+    return bits.join(' ');
+  }
+
+  async function handleVintedIntent(intent, said) {
+    const turn = activeTurn;
+    if (intent.action === 'add') {
+      showAssistant('…', { placeholder: true });
+      setState('thinking');
+      let item = null;
+      try {
+        item = await addVinted({ text: intent.text });
+      } catch (err) {
+        if (turn !== activeTurn) return;
+        showFailure(normalizeErr(err, `I could not add that Vinted item${addr()}.`));
+        return;
+      }
+      if (turn !== activeTurn) return;
+      if (openPanelName !== 'vinted') openPanel('vinted'); else renderVinted();
+      localSay(turn, said, `Added to your Vinted list${addr()}: ${item.item}, ${item.whenLabel}.`);
+      return;
+    }
+    showAssistant('…', { placeholder: true });
+    setState('thinking');
+    const result = await scanVinted();
+    if (turn !== activeTurn) return;
+    if (openPanelName !== 'vinted') openPanel('vinted'); else renderVinted();
+    const manualSold = vintedManual.filter((x) => x.kind === 'sold');
+    const manualOrdered = vintedManual.filter((x) => x.kind === 'ordered');
+    if (!result.ok) {
+      if (!manualSold.length && !manualOrdered.length) {
+        localSay(turn, said, `I cannot read your Vinted emails yet because Google is not connected${addr()}. Connect Google in Settings, or tell me: “I sold my camera on Vinted, post it by Friday.”`);
+        return;
+      }
+      const sold = manualSold.slice().sort(vintedByWhen);
+      const ordered = manualOrdered.slice().sort(vintedByWhen);
+      const spoken = `I cannot read your Vinted emails yet because Google is not connected${addr()}. From your hand-added list: ` + vintedVoiceLine(sold, ordered);
+      pushMsg('assistant', spoken);
+      showAssistant(spoken);
+      if (settings.muted) { goIdleAfterTurn(); return; }
+      setState('thinking');
+      enqueueSpeech(spoken);
+      return;
+    }
+    const email = vintedEmail || { sold: [], ordered: [] };
+    const sold = manualSold.concat(email.sold || []).sort(vintedByWhen);
+    const ordered = manualOrdered.concat(email.ordered || []).sort(vintedByWhen);
+    if (!sold.length && !ordered.length) {
+      localSay(turn, said, `I found no open Vinted sales or orders in your emails${addr()}.`);
+      return;
+    }
+    pushMsg('assistant', `Vinted${addr()}: ${sold.length} to send, ${ordered.length} on the way.`);
+    let n = 0;
+    for (const x of sold.slice(0, 8)) { n += 1; pushMsg('note', `${n}. ${x.item} — ${x.whenLabel}${x.overdue ? ' (overdue)' : ''}`); }
+    for (const x of ordered.slice(0, 8)) { n += 1; pushMsg('note', `${n}. ${x.item} — ${x.whenLabel}${x.overdue ? ' (overdue)' : ''}`); }
+    const spoken = `Here is your Vinted list${addr()}. ` + vintedVoiceLine(sold, ordered);
+    showAssistant(spoken);
+    if (settings.muted) { goIdleAfterTurn(); return; }
+    setState('thinking');
+    enqueueSpeech(spoken);
+  }
+
+  // ---------------------------------------------------------------------------
   // Contract and terms scanner: paste a contract or say "check this clause: …".
   // The rules run on your own server (contracts.js); the text is not saved.
   // ---------------------------------------------------------------------------
@@ -7187,6 +7433,7 @@
     if (act === 'weather') { handleUserText('what is the weather', { viaVoice: false }); return; }
     if (act === 'music') { handleUserText('play relaxing music', { viaVoice: false }); return; }
     if (act === 'tasks') { openPanel('tasks'); return; }
+    if (act === 'vinted') { openPanel('vinted'); return; }
     if (act === 'camera') { openPanel('camera'); return; }
     if (act === 'clip') { openPanel('clip'); return; }
     if (act === 'maker') { openPanel('maker'); return; }
@@ -7927,6 +8174,7 @@
     if (name === 'history') { renderHistory(); syncSharedHistory(); }
     if (name === 'settings') { syncSettingsUI(); loadStatus(); refreshBriefingUI(); if (window.VoiceLock && VoiceLock.refresh) VoiceLock.refresh(); if (window.Permissions && Permissions.refresh) Permissions.refresh(); if (window.FaceId && FaceId.refresh) FaceId.refresh(); }
     if (name === 'tasks') { renderPromiseCandidates(); renderTasks(); refreshTasks(); }
+    if (name === 'vinted') { renderVinted(); refreshVinted(); }
     if (name === 'scan') renderContractScan(lastContractScan);
     if (name === 'computer') loadDesktopStatus();
     if (name === 'clip') refreshClipPanel();
@@ -8371,6 +8619,9 @@
     if (briefGoogleOffBtn) briefGoogleOffBtn.addEventListener('click', disconnectGoogle);
     if (briefCopyBtn) briefCopyBtn.addEventListener('click', copyRedirectUri);
     if (tasksScanBtn) tasksScanBtn.addEventListener('click', () => { scanSentMail(); });
+    if (vintedScanBtn) vintedScanBtn.addEventListener('click', () => { scanVinted(); });
+    if (vintedAddBtn) vintedAddBtn.addEventListener('click', () => { addVintedFromForm(); });
+    if (vintedOpenSettingsBtn) vintedOpenSettingsBtn.addEventListener('click', () => { openPanel('settings'); });
     if (scanRunBtn) scanRunBtn.addEventListener('click', () => { scanFromPanel(); });
     if (scanClearBtn) scanClearBtn.addEventListener('click', clearScanner);
     if (themeSelect) {

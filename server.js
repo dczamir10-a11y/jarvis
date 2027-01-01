@@ -2718,6 +2718,161 @@ app.post('/api/commitments/remove', (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Vinted helper: reads Vinted mail through the read-only Google link and lists
+// sold items with their drop-off deadline and ordered items with their arrival
+// or pickup date. Vinted has no official app connection for personal accounts,
+// so Boris never logs in, never lists items and never sends messages. The user
+// can also add an item by hand; that list is saved in data/vinted.json and
+// backed up with the other small state files.
+//   GET  /api/vinted             -> { google, items }
+//   POST /api/vinted/scan        -> { sold, ordered, scanned, done }
+//   POST /api/vinted/add         { text } or { kind, item, when }
+//   POST /api/vinted/remove      { id }  (manual items only)
+// Rules: vinted.js.
+// ---------------------------------------------------------------------------
+const vinted = require('./vinted');
+const VINTED_FILE = path.join(__dirname, 'data', 'vinted.json');
+const VINTED_MAX_ITEMS = 100;
+
+function loadVintedState() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(VINTED_FILE, 'utf8'));
+    if (!parsed || typeof parsed !== 'object') return { items: [], updatedAt: 0 };
+    const items = (Array.isArray(parsed.items) ? parsed.items : []).map((p) => {
+      if (!p || typeof p !== 'object') return null;
+      const kind = p.kind === 'ordered' ? 'ordered' : 'sold';
+      const item = vinted.clean(p.item, 60);
+      if (!item) return null;
+      return {
+        id: vinted.clean(p.id, 24) || ('v' + crypto.randomBytes(4).toString('hex')),
+        kind,
+        item,
+        whenAt: Number(p.whenAt) || 0,
+        source: 'manual',
+        createdAt: Number(p.createdAt) || Date.now()
+      };
+    }).filter(Boolean).slice(-VINTED_MAX_ITEMS);
+    return { items, updatedAt: Number(parsed.updatedAt) || 0 };
+  } catch {
+    return { items: [], updatedAt: 0 };
+  }
+}
+
+let vintedState = loadVintedState();
+
+function saveVintedState() {
+  vintedState.updatedAt = Date.now();
+  try {
+    fs.mkdirSync(path.dirname(VINTED_FILE), { recursive: true });
+    fs.writeFileSync(VINTED_FILE, JSON.stringify(vintedState, null, 2));
+  } catch { /* keep the list in memory only */ }
+  backupStateToRepo('vinted.json', vintedState);
+}
+
+async function restoreVintedFromRepo() {
+  if (await restoreStateFromRepo('vinted.json', VINTED_FILE, 'Vinted list')) vintedState = loadVintedState();
+}
+
+// Vinted mail from the last 45 days (read only).
+async function readGmailVinted(max) {
+  const token = await googleAccessToken();
+  const limit = Math.min(30, Math.max(1, Number(max) || 20));
+  const queries = ['(from:vinted OR subject:Vinted) newer_than:45d -in:spam -in:trash', 'from:vinted newer_than:45d -in:spam -in:trash'];
+  let list = null;
+  for (const q of queries) {
+    const listRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?' + new URLSearchParams({
+      q,
+      maxResults: String(limit)
+    }), {
+      headers: { Authorization: 'Bearer ' + token },
+      signal: AbortSignal.timeout(12000)
+    });
+    if (listRes.ok) { list = await listRes.json(); break; }
+    if (listRes.status !== 400) throw new Error('Gmail answered HTTP ' + listRes.status);
+  }
+  if (!list) throw new Error('Gmail could not search your Vinted mail.');
+  const ids = (list && Array.isArray(list.messages) ? list.messages : []).map((m) => m && m.id).filter(Boolean).slice(0, limit);
+  const one = async (id) => {
+    try {
+      const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/' + encodeURIComponent(id) + '?format=full', {
+        headers: { Authorization: 'Bearer ' + token },
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!r.ok) return null;
+      const msg = await r.json();
+      const headers = (msg && msg.payload && msg.payload.headers) || [];
+      return {
+        id: String(id),
+        from: gmailHeader(headers, 'From'),
+        subject: gmailHeader(headers, 'Subject'),
+        date: gmailHeader(headers, 'Date'),
+        text: gmailBodyText(msg && msg.payload, 0)
+      };
+    } catch {
+      return null;
+    }
+  };
+  const out = await Promise.all(ids.map(one));
+  return out.filter(Boolean);
+}
+
+app.get('/api/vinted', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const now = Date.now();
+  res.json({ ok: true, google: googleConnected(), items: vintedState.items.map((p) => vinted.decorate(p, now)) });
+});
+
+app.post('/api/vinted/scan', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!googleConnected()) {
+    return res.status(503).json(fail('google_not_connected', 'I cannot read your Vinted emails yet, sir. Connect Google in Settings first, or tell me about an item and I will add it by hand.', 'Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env, restart Boris, then press Connect Google in Settings -> Morning briefing.'));
+  }
+  try {
+    const messages = await readGmailVinted(25);
+    const now = Date.now();
+    const found = vinted.extractVinted(messages, now, 20);
+    res.json({ ok: true, google: true, sold: found.sold, ordered: found.ordered, scanned: found.scanned, done: found.done, items: vintedState.items.map((p) => vinted.decorate(p, now)) });
+  } catch (err) {
+    res.status(502).json(fail('gmail_failed', 'I could not read your Vinted emails, sir.', (err && err.message) || 'Gmail request failed'));
+  }
+});
+
+app.post('/api/vinted/add', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const body = req.body || {};
+  const now = Date.now();
+  let parsed = typeof body.text === 'string' ? vinted.parseVintedManual(body.text, now) : null;
+  if (!parsed) {
+    const kind = body.kind === 'ordered' ? 'ordered' : 'sold';
+    const item = vinted.clean(body.item, 60).replace(/[.,;:!?]+$/, '').trim();
+    if (item.length < 2) return res.status(400).json(fail('bad_request', 'Tell me which item it is, sir.', 'Body needs "text" or "item".'));
+    const whenAt = body.when ? vinted.parseDateIn(String(body.when), now) : 0;
+    parsed = { kind, item, whenAt };
+  }
+  const entry = {
+    id: 'v' + crypto.randomBytes(4).toString('hex'),
+    kind: parsed.kind === 'ordered' ? 'ordered' : 'sold',
+    item: parsed.item,
+    whenAt: Number(parsed.whenAt) || 0,
+    source: 'manual',
+    createdAt: now
+  };
+  vintedState.items.push(entry);
+  if (vintedState.items.length > VINTED_MAX_ITEMS) vintedState.items.splice(0, vintedState.items.length - VINTED_MAX_ITEMS);
+  saveVintedState();
+  res.json({ ok: true, item: vinted.decorate(entry, now), items: vintedState.items.map((p) => vinted.decorate(p, now)) });
+});
+
+app.post('/api/vinted/remove', (req, res) => {
+  const id = String((req.body && req.body.id) || '');
+  const before = vintedState.items.length;
+  vintedState.items = vintedState.items.filter((p) => p.id !== id);
+  if (vintedState.items.length !== before) saveVintedState();
+  const now = Date.now();
+  res.json({ ok: true, removed: before - vintedState.items.length, google: googleConnected(), items: vintedState.items.map((p) => vinted.decorate(p, now)) });
+});
+
+// ---------------------------------------------------------------------------
 // Contract and terms scanner: paste a contract or terms text and get the usual
 // traps in plain words with a question to ask. Rules: contracts.js.
 //   POST /api/contracts/scan  { text, address } -> { counts, findings, lines, speak, ... }
@@ -5432,7 +5587,7 @@ app.use((err, req, res, next) => {
 // ---------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------
-Promise.all([restoreFaceidFromRepo(), restoreVoiceLockFromRepo(), restoreAppsFromRepo(), restoreMakerFromRepo()]).catch(() => {}).finally(() => {
+Promise.all([restoreFaceidFromRepo(), restoreVoiceLockFromRepo(), restoreAppsFromRepo(), restoreMakerFromRepo(), restoreVintedFromRepo()]).catch(() => {}).finally(() => {
 app.listen(PORT, '0.0.0.0', () => {
   console.log('');
   console.log(`BORIS is running:  http://localhost:${PORT}`);

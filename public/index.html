@@ -158,6 +158,32 @@
         </div>
       </section>
 
+      <section id="panel-vinted" class="panel" data-area="panel" data-label="Vinted panel" aria-label="Vinted sales and parcels" aria-hidden="true">
+        <h2>Vinted <button class="panel-close" type="button" data-close-panel aria-label="Close Vinted">×</button></h2>
+        <div class="panel-body">
+          <p class="panel-hint">Boris reads your Vinted emails (read only) and tells you when to send sold items and when your orders are coming. He cannot list items, change prices or send messages on Vinted. Connect Google in <b>Settings → Morning briefing</b> to read your Vinted emails. You can also add an item by hand below, or say “I sold my blue jacket on Vinted, post it by Friday”.</p>
+          <div class="vl-actions">
+            <button id="vinted-scan" type="button" class="btn-primary">Check Vinted emails</button>
+            <button id="vinted-open-settings" type="button" class="link-btn">Open Settings (Google)</button>
+          </div>
+          <p class="panel-hint" id="vinted-msg" role="status"></p>
+          <p class="panel-hint"><b>Add by hand</b></p>
+          <div class="vinted-add">
+            <select id="vinted-kind" aria-label="Sold or ordered">
+              <option value="sold">I sold it</option>
+              <option value="ordered">I ordered it</option>
+            </select>
+            <input id="vinted-item" type="text" maxlength="60" placeholder="Blue denim jacket" autocomplete="off" aria-label="Item name">
+            <input id="vinted-when" type="date" aria-label="Date (optional)">
+            <button id="vinted-add" type="button" class="link-btn">Add</button>
+          </div>
+          <p class="panel-hint"><b>To deliver (sold)</b></p>
+          <div id="vinted-sold" class="vinted-list"></div>
+          <p class="panel-hint"><b>Coming to you (ordered)</b></p>
+          <div id="vinted-buying" class="vinted-list"></div>
+        </div>
+      </section>
+
       <section id="panel-scan" class="panel" data-area="panel" data-label="Contract scanner panel" aria-label="Contract and terms scanner" aria-hidden="true">
         <h2>Contract scanner <button class="panel-close" type="button" data-close-panel aria-label="Close contract scanner">×</button></h2>
         <div class="panel-body">
@@ -539,6 +565,7 @@
           <button type="button" data-ask="What's the weather?">What's the weather?</button>
           <button type="button" data-ask="Morning briefing">Morning briefing</button>
           <button type="button" data-ask="Check my commitments">Check my commitments</button>
+          <button type="button" data-ask="Check my Vinted">Check my Vinted</button>
           <button type="button" data-ask="Pull up Iron Man">Pull up Iron Man</button>
           <button type="button" data-ask="Project Iron Man on my hand">Project Iron Man on my hand</button>
           <button type="button" data-ask="Design a new suit">Design a new suit</button>
@@ -551,6 +578,7 @@
           <button type="button" data-act="weather"><b>Weather</b><span>Live forecast and next hours</span></button>
                     <button type="button" data-act="brief"><b>Morning briefing</b><span>What matters today</span></button>
           <button type="button" data-act="tasks"><b>Tasks</b><span>Promises from your mail</span></button>
+          <button type="button" data-act="vinted"><b>Vinted</b><span>Drop-off dates and parcel arrivals</span></button>
           <button type="button" data-act="camera"><b>Camera</b><span>See and ask about a picture</span></button>
           <button type="button" data-act="holo"><b>Hologram</b><span>3D heroes, hand control and camera projection</span></button>
           <button type="button" data-act="boredom"><b>Boredom mode</b><span>Glass panes, live screen, hand guitar</span></button>
