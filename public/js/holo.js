@@ -1932,7 +1932,7 @@
           eye:   { emit: [205, 248, 255] }
         },
         line: {
-          nano: { core: 'rgba(60,190,255,0.95)', hl: 'rgba(220,250,255,0.95)', w: 0.0052, hw: 0.0018, glow: 10 }
+          nano: { core: 'rgba(36,166,255,0.98)', hl: 'rgba(160,232,255,0.85)', w: 0.0046, hw: 0.0016, glow: 6 }
         },
         colors: { glow: '#7fe4ff', floor: '#63d8ff', pool: [90, 200, 255] }
       },
@@ -1946,6 +1946,10 @@
           emitW: { emit: [238, 250, 255] },
           eye:   { emit: [226, 244, 255] }
         },
+        line: {
+          panel:    { core: 'rgba(16,22,30,0.88)', hl: 'rgba(204,224,250,0.52)', w: 0.0044, hw: 0.0016 },
+          faceEdge: { core: 'rgba(20,26,34,0.90)', hl: 'rgba(226,240,255,0.48)', w: 0.0052, hw: 0.0018 }
+        },
         colors: { glow: '#a8d4ff', floor: '#8fc0f0', pool: [120, 180, 240] }
       }
     ],
@@ -1954,8 +1958,8 @@
       { id: 'upgraded', name: 'Upgraded',
         note: 'Civil War style suit: the vibranium weave glows purple along every seam.',
         mat: {
-          black:  { base: [26, 22, 44],    spec: 0.58, shin: 30, ambient: 0.34, rim: [140, 110, 255], rimK: 0.55 },
-          purple: { emit: [150, 100, 255] },
+          black:  { base: [26, 22, 44],    spec: 0.58, shin: 30, ambient: 0.34, rim: [140, 110, 255], rimK: 0.55, metal: 0.72 },
+          purple: { base: [82, 48, 168],   spec: 0.70, shin: 36, ambient: 0.38, rim: [176, 140, 255], rimK: 0.55, metal: 0.78 },
           lens:   { base: [236, 226, 255], spec: 0.85, shin: 50, ambient: 0.60, rim: [180, 140, 255], rimK: 0.34 }
         },
         line: {
@@ -1966,9 +1970,9 @@
       { id: 'killmonger', name: 'Killmonger',
         note: 'Gold suit with a black mask, gloves, boots and belt, like the suit Erik Killmonger wears.',
         mat: {
-          black:  { base: [26, 22, 20],    spec: 0.58, shin: 30, ambient: 0.32, rim: [120, 95, 60],  rimK: 0.42 },
-          purple: { base: [206, 156, 40],  spec: 0.92, shin: 46, ambient: 0.42, rim: [255, 226, 150], rimK: 0.50 },
-          silver: { base: [244, 196, 66],  spec: 0.96, shin: 52, ambient: 0.44, rim: [255, 236, 170], rimK: 0.50 },
+          black:  { base: [26, 22, 20],    spec: 0.58, shin: 30, ambient: 0.32, rim: [120, 95, 60],  rimK: 0.42, metal: 0.72 },
+          purple: { base: [206, 156, 40],  spec: 0.92, shin: 46, ambient: 0.42, rim: [255, 226, 150], rimK: 0.50, metal: 0.86 },
+          silver: { base: [244, 196, 66],  spec: 0.96, shin: 52, ambient: 0.44, rim: [255, 236, 170], rimK: 0.50, metal: 0.95 },
           lens:   { base: [255, 232, 170], spec: 0.90, shin: 52, ambient: 0.60, rim: [255, 220, 150], rimK: 0.34 }
         },
         line: {
@@ -1999,7 +2003,7 @@
           eye:    { emit: [255, 64, 44] }
         },
         line: {
-          bolt: { core: 'rgba(255,58,42,0.98)', hl: 'rgba(255,214,190,0.95)', w: 0.0074, hw: 0.0028, glow: 13 }
+          bolt: { core: 'rgba(255,52,38,0.98)', hl: 'rgba(255,220,200,0.80)', w: 0.0072, hw: 0.0026, glow: 8 }
         },
         colors: { glow: '#ff5a3c', floor: '#ff6a4a', pool: [255, 90, 60] }
       }
@@ -3030,8 +3034,8 @@
       // Nanotech: glowing blue lines run over the chest, arms and legs.
       for (const front of [true, false]) {
         for (const s of [-1, 1]) {
-          torsoLine([[s * 0.155, 1.395], [s * 0.175, 1.300], [s * 0.150, 1.190], [s * 0.110, 1.115]], front, 'nano', 'armor', 0.005);
-          torsoLine([[s * 0.062, 1.330], [s * 0.072, 1.250], [s * 0.060, 1.160]], front, 'nano', 'armor', 0.005);
+          torsoLine([[s * 0.155, 1.395], [s * 0.175, 1.300], [s * 0.150, 1.190], [s * 0.110, 1.115]], front, 'nano', 'armor', 0.016);
+          torsoLine([[s * 0.062, 1.330], [s * 0.072, 1.250], [s * 0.060, 1.160]], front, 'nano', 'armor', 0.016);
         }
       }
       for (const s of [-1, 1]) {
