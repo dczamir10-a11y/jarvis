@@ -1278,8 +1278,8 @@
     backWeb:    { core: '#340a0e', hl: 'rgba(255,140,130,0.42)', w: 0.0050, hw: 0.0017 },
     emblem:     { core: '#07090e', hl: 'rgba(255,176,166,0.46)', w: 0.0096, hw: 0.0026, glow: 6, layer: 2 },
     emblemFill: { core: '#07090e', hl: 'rgba(255,176,166,0.30)', w: 0.0096, hw: 0.0014, glow: 4, fill: true, layer: 2 },
-    backEmblem: { core: '#420a10', hl: 'rgba(255,120,120,0.45)', w: 0.0092, hw: 0.0030, layer: 2 },
-    backEmblemFill: { core: '#420a10', hl: 'rgba(255,120,120,0.45)', w: 0.0092, hw: 0.0028, fill: true, layer: 2 },
+    backEmblem: { core: '#1e0709', hl: 'rgba(255,150,140,0.50)', w: 0.0104, hw: 0.0032, layer: 2 },
+    backEmblemFill: { core: '#1e0709', hl: 'rgba(255,150,140,0.45)', w: 0.0104, hw: 0.0028, fill: true, layer: 2 },
     seam:       { core: 'rgba(22,10,14,0.8)', hl: null, w: 0.0042, hw: 0 }
   };
   let SPIDEY_MESH = null;
@@ -2768,7 +2768,7 @@
       // Raised chest plates (pecs) and six abdominal plates.
       for (const s of [-1, 1]) {
         torsoPatch([[s * 0.030, 1.392], [s * 0.095, 1.408], [s * 0.170, 1.392], [s * 0.205, 1.335], [s * 0.180, 1.285], [s * 0.095, 1.268], [s * 0.040, 1.282]], 'red', 0.009, 'armor', true);
-        torsoPatch([[s * 0.030, 1.392], [s * 0.095, 1.408], [s * 0.170, 1.392], [s * 0.190, 1.335], [s * 0.165, 1.290], [s * 0.095, 1.276], [s * 0.045, 1.288]], 'red', 0.008, 'armor', false);
+        torsoPatch([[s * 0.030, 1.392], [s * 0.095, 1.408], [s * 0.170, 1.392], [s * 0.190, 1.335], [s * 0.165, 1.290], [s * 0.095, 1.276], [s * 0.045, 1.288]], 'red', 0.012, 'armor', true);
       }
       for (const ab of [[1.130, 1.188], [1.066, 1.122], [1.004, 1.058]]) {
         const ym = (ab[0] + ab[1]) / 2;
@@ -2787,7 +2787,7 @@
       // Raised steel chest and belly plates, like forged armour.
       for (const s of [-1, 1]) {
         torsoPatch([[s * 0.028, 1.398], [s * 0.095, 1.414], [s * 0.172, 1.396], [s * 0.200, 1.338], [s * 0.176, 1.286], [s * 0.095, 1.270], [s * 0.038, 1.284]], 'metal', 0.006, 'armor', true);
-        torsoPatch([[s * 0.030, 1.396], [s * 0.095, 1.412], [s * 0.168, 1.394], [s * 0.190, 1.338], [s * 0.166, 1.292], [s * 0.095, 1.278], [s * 0.044, 1.290]], 'metal', 0.005, 'armor', false);
+        torsoPatch([[s * 0.030, 1.396], [s * 0.095, 1.412], [s * 0.168, 1.394], [s * 0.190, 1.338], [s * 0.166, 1.292], [s * 0.095, 1.278], [s * 0.044, 1.290]], 'metal', 0.009, 'armor', true);
       }
       for (const ab of [[1.130, 1.190], [1.062, 1.122], [0.998, 1.054]]) {
         const ym = (ab[0] + ab[1]) / 2;
