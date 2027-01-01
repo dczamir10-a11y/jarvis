@@ -270,7 +270,7 @@
       <section id="panel-maker" class="panel" data-area="panel" data-label="Maker panel" aria-label="Maker projects" aria-hidden="true">
         <h2>Maker <button class="panel-close" type="button" data-close-panel aria-label="Close maker">×</button></h2>
         <div class="panel-body">
-          <p class="panel-hint">A maker bench for your projects. Boris drafts a plan in phases and a parts list, keeps your parts box, and writes 3D parts as <b>OpenSCAD code</b> that you can download for your printer. Say “start a project for a propeller that flies off a small motor”, “change the plan …”, “design a motor mount”, “add 2 AA batteries to my parts”, “scan my parts” or “what parts do I have”.</p>
+          <p class="panel-hint">A maker bench for your projects. Boris drafts a plan in phases and a parts list, keeps your parts box, and writes 3D parts as <b>OpenSCAD code</b> that you can download for your printer. Say “start a project for a propeller that flies off a small motor”, “change the plan …”, “design a motor mount”, “design an arc reactor ring for the CNC”, “add 2 AA batteries to my parts”, “scan my parts” or “what parts do I have”.</p>
           <label class="row" for="mk-idea"><span>New project</span><input id="mk-idea" type="text" maxlength="300" placeholder="A propeller that flies off a small motor" autocomplete="off"></label>
           <div class="vl-actions"><button id="mk-new" type="button" class="btn-primary">Draft with Boris</button></div>
           <p class="panel-hint">Projects</p>
@@ -284,9 +284,9 @@
             <ul id="mk-parts" class="mk-parts"></ul>
             <label class="row" for="mk-change"><span>Change the plan</span><input id="mk-change" type="text" maxlength="240" placeholder="Use a loose fit so it flies off" autocomplete="off"></label>
             <div class="vl-actions"><button id="mk-plan-send" type="button" class="link-btn">Update plan</button></div>
-            <label class="row" for="mk-cad-prompt"><span>Design a part</span><input id="mk-cad-prompt" type="text" maxlength="240" placeholder="A motor mount for a 28 mm motor" autocomplete="off"></label>
-            <div class="vl-actions"><button id="mk-cad-go" type="button" class="link-btn">Design in CAD</button></div>
-            <p class="panel-hint"><b>CAD parts</b> (OpenSCAD code only; open the file in the free OpenSCAD app to export an STL for your printer)</p>
+            <label class="row" for="mk-cad-prompt"><span>Design a part</span><input id="mk-cad-prompt" type="text" maxlength="240" placeholder="A motor mount for a 28 mm motor, or an arc reactor ring for the CNC" autocomplete="off"></label>
+            <div class="vl-actions"><button id="mk-cad-go" type="button" class="link-btn">Design for 3D print (.scad)</button><button id="mk-svg-go" type="button" class="link-btn">Design for CNC (.svg)</button></div>
+            <p class="panel-hint"><b>CAD parts.</b> For a 3D printer Boris writes OpenSCAD code: open the <code>.scad</code> file in the free OpenSCAD app to export an STL, then slice it. For a CNC mill (like a Makera Carvera Air) Boris writes a flat 2D part as an <b>SVG</b>: import it in Makera CAM, set the stock and tool, check the toolpath, then send the G-code to the machine. Boris cannot make toolpaths or start a machine himself.</p>
             <div id="mk-cad-list" class="mk-cad"></div>
             <div class="vl-actions"><button id="mk-del" type="button" class="link-btn">Delete this project</button></div>
           </div>

@@ -118,6 +118,7 @@
   const mkPlanSend = $('#mk-plan-send');
   const mkCadPrompt = $('#mk-cad-prompt');
   const mkCadGo = $('#mk-cad-go');
+  const mkSvgGo = $('#mk-svg-go');
   const mkCadList = $('#mk-cad-list');
   const mkDel = $('#mk-del');
   const mkPartName = $('#mk-part-name');
@@ -5918,10 +5919,12 @@
       }
       if (mkCadList) {
         mkCadList.textContent = '';
-        if (!proj.cad.length) mkCadList.appendChild(mkEl('p', 'panel-hint', 'No CAD parts yet, sir. Type a part above and press “Design in CAD”.'));
+        if (!proj.cad.length) mkCadList.appendChild(mkEl('p', 'panel-hint', 'No CAD parts yet, sir. Type a part above and press “Design for 3D print” or “Design for CNC”.'));
         for (const c of proj.cad.slice().reverse()) {
+          const isSvg = c.kind === 'svg';
           const box = mkEl('div', 'mk-cad-item');
           box.appendChild(mkEl('b', '', c.name));
+          box.appendChild(mkEl('span', 'mk-kind', isSvg ? ' CNC · SVG' : ' 3D print · SCAD'));
           if (c.note) box.appendChild(mkEl('span', 'mk-cad-note', ' ' + c.note));
           const code = mkEl('pre', 'mk-code', c.code);
           code.hidden = true;
@@ -5930,13 +5933,27 @@
           view.addEventListener('click', () => { code.hidden = !code.hidden; view.textContent = code.hidden ? 'Show code' : 'Hide code'; });
           const dl = document.createElement('a');
           dl.className = 'link-btn';
-          dl.textContent = 'Download .scad';
-          dl.download = (String(c.name || 'part').replace(/[^a-z0-9_-]+/gi, '-').toLowerCase() || 'part') + '.scad';
-          dl.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(c.code);
+          dl.textContent = isSvg ? 'Download .svg' : 'Download .scad';
+          dl.download = (String(c.name || 'part').replace(/[^a-z0-9_-]+/gi, '-').toLowerCase() || 'part') + (isSvg ? '.svg' : '.scad');
+          dl.href = (isSvg ? 'data:image/svg+xml;charset=utf-8,' : 'data:text/plain;charset=utf-8,') + encodeURIComponent(c.code);
           const row = mkEl('div', 'vl-actions');
+          let pv = null;
+          let img = null;
+          if (isSvg) {
+            pv = mkEl('button', 'link-btn', 'Show preview');
+            pv.type = 'button';
+            img = document.createElement('img');
+            img.className = 'mk-svg-preview';
+            img.alt = 'Preview of ' + c.name + ' (CNC SVG)';
+            img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(c.code);
+            img.hidden = true;
+            pv.addEventListener('click', () => { img.hidden = !img.hidden; pv.textContent = img.hidden ? 'Show preview' : 'Hide preview'; });
+            row.appendChild(pv);
+          }
           row.appendChild(view);
           row.appendChild(dl);
           box.appendChild(row);
+          if (img) box.appendChild(img);
           box.appendChild(code);
           mkCadList.appendChild(box);
         }
@@ -6021,21 +6038,26 @@
     }
   }
 
-  async function makerDesignCad(project, prompt) {
+  async function makerDesignCad(project, prompt, kind) {
+    const svg = kind === 'svg';
     const proj = project || MK.projects.find((p) => p.id === MK.activeId);
     const text = String(prompt || '').trim();
     if (!proj) return { ok: false, message: 'I need a project first, sir. Say “start a project for …” and I will draft the plan, then I can design parts for it.' };
-    if (text.length < 2) return { ok: false, message: 'Tell me which part to design, sir. For example: “a motor mount for a 28 mm motor”.' };
+    if (text.length < 2) return { ok: false, message: 'Tell me which part to design, sir. For example: “a motor mount for a 28 mm motor” or “an arc reactor ring for the CNC”.' };
     if (MK.busy) return { ok: false, message: 'I am still working on the last thing, sir.' };
     MK.busy = true;
-    if (mkCadGo) { mkCadGo.disabled = true; mkCadGo.textContent = 'Designing…'; }
-    mkSay('Writing the CAD code for the part… This can take a moment.');
+    const btn = svg ? mkSvgGo : mkCadGo;
+    const btnLabel = svg ? 'Design for CNC (.svg)' : 'Design for 3D print (.scad)';
+    if (btn) { btn.disabled = true; btn.textContent = 'Designing…'; }
+    mkSay(svg ? 'Writing the CNC vector drawing as SVG… This can take a moment.' : 'Writing the CAD code for the part… This can take a moment.');
     try {
-      const d = await makerFetch('/api/maker/cad', { id: proj.id, prompt: text });
+      const d = await makerFetch(svg ? '/api/maker/svg' : '/api/maker/cad', { id: proj.id, prompt: text });
       mkApply(d);
       if (mkCadPrompt) mkCadPrompt.value = '';
       renderMaker();
-      const message = '“' + d.cad.name + '” is ready as OpenSCAD code. ' + (d.cad.note || '') + ' Download the .scad file in the Maker panel, open it in the free OpenSCAD app, export an STL, then slice it for your printer. I cannot slice or start a printer myself, sir.';
+      const message = svg
+        ? '“' + d.cad.name + '” is ready as an SVG drawing for the CNC. ' + (d.cad.note || '') + ' Download the .svg file in the Maker panel and import it in Makera CAM (or your CAM program). Set the stock and the tool, check the toolpath, then send the G-code to the machine. I cannot make toolpaths or start a machine myself, sir.'
+        : '“' + d.cad.name + '” is ready as OpenSCAD code. ' + (d.cad.note || '') + ' Download the .scad file in the Maker panel, open it in the free OpenSCAD app, export an STL, then slice it for your printer. I cannot slice or start a printer myself, sir.';
       mkSay(message);
       return { ok: true, message, cad: d.cad };
     } catch (e) {
@@ -6043,7 +6065,7 @@
       return { ok: false, message: e.message };
     } finally {
       MK.busy = false;
-      if (mkCadGo) { mkCadGo.disabled = false; mkCadGo.textContent = 'Design in CAD'; }
+      if (btn) { btn.disabled = false; btn.textContent = btnLabel; }
     }
   }
 
@@ -6165,6 +6187,14 @@
       if (name) return { kind: 'maker', action: 'removepart', name, qty: qtyWord(m[1]) };
     }
     if (/^(?:what|which)\s+(?:parts|things|components)\s+(?:do\s+i\s+have|have\s+i\s+got|are\s+in\s+my\s+(?:parts|inventory|parts box))(?:\s+.*)?$/.test(norm) || /^(?:show|list|read|check)\s+(?:me\s+)?(?:my\s+)?(?:parts|inventory|parts inventory|parts box)(?:\s+list)?$/.test(norm)) return { kind: 'maker', action: 'inventory' };
+    if (/\b(?:cnc|mill|milling machine|carvera)\b/.test(norm)) {
+      if ((m = norm.match(/^(?:(?:can|could|would|will)\s+you\s+)?(?:design|cad|mill|make|draw|create|model|cut)\s+(.+?)(?:\s+(?:for|on|with|in)\s+(?:the\s+|my\s+)?(?:cnc|mill|milling machine|carvera)(?:\s+(?:mill|machine|cnc))?)?$/))) {
+        const prompt = m[1].replace(/^(?:me\s+)?(?:a|an|the)\s+/, '').replace(/\s+(?:for|on)\s+(?:the\s+|my\s+)?(?:cnc|mill|carvera).*$/, '').trim();
+        if (prompt.length >= 2 && !/^(?:it|this|that|the part)$/i.test(prompt)) return { kind: 'maker', action: 'cnc', prompt };
+      }
+      if ((m = norm.match(/^(?:cnc|svg)\s+(?:design\s+|draw\s+|file\s+(?:of|for)\s+)?(.+)$/))) return { kind: 'maker', action: 'cnc', prompt: m[1].trim() };
+    }
+    if ((m = norm.match(/^(?:design|cad|draw|make|create)\s+(?:me\s+)?(?:a\s+|an\s+)?svg\s+(?:of\s+|for\s+)?(.+)$/))) return { kind: 'maker', action: 'cnc', prompt: m[1].trim() };
     if ((m = norm.match(/^(?:design|cad|model)\s+(.+)$/))) {
       if (/^(?:a\s+|an\s+)?(?:new\s+)?(?:suit|weapon|armou?r|exosuit)\b/.test(m[1])) return null;
       const prompt = m[1].replace(/^(?:me\s+)?(?:a|an|the)\s+/, '').trim();
@@ -6173,14 +6203,14 @@
     if ((m = norm.match(/^(?:make|draw|create)\s+(?:me\s+)?(?:a|an)\s+(?:3d\s+)?(?:printable\s+)?part(?:\s+(?:for|called|that|to\s+\w+))?\s*(.*)$/))) {
       return { kind: 'maker', action: 'cad', prompt: (m[1] || norm.replace(/^(?:make|draw|create)\s+(?:me\s+)?(?:a|an)\s+/, '')).trim() };
     }
-    if (/^(?:print|slice)\s+(?:it|this|that|the part)(?:\s+(?:for me|now|please))?$/.test(norm)) return { kind: 'maker', action: 'printhelp' };
+    if (/^(?:print|slice|mill|machine|cut)\s+(?:it|this|that|the part)(?:\s+(?:for me|now|please))?$/.test(norm) || /^(?:start|send)\s+(?:the\s+)?(?:print|job|file|part)(?:\s+to\s+the\s+(?:printer|cnc|mill|machine))?$/.test(norm)) return { kind: 'maker', action: 'printhelp' };
     return null;
   }
 
   async function handleMakerIntent(intent, said) {
     const turn = activeTurn;
     if (intent.action === 'printhelp') {
-      localSay(turn, said, 'I cannot slice a model or start a printer' + addr() + '. I write the part as OpenSCAD code in the Maker panel. Download the .scad file, open it in the free OpenSCAD app, export an STL, then slice it for your printer.');
+      localSay(turn, said, 'I cannot slice a model, make toolpaths or start a machine' + addr() + '. For a 3D printer, download the .scad file in the Maker panel, open it in the free OpenSCAD app and export an STL, then slice it. For a CNC like the Carvera Air, download the .svg file and import it in Makera CAM, set the stock and tool, check the toolpath, then send the G-code to the machine. Check the sizes first.');
       return;
     }
     if (intent.action === 'open' || intent.action === 'status') {
@@ -6205,6 +6235,7 @@
     if (intent.action === 'new') res = await makerNewProject(intent.idea, intent.name);
     else if (intent.action === 'plan') res = await makerUpdatePlan(null, intent.message);
     else if (intent.action === 'cad') res = await makerDesignCad(null, intent.prompt);
+    else if (intent.action === 'cnc') res = await makerDesignCad(null, intent.prompt, 'svg');
     else if (intent.action === 'addpart') res = await makerAddPart(intent.name, intent.qty);
     else if (intent.action === 'removepart') res = await makerRemovePart(intent.name, intent.qty);
     else if (intent.action === 'inventory') {
@@ -8339,6 +8370,7 @@
     if (mkPlanSend) mkPlanSend.addEventListener('click', () => { makerUpdatePlan(null, mkChange ? mkChange.value : ''); });
     if (mkChange) mkChange.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); makerUpdatePlan(null, mkChange.value); } });
     if (mkCadGo) mkCadGo.addEventListener('click', () => { makerDesignCad(null, mkCadPrompt ? mkCadPrompt.value : ''); });
+    if (mkSvgGo) mkSvgGo.addEventListener('click', () => { makerDesignCad(null, mkCadPrompt ? mkCadPrompt.value : '', 'svg'); });
     if (mkCadPrompt) mkCadPrompt.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); makerDesignCad(null, mkCadPrompt.value); } });
     if (mkDel) mkDel.addEventListener('click', () => { makerDeleteProject(); });
     if (mkPartAdd) mkPartAdd.addEventListener('click', () => {

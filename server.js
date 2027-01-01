@@ -3092,7 +3092,7 @@ function makerCleanProject(p) {
       if (!c || typeof c !== 'object') return null;
       const code = String(c.code || '').replace(/\r\n/g, '\n').slice(0, MAKER_MAX_CODE);
       if (!code.trim()) return null;
-      return { id: makerText(c.id, 16) || makerId(), name: makerText(c.name, 60) || 'Part', note: makerText(c.note, 240), code, createdAt: Number(c.createdAt) || Date.now() };
+      return { id: makerText(c.id, 16) || makerId(), kind: c.kind === 'svg' ? 'svg' : 'scad', name: makerText(c.name, 60) || 'Part', note: makerText(c.note, 240), code, createdAt: Number(c.createdAt) || Date.now() };
     })
     .filter(Boolean)
     .slice(-MAKER_MAX_CAD);
@@ -3185,6 +3185,36 @@ async function brainJson(brief, ask, maxTokens = 1200, timeoutMs = 45000) {
 
 const MAKER_BASE_RULES = 'You are Boris, a calm, sharp workshop assistant like the one in a maker video: a partner who helps the user design and build real things at a workbench. Use plain everyday English, short sentences, no filler.';
 const MAKER_CAD_RULES = 'You write 3D-printable parts as OpenSCAD code for a maker with a home 3D printer. Rules: use only built-in OpenSCAD shapes (cube, cylinder, sphere, difference, union, translate, rotate, linear_extrude, hull); NEVER use include, use, import or external libraries; put every size in a named variable at the top with a short comment; set $fn = 48 for round shapes; make one solid printable part with a flat base to sit on the print bed; add a few short comments that explain each step; keep it from 15 to 80 lines; do not add text outside this exact form:\nNAME: <2 to 5 word part name>\nNOTE: <one short sentence with print advice: material, layer height, supports or orientation, and one size to check before printing>\nCODE:\n```openscad\n<the complete code>\n```';
+
+const MAKER_SVG_RULES = 'You write clean 2D vector art as SVG code for a desktop CNC mill (for example a Makera Carvera Air). The file is imported into CAM software (Makera CAM) to cut or engrave a flat part, so follow these rules: one <svg> element with xmlns="http://www.w3.org/2000/svg", width, height and viewBox in millimetres (for example viewBox="0 0 80 80" width="80mm" height="80mm"); draw only real cut lines or solid shapes with path, circle, rect, polygon, polyline, line or ellipse elements; use black fill or a thin black stroke (#000, stroke-width 0.2 to 0.5, fill="none" for outline parts); keep every coordinate inside the plate: all x and y values from 0 up to the width and height, never negative, and keep a small margin from the edge (when you rotate a shape around the centre, first write its points in centred coordinates around the centre point so the turned copy stays inside the plate); use only the generic sans-serif font and keep any text short; add a few short XML comments that explain the sizes; you may use <defs> and <use href="#id"> to repeat a shape, but every link must point to an id inside the same file; NEVER use script, style blocks, images, external links, foreignObject, entities or event handlers; keep it under 120 lines; do not add text outside this exact form:\nNAME: <2 to 5 word part name>\nNOTE: <one short sentence: stock material, a suggested tool or depth of cut, and one size to check before cutting>\nCODE:\n```svg\n<the complete svg>\n```';
+
+function parseSvgReply(text, prompt) {
+  const raw = String(text || '');
+  let svg = '';
+  const fence = raw.match(/```(?:svg|xml|html)?[ \t]*\n([\s\S]*?)```/i) || raw.match(/```(?:svg|xml)?[ \t]*([\s\S]*?)```/i);
+  if (fence) svg = fence[1];
+  else {
+    const start = raw.search(/<svg[\s>]/i);
+    const end = raw.toLowerCase().lastIndexOf('</svg>');
+    if (start >= 0 && end > start) svg = raw.slice(start, end + 6);
+  }
+  svg = svg.trim().slice(0, MAKER_MAX_CODE);
+  if (!/<svg[\s>]/i.test(svg) || !/<\/svg>/i.test(svg)) { console.warn('Maker SVG rejected: no complete <svg> block'); return null; }
+  // Pure vector art only: no scripts, no links, no images, no event handlers.
+  const unsafe = svg.match(/<script|<foreignObject|<image|<iframe|<!ENTITY|javascript:|\son[a-z]+\s*=/i);
+  if (unsafe) { console.warn('Maker SVG rejected: unsafe token ' + unsafe[0]); return null; }
+  // Links are allowed only to ids inside the same file (for <use href="#slot">).
+  const links = svg.match(/(?:xlink:)?href\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi) || [];
+  if (links.some((l) => !/=\s*["']?#/.test(l))) { console.warn('Maker SVG rejected: external link'); return null; }
+  if (!/<(?:path|circle|rect|polygon|polyline|line|ellipse|text)\b/i.test(svg)) { console.warn('Maker SVG rejected: no shapes'); return null; }
+  const nameM = raw.match(/^\s*NAME\s*:\s*(.+)$/im);
+  const noteM = raw.match(/^\s*NOTE\s*:\s*(.+)$/im);
+  return {
+    name: makerText(nameM && nameM[1], 60) || makerText(prompt, 60) || 'Part',
+    note: makerText(noteM && noteM[1], 240) || 'Check every size in your CAM program before you cut.',
+    code: svg
+  };
+}
 
 function parseCadReply(text, prompt) {
   const raw = String(text || '');
@@ -3377,6 +3407,28 @@ app.post('/api/maker/cad', async (req, res) => {
   project.updatedAt = Date.now();
   saveMaker();
   return res.json({ ok: true, cad: item, project, projects: maker.projects, inventory: maker.inventory, canSlice: false, note: 'Code only: Boris cannot slice or start a printer. Download the .scad file, open it in the free OpenSCAD app, export an STL, then slice it for your printer.' });
+});
+
+// 2D part for a CNC mill (like the Carvera Air in the Concept Bytes Short):
+// an SVG import file for Makera CAM. Vector only: no toolpaths, no machine.
+app.post('/api/maker/svg', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const body = req.body || {};
+  const project = maker.projects.find((p) => p.id === String(body.id || ''));
+  if (!project) return res.status(404).json(fail('not_found', 'I cannot find that project, sir. Start a project first.', 'Unknown project id.'));
+  const prompt = makerText(body.prompt, 300);
+  if (prompt.length < 2) return res.status(400).json(fail('bad_request', 'Tell me which part to design for the CNC, sir.', 'Body needs "prompt".'));
+  if (!brainReady()) return res.status(503).json(fail('brain_not_set', 'My reasoning engine is not connected, sir, so I cannot write the SVG yet.', 'No brain provider configured.'));
+  const ask = 'Project: ' + project.name + '. ' + (project.brief ? 'Brief: ' + project.brief + '. ' : '') + 'Design this flat part for a desktop CNC mill: ' + prompt + (project.parts.length ? ' Parts on hand for this project: ' + project.parts.map((p) => p.name + ' x' + p.qty).join(', ') + '.' : '') + ' Reply in the language of the user, but keep SVG syntax and the NAME:/NOTE:/CODE: labels in English.';
+  const text = await brainText(MAKER_SVG_RULES, ask, 3200, 55000);
+  const art = parseSvgReply(text, prompt);
+  if (!art) return res.status(502).json(fail('svg_failed', 'I could not write a clean SVG just now, sir. Try again with a simpler shape.', 'Empty or unsafe SVG answer from the brain.'));
+  const item = { id: makerId(), kind: 'svg', name: art.name, note: art.note, code: art.code, createdAt: Date.now() };
+  project.cad.push(item);
+  if (project.cad.length > MAKER_MAX_CAD) project.cad.splice(0, project.cad.length - MAKER_MAX_CAD);
+  project.updatedAt = Date.now();
+  saveMaker();
+  return res.json({ ok: true, cad: item, project, projects: maker.projects, inventory: maker.inventory, canMachine: false, note: 'Vector art only: Boris cannot make toolpaths or drive a CNC. Import the SVG in Makera CAM (or your CAM program), set the stock and tool, check the toolpath, then send the G-code to the machine.' });
 });
 
 // ---------------------------------------------------------------------------
