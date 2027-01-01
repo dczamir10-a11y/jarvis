@@ -89,6 +89,20 @@
   const openCameraBtn = $('#open-camera');
   const camFile = $('#cam-file');
   const camPickBtn = $('#cam-pick');
+  const panelClip = $('#panel-clip');
+  const clipUrlEl = $('#clip-url');
+  const clipFileEl = $('#clip-file');
+  const clipPickBtn = $('#clip-pick');
+  const clipFileName = $('#clip-file-name');
+  const clipStartEl = $('#clip-start');
+  const clipLenEl = $('#clip-len');
+  const clipRunBtn = $('#clip-run');
+  const clipSaveEl = $('#clip-save');
+  const clipMsgEl = $('#clip-msg');
+  const clipVideoEl = $('#clip-video');
+  let clipFile = null;
+  let clipObjectUrl = '';
+  let clipBusyClient = false;
   const chatReplyBox = $('#chat-reply');
   const chatReplyText = $('#chat-reply-text');
   const chatReplyCopy = $('#chat-reply-copy');
@@ -2348,6 +2362,7 @@
       if (intent.kind === 'fullscreen') { handleFullscreenIntent(intent, turn, text); return; }
       if (intent.kind === 'contract') { handleContractIntent(intent, text); return; }
       if (intent.kind === 'camera') { handleCameraIntent(intent, text); return; }
+      if (intent.kind === 'clip') { handleClipIntent(intent, text); return; }
       if (intent.kind === 'snapchat-reply') { handleSnapchatReplyIntent(text); return; }
       const reply = intent.reply;
       pushMsg('assistant', reply);
@@ -3970,7 +3985,7 @@
   }
 
   function parseLocalIntent(text) {
-    return parseDeck(text) || parseHud(text) || parseFullscreen(text) || parseLock(text) || parseBriefing(text) || parseCommitments(text) || parseContract(text) || parseSnapchat(text) || parseProjection(text) || parseAr(text) || parseCamera(text) || parseReminder(text) || parseTimer(text) || parseMusic(text) || parseDesign(text) || parseMakeApp(text) || parseHolo(text) || parseHelpAnswer(text) || parseDesktop(text) || parseOpenSite(text) || parseCallPhone(text) || parseQuickAnswer(text) || null;
+    return parseDeck(text) || parseHud(text) || parseFullscreen(text) || parseLock(text) || parseBriefing(text) || parseCommitments(text) || parseContract(text) || parseSnapchat(text) || parseProjection(text) || parseAr(text) || parseCamera(text) || parseClip(text) || parseReminder(text) || parseTimer(text) || parseMusic(text) || parseDesign(text) || parseMakeApp(text) || parseHolo(text) || parseHelpAnswer(text) || parseDesktop(text) || parseOpenSite(text) || parseCallPhone(text) || parseQuickAnswer(text) || null;
   }
 
   // Snapchat reply from a screenshot: "reply to my snapchat message".
@@ -4008,6 +4023,41 @@
     if (norm.length > 100) return null;
     if (parseCameraQuestion(norm)) return { kind: 'camera', action: 'ask', question: norm };
     return null;
+  }
+
+  // Clip maker: "make a clip", "clip this video", "make a 30 second clip from <link> from 0:30".
+  function clipSecondsLabel(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+  function parseClipTime(str) {
+    const s = String(str || '').trim().toLowerCase().replace(/^about\s+/, '');
+    let m = s.match(/^(\d+):([0-5]?\d)$/);
+    if (m) return Number(m[1]) * 60 + Number(m[2]);
+    m = s.match(/^(\d+)\s*(?:m|min|mins|minutes?)\s*(?:(\d+)\s*(?:s|sec|secs|seconds?)?)?$/);
+    if (m) return Number(m[1]) * 60 + Number(m[2] || 0);
+    m = s.match(/^(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?$/);
+    if (m) return Number(m[1]);
+    return NaN;
+  }
+  function parseClip(text) {
+    let norm = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/[.?!]+$/g, '').trim();
+    norm = norm.replace(/^(?:(?:hey|ok|okay)[\s,]+)?(?:(?:jarvis|boris)[\s,]+)?(?:please\s+)?/, '').replace(/[\s,]+please$/, '').trim();
+    if (!norm || norm.length > 400) return null;
+    if (!/^(?:clip\b|(?:make|cut|create|do|get|grab)\s+(?:me\s+)?(?:(?:a|an|one|short|\d+|second|seconds|sec|secs|minute|minutes|min|mins)\s+)*clips?\b)/.test(norm)) return null;
+    const at = norm.search(/\bclips?\b/);
+    let rest = at >= 0 ? norm.slice(at).replace(/^clips?\b\s*/, '') : '';
+    rest = rest.replace(/^(?:(?:it|that|this|me|for me|the video|that video|this video)\b\s*)+/, '').trim();
+    const out = { kind: 'clip', action: 'open', url: '', start: null, length: null };
+    const lm = norm.match(/\b(\d+)\s*(?:second|seconds|sec|secs|minute|minutes|min|mins)\b/);
+    if (lm) { const v = parseClipTime(lm[0]); if (Number.isFinite(v)) out.length = v; }
+    const um = rest.match(/https?:\/\/\S+/);
+    if (um) { out.url = um[0]; rest = rest.replace(um[0], ' '); }
+    const st = rest.match(/\b(?:from|starting(?:\s+at)?|start(?:ing)?(?:\s+at)?|at)\s+((?:\d+:)?\d+(?::\d+)?(?:\s*(?:seconds?|secs?|minutes?|mins?))?)/);
+    if (st) { const v = parseClipTime(st[1]); if (Number.isFinite(v)) out.start = v; }
+    const ln = rest.match(/\b(?:for|lasting)\s+((?:\d+:)?\d+(?::\d+)?(?:\s*(?:seconds?|secs?|minutes?|mins?))?)/);
+    if (ln) { const v = parseClipTime(ln[1]); if (Number.isFinite(v)) out.length = v; }
+    return out;
   }
 
   // Questions the camera can answer. Each pattern needs a camera-like word
@@ -5442,6 +5492,92 @@
     localSay(turn, said, url ? 'Photo taken' + addr() + '. Press “Save photo” in the camera panel to keep it on your device.' : (camMsgEl && camMsgEl.textContent) || ('I could not take a photo' + addr() + '.'));
   }
 
+  // Clip maker panel: cut a short clip from a direct video link or a file.
+  async function refreshClipPanel() {
+    if (!clipMsgEl) return;
+    try {
+      const r = await fetch('/api/clip/status');
+      const d = await r.json();
+      if (d && d.ready === false) clipMsgEl.textContent = 'The clip tool is not ready on this server yet. It needs the free ffmpeg program.';
+    } catch { /* ignore */ }
+  }
+
+  function handleClipIntent(intent, said) {
+    const turn = activeTurn;
+    if (openPanelName !== 'clip') openPanel('clip');
+    if (intent.url && clipUrlEl) {
+      clipUrlEl.value = intent.url;
+      clipFile = null;
+      if (clipFileEl) clipFileEl.value = '';
+      if (clipFileName) clipFileName.textContent = '';
+    }
+    if (Number.isFinite(intent.start) && clipStartEl) clipStartEl.value = clipSecondsLabel(intent.start);
+    if (Number.isFinite(intent.length) && clipLenEl) clipLenEl.value = String(Math.max(1, Math.min(90, Math.round(intent.length))));
+    if (clipMsgEl) clipMsgEl.textContent = '';
+    if (intent.url && /(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/i.test(intent.url)) {
+      if (clipMsgEl) clipMsgEl.textContent = 'YouTube links cannot be downloaded by the server, sir. Paste a direct video link or choose a video file.';
+      localSay(turn, said, 'I cannot download from YouTube on the server' + addr() + '. Paste a direct video link, or choose a video file in the clip maker.');
+      return;
+    }
+    if (intent.url) {
+      localSay(turn, said, 'The clip maker is open with that link' + addr() + '. Check the start time and length, then press “Make clip”.');
+      return;
+    }
+    if (MUSIC.videoId && MUSIC.source !== 'spotify') {
+      localSay(turn, said, 'That video plays from YouTube, so I cannot cut it on the server' + addr() + '. Paste a direct video link, or choose a video file in the clip maker.');
+      return;
+    }
+    localSay(turn, said, 'The clip maker is open' + addr() + '. Paste a direct video link or choose a video file, set the start and length, then press “Make clip”.');
+  }
+
+  async function makeClip() {
+    if (!clipRunBtn || clipBusyClient) return;
+    const url = clipUrlEl ? clipUrlEl.value.trim() : '';
+    const start = parseClipTime(clipStartEl ? clipStartEl.value : '0');
+    const length = Number(String(clipLenEl ? clipLenEl.value : '30').trim());
+    const say = (t) => { if (clipMsgEl) clipMsgEl.textContent = t; };
+    if (!clipFile && !/^https?:\/\//i.test(url)) { say('Paste a full video link that starts with http (or choose a video file), sir.'); return; }
+    if (!Number.isFinite(length) || length < 1 || length > 90) { say('The clip length must be from 1 to 90 seconds, sir.'); return; }
+    if (!Number.isFinite(start) || start < 0) { say('That start time is not right, sir. Use minutes:seconds like 0:30, or a number of seconds.'); return; }
+    clipBusyClient = true;
+    clipRunBtn.disabled = true;
+    const oldText = clipRunBtn.textContent;
+    clipRunBtn.textContent = 'Making clip…';
+    say(clipFile ? 'Sending the video file and cutting the clip…' : 'Downloading the video and cutting the clip… This can take a moment.');
+    if (clipVideoEl) clipVideoEl.hidden = true;
+    if (clipSaveEl) clipSaveEl.hidden = true;
+    try {
+      let resp;
+      if (clipFile) {
+        resp = await fetch(`/api/clip/upload?start=${encodeURIComponent(start)}&length=${encodeURIComponent(length)}`, {
+          method: 'POST', headers: { 'Content-Type': clipFile.type || 'application/octet-stream' }, body: clipFile
+        });
+      } else {
+        resp = await fetch('/api/clip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, start, length }) });
+      }
+      const type = resp.headers.get('content-type') || '';
+      if (!resp.ok || !type.includes('video/')) {
+        let msg = 'I could not make that clip, sir.';
+        if (resp.status === 413) msg = 'That video is too big for me, sir. Choose a video under 150 MB.';
+        else { try { const d = await resp.json(); if (d && d.error && d.error.message) msg = d.error.message; } catch { /* keep the plain message */ } }
+        say(msg);
+        return;
+      }
+      const blob = await resp.blob();
+      if (clipObjectUrl) { try { URL.revokeObjectURL(clipObjectUrl); } catch { /* ignore */ } }
+      clipObjectUrl = URL.createObjectURL(blob);
+      if (clipVideoEl) { clipVideoEl.src = clipObjectUrl; clipVideoEl.hidden = false; }
+      if (clipSaveEl) { clipSaveEl.href = clipObjectUrl; clipSaveEl.hidden = false; }
+      say(`Your clip is ready, sir. It is about ${Math.max(1, Math.round(blob.size / 1024))} KB. Press “Save clip” to keep it.`);
+    } catch (e) {
+      say('I could not reach the server to make the clip, sir. Check the connection and try again.');
+    } finally {
+      clipBusyClient = false;
+      clipRunBtn.disabled = false;
+      clipRunBtn.textContent = oldText;
+    }
+  }
+
   async function handleLockIntent(intent) {
     if (!(window.FaceId && FaceId.lockNow)) return;
     if (intent && intent.all && window.FaceId.lockAll) {
@@ -5455,7 +5591,7 @@
     localSay(activeTurn, 'lock jarvis', 'Locking now' + addr() + '.');
   }
 
-  const PANELS = { timers: panelTimers, history: panelHistory, settings: panelSettings, computer: panelComputer, tasks: panelTasks, scan: panelScan, camera: panelCamera };
+  const PANELS = { timers: panelTimers, history: panelHistory, settings: panelSettings, computer: panelComputer, tasks: panelTasks, scan: panelScan, camera: panelCamera, clip: panelClip };
   const PANEL_FOR_ICON = { computer: 'computer', calendar: 'timers', tasks: 'tasks', scan: 'scan', mail: 'history', gear: 'settings' };
   let openPanelName = null;
 
@@ -5466,6 +5602,7 @@
       el.setAttribute('aria-hidden', 'true');
     }
     clearTimeout(deskPollTimer);
+    if (clipVideoEl && !clipVideoEl.paused) { try { clipVideoEl.pause(); } catch { /* ignore */ } }
     stopCamera();
     const micTestWasRunning = Boolean(micTest.mode);
     stopMicTest();
@@ -6242,6 +6379,7 @@
     if (act === 'music') { handleUserText('play relaxing music', { viaVoice: false }); return; }
     if (act === 'tasks') { openPanel('tasks'); return; }
     if (act === 'camera') { openPanel('camera'); return; }
+    if (act === 'clip') { openPanel('clip'); return; }
     if (act === 'history') { openPanel('history'); return; }
     if (act === 'timers') { openPanel('timers'); return; }
     if (act === 'skills') { handleUserText('what skills do you know', { viaVoice: false }); return; }
@@ -6981,6 +7119,7 @@
     if (name === 'tasks') { renderPromiseCandidates(); renderTasks(); refreshTasks(); }
     if (name === 'scan') renderContractScan(lastContractScan);
     if (name === 'computer') loadDesktopStatus();
+    if (name === 'clip') refreshClipPanel();
   }
 
   function hasOpenPanel() {
@@ -7551,6 +7690,26 @@
     if (camAskBtn) camAskBtn.addEventListener('click', runCamAsk);
     if (camQuestion) camQuestion.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runCamAsk(); } });
     if (camPickBtn) camPickBtn.addEventListener('click', () => { pickScreenshot(); });
+    if (clipPickBtn) clipPickBtn.addEventListener('click', () => { if (clipFileEl) clipFileEl.click(); });
+    if (clipFileEl) clipFileEl.addEventListener('change', () => {
+      clipFile = (clipFileEl.files && clipFileEl.files[0]) || null;
+      if (clipFileName) clipFileName.textContent = clipFile ? `Chosen file: ${clipFile.name}` : '';
+      if (clipFile && clipUrlEl) clipUrlEl.value = '';
+      if (clipMsgEl) clipMsgEl.textContent = '';
+    });
+    if (clipUrlEl) {
+      clipUrlEl.addEventListener('input', () => {
+        if (clipUrlEl.value.trim() && clipFile) {
+          clipFile = null;
+          if (clipFileEl) clipFileEl.value = '';
+          if (clipFileName) clipFileName.textContent = '';
+        }
+      });
+      clipUrlEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); makeClip(); } });
+    }
+    if (clipStartEl) clipStartEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); makeClip(); } });
+    if (clipLenEl) clipLenEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); makeClip(); } });
+    if (clipRunBtn) clipRunBtn.addEventListener('click', () => { makeClip(); });
     if (camFile) camFile.addEventListener('change', () => {
       const file = camFile.files && camFile.files[0];
       if (file) takeScreenshotFile(file);

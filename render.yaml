@@ -9,7 +9,7 @@ services:
     name: jarvis
     runtime: node
     plan: free
-    buildCommand: npm ci --omit=dev
+    buildCommand: npm ci --omit=dev && bash scripts/fetch-ffmpeg.sh
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:

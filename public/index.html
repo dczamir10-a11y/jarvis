@@ -240,6 +240,27 @@
         </div>
       </section>
 
+      <section id="panel-clip" class="panel" data-area="panel" data-label="Clip maker panel" aria-label="Clip maker" aria-hidden="true">
+        <h2>Clip maker <button class="panel-close" type="button" data-close-panel aria-label="Close clip maker">×</button></h2>
+        <div class="panel-body">
+          <p class="panel-hint">Boris cuts a short piece out of a video. Paste a <b>direct video link</b> (a link that plays the video file itself, for example one ending in .mp4 or .webm) or choose a video file from your device. Pick where the clip starts and how long it is, then press <b>Make clip</b>. The clip plays here and you can save it. YouTube links cannot be downloaded by the server.</p>
+          <label class="row" for="clip-url"><span>Video link</span><input id="clip-url" type="text" inputmode="url" maxlength="2000" placeholder="https://…/video.mp4" autocomplete="off" spellcheck="false"></label>
+          <input id="clip-file" type="file" accept="video/*" hidden aria-label="Choose a video file">
+          <div class="vl-actions">
+            <button id="clip-pick" type="button" class="link-btn">Choose a video file</button>
+            <span id="clip-file-name" class="panel-hint"></span>
+          </div>
+          <label class="row" for="clip-start"><span>Start (minutes:seconds)</span><input id="clip-start" type="text" inputmode="numeric" maxlength="8" value="0:00" autocomplete="off"></label>
+          <label class="row" for="clip-len"><span>Length (seconds, 1 to 90)</span><input id="clip-len" type="text" inputmode="numeric" maxlength="3" value="30" autocomplete="off"></label>
+          <div class="vl-actions">
+            <button id="clip-run" type="button" class="btn-primary">Make clip</button>
+            <a id="clip-save" class="btn-primary" download="boris-clip.mp4" hidden>Save clip</a>
+          </div>
+          <p class="panel-hint" id="clip-msg" role="status"></p>
+          <video id="clip-video" controls playsinline hidden aria-label="Your clip"></video>
+        </div>
+      </section>
+
       <section id="panel-settings" class="panel" data-area="panel" data-label="Settings panel" aria-label="Settings" aria-hidden="true">
         <h2>Settings <button class="panel-close" type="button" data-close-panel aria-label="Close settings">×</button></h2>
         <div class="panel-body">
@@ -495,6 +516,7 @@
           <button type="button" data-act="skills"><b>Skills</b><span>Teach Boris any skill</span></button>
           <button type="button" data-act="combat"><b>Combat mode</b><span>Red alert screen and sharp replies</span></button>
           <button type="button" data-act="music"><b>Music</b><span>Play a song on YouTube</span></button>
+          <button type="button" data-act="clip"><b>Clip</b><span>Cut a short piece from a video</span></button>
           <button type="button" data-act="timers"><b>Timers</b><span>Timers and reminders</span></button>
           <button type="button" data-act="history"><b>Transcript</b><span>The shared conversation</span></button>
           <button type="button" data-act="settings"><b>Settings</b><span>Address, locks, Google</span></button>

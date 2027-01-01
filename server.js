@@ -24,6 +24,8 @@ require('dotenv').config();
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
+const os = require('node:os');
+const { spawn, spawnSync } = require('node:child_process');
 const express = require('express');
 
 const app = express();
@@ -2731,6 +2733,196 @@ app.post('/api/contracts/scan', (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Clip maker ("make a clip from a video"): cuts a short MP4 out of a direct
+// video link or a video file from the device, using the free ffmpeg program.
+// The clip goes back in the reply and is not kept on the server.
+//   GET  /api/clip/status               -> { ready, maxSeconds }
+//   POST /api/clip { url, start, length } -> video/mp4 bytes
+//   POST /api/clip/upload?start=&length=  raw video bytes -> video/mp4 bytes
+// YouTube links cannot be downloaded by the server (YouTube blocks them).
+// ---------------------------------------------------------------------------
+const CLIP_MAX_SEC = 90;
+const CLIP_MAX_BYTES = 150 * 1024 * 1024;
+const CLIP_FETCH_MS = 90000;
+const CLIP_RUN_MS = 240000;
+const CLIP_TMP = path.join(os.tmpdir(), 'boris-clips');
+let clipBusy = false;
+let clipReadyCache = null;
+
+function ffmpegPath() {
+  const env = (process.env.FFMPEG_PATH || '').trim();
+  if (env && fs.existsSync(env)) return env;
+  const local = path.join(__dirname, 'vendor', 'ffmpeg');
+  if (fs.existsSync(local)) return local;
+  return 'ffmpeg';
+}
+function clipReady() {
+  if (clipReadyCache != null) return clipReadyCache;
+  try {
+    const r = spawnSync(ffmpegPath(), ['-version'], { timeout: 5000, stdio: 'ignore' });
+    clipReadyCache = r.status === 0;
+  } catch { clipReadyCache = false; }
+  return clipReadyCache;
+}
+// Only public web links. Local and private network addresses are blocked.
+function clipUrlProblem(raw) {
+  let u;
+  try { u = new URL(raw); } catch { return 'That does not look like a video link, sir.'; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'Only web links (http or https) work, sir.';
+  const h = u.hostname.toLowerCase();
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || h.includes(':') || h.startsWith('[')) {
+    return 'That link points inside the network, sir. Use a public video link.';
+  }
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(h)) {
+    const p = h.split('.').map(Number);
+    if (p.some((n) => n > 255)) return 'That does not look like a video link, sir.';
+    if (p[0] === 0 || p[0] === 10 || p[0] === 127 || p[0] >= 224 || (p[0] === 169 && p[1] === 254) || (p[0] === 192 && p[1] === 168) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31)) {
+      return 'That link points inside the network, sir. Use a public video link.';
+    }
+  }
+  return '';
+}
+async function clipDownload(url, dest) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), CLIP_FETCH_MS);
+  try {
+    const r = await fetch(url, { redirect: 'follow', signal: ac.signal, headers: { 'User-Agent': 'Mozilla/5.0 (BorisClip)' } });
+    if (!r.ok || !r.body) throw Object.assign(new Error('The link answered HTTP ' + r.status + '.'), { code: 'clip_bad_link' });
+    const len = Number(r.headers.get('content-length') || 0);
+    if (len > CLIP_MAX_BYTES) throw Object.assign(new Error('too big'), { code: 'clip_too_big' });
+    const out = fs.createWriteStream(dest);
+    const closed = new Promise((ok) => out.on('close', ok));
+    let total = 0;
+    try {
+      for await (const chunk of r.body) {
+        total += chunk.length;
+        if (total > CLIP_MAX_BYTES) throw Object.assign(new Error('too big'), { code: 'clip_too_big' });
+        if (!out.write(chunk)) await new Promise((ok) => out.once('drain', ok));
+      }
+    } finally { out.end(); await closed; }
+    if (!total) throw Object.assign(new Error('empty'), { code: 'clip_bad_link' });
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw Object.assign(new Error('The video took too long to download.'), { code: 'clip_too_slow' });
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+// Cut the piece with ffmpeg. It re-encodes at up to 720p so the clip starts
+// exactly at the chosen second and plays on phones and computers.
+function clipRun(input, output, start, length) {
+  return new Promise((resolve) => {
+    const args = ['-hide_banner', '-loglevel', 'error', '-ss', String(start), '-i', input, '-t', String(length),
+      '-vf', "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-y', output];
+    let err = '';
+    let done = false;
+    const finish = (r) => { if (done) return; done = true; clearTimeout(killer); resolve(r); };
+    let p;
+    try { p = spawn(ffmpegPath(), args, { stdio: ['ignore', 'ignore', 'pipe'] }); }
+    catch (e) { resolve({ ok: false, err: String((e && e.message) || e) }); return; }
+    const killer = setTimeout(() => {
+      try { p.kill('SIGKILL'); } catch { /* ignore */ }
+      finish({ ok: false, err: 'The clip took too long to make.' });
+    }, CLIP_RUN_MS);
+    p.stderr.on('data', (d) => { if (err.length < 3000) err += d.toString(); });
+    p.on('error', (e) => finish({ ok: false, err: String((e && e.message) || e) }));
+    p.on('close', (code) => finish({ ok: code === 0, err }));
+  });
+}
+function clipCleanup(...files) {
+  for (const f of files) { try { fs.unlinkSync(f); } catch { /* ignore */ } }
+}
+async function clipCut(input, start, length, res) {
+  fs.mkdirSync(CLIP_TMP, { recursive: true });
+  const id = crypto.randomBytes(8).toString('hex');
+  const out = path.join(CLIP_TMP, id + '.mp4');
+  try {
+    const r = await clipRun(input, out, start, length);
+    let size = 0;
+    try { size = fs.statSync(out).size; } catch { size = 0; }
+    if (!r.ok || size < 100) {
+      clipCleanup(out);
+      return res.status(422).json(fail('clip_failed', 'I could not read that video, sir. Check the link or the file, and try again.', (r.err || 'ffmpeg failed').slice(0, 400)));
+    }
+    res.status(200);
+    res.setHeader('Content-Type', 'video/mp4');
+    res.setHeader('Content-Length', String(size));
+    res.setHeader('Content-Disposition', 'inline; filename="boris-clip.mp4"');
+    res.setHeader('Cache-Control', 'no-store');
+    const rs = fs.createReadStream(out);
+    rs.on('error', () => { try { res.end(); } catch { /* ignore */ } });
+    res.on('close', () => clipCleanup(out));
+    rs.pipe(res);
+  } catch (e) {
+    clipCleanup(out);
+    if (!res.headersSent) return res.status(500).json(fail('clip_failed', 'I could not cut that clip, sir.', String((e && e.message) || e).slice(0, 300)));
+  }
+}
+
+app.get('/api/clip/status', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, ready: clipReady(), maxSeconds: CLIP_MAX_SEC });
+});
+
+app.post('/api/clip', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!clipReady()) return res.status(503).json(fail('clip_not_ready', 'I cannot cut clips yet, sir. The clip tool is not ready on this server.', 'ffmpeg was not found. Put the binary at vendor/ffmpeg or set FFMPEG_PATH.'));
+  const body = req.body || {};
+  const url = typeof body.url === 'string' ? body.url.trim() : '';
+  const start = Number(body.start), length = Number(body.length);
+  if (!url || url.length > 2000) return res.status(400).json(fail('clip_bad_url', 'Send me a video link with the request, sir.', 'url is missing.'));
+  if (/(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/i.test(url)) return res.status(422).json(fail('clip_youtube', 'I cannot download from YouTube on the server, sir. Send a direct video link or choose a video file from your device.', 'YouTube blocks server downloads.'));
+  const why = clipUrlProblem(url);
+  if (why) return res.status(400).json(fail('clip_bad_url', why, 'Blocked URL: ' + url.slice(0, 120)));
+  if (!Number.isFinite(length) || length < 1 || length > CLIP_MAX_SEC) return res.status(400).json(fail('clip_bad_length', `A clip must be from 1 to ${CLIP_MAX_SEC} seconds, sir.`, 'length=' + body.length));
+  if (!Number.isFinite(start) || start < 0 || start > 24 * 3600) return res.status(400).json(fail('clip_bad_start', 'That start time is not right, sir.', 'start=' + body.start));
+  if (clipBusy) return res.status(429).json(fail('clip_busy', 'I am cutting another clip right now, sir. Try again in a moment.', 'One clip at a time.'));
+  clipBusy = true;
+  fs.mkdirSync(CLIP_TMP, { recursive: true });
+  const src = path.join(CLIP_TMP, crypto.randomBytes(8).toString('hex') + '.src');
+  try {
+    await clipDownload(url, src);
+  } catch (e) {
+    clipCleanup(src); clipBusy = false;
+    const code = e && e.code;
+    if (code === 'clip_too_big') return res.status(413).json(fail('clip_too_big', 'That video is too big for me to fetch, sir. Try a shorter video, or choose a smaller video file.', 'Remote file is over 150 MB.'));
+    if (code === 'clip_too_slow') return res.status(504).json(fail('clip_too_slow', 'That video took too long to download, sir. Try again, or choose a video file from your device.', String(e.message)));
+    return res.status(422).json(fail('clip_bad_link', 'I could not download that video link, sir. Check the link, or choose a video file from your device.', String((e && e.message) || e).slice(0, 300)));
+  }
+  try {
+    await clipCut(src, start, length, res);
+  } catch (e) {
+    if (!res.headersSent) res.status(500).json(fail('clip_failed', 'I could not cut that clip, sir.', String((e && e.message) || e).slice(0, 300)));
+  } finally {
+    clipCleanup(src);
+    clipBusy = false;
+  }
+});
+
+app.post('/api/clip/upload', express.raw({ type: () => true, limit: CLIP_MAX_BYTES }), async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!clipReady()) return res.status(503).json(fail('clip_not_ready', 'I cannot cut clips yet, sir. The clip tool is not ready on this server.', 'ffmpeg was not found. Put the binary at vendor/ffmpeg or set FFMPEG_PATH.'));
+  const start = Number(req.query.start), length = Number(req.query.length);
+  if (!Number.isFinite(length) || length < 1 || length > CLIP_MAX_SEC) return res.status(400).json(fail('clip_bad_length', `A clip must be from 1 to ${CLIP_MAX_SEC} seconds, sir.`, 'length=' + req.query.length));
+  if (!Number.isFinite(start) || start < 0 || start > 24 * 3600) return res.status(400).json(fail('clip_bad_start', 'That start time is not right, sir.', 'start=' + req.query.start));
+  const buf = Buffer.isBuffer(req.body) ? req.body : null;
+  if (!buf || buf.length < 256) return res.status(400).json(fail('clip_no_file', 'I did not get a video file, sir. Choose a video file again.', 'Empty upload.'));
+  if (clipBusy) return res.status(429).json(fail('clip_busy', 'I am cutting another clip right now, sir. Try again in a moment.', 'One clip at a time.'));
+  clipBusy = true;
+  fs.mkdirSync(CLIP_TMP, { recursive: true });
+  const src = path.join(CLIP_TMP, crypto.randomBytes(8).toString('hex') + '.src');
+  try {
+    fs.writeFileSync(src, buf);
+    await clipCut(src, start, length, res);
+  } catch (e) {
+    if (!res.headersSent) res.status(500).json(fail('clip_failed', 'I could not cut that clip, sir.', String((e && e.message) || e).slice(0, 300)));
+  } finally {
+    clipCleanup(src);
+    clipBusy = false;
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Vision ("what do you see"): the camera panel takes a picture and this route
 // asks a vision model to describe it, or to answer the user's question about
 // it ("read the text on this page", "what is the price on this label"), in a
@@ -4719,6 +4911,7 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`  Brain               : ${brainReady() ? 'configured' : 'MISSING APINEX_API_KEY and GROQ_API_KEY'}  (${brainModel()} via ${apinexReady() ? 'APInex' : 'Groq'}${apinexReady() && groqReady() ? ', spare: ' + GROQ_CHAT_MODEL : ''})`);
   console.log(`  Fish Audio voice    : ${fishReady() ? 'configured' : 'MISSING FISH_AUDIO_API_KEY / FISH_VOICE_ID'}  (model: ${FISH_TTS_MODEL})`);
   console.log(`  Spotify music       : ${spotifyReady() ? 'configured' : 'not set (optional; "on Spotify" plays on YouTube instead)'}`);
+  console.log(`  Clip maker          : ${clipReady() ? 'ready (ffmpeg)' : 'not ready (ffmpeg was not found)'}`);
   console.log(`  Briefing sources    : Google ${googleReady() ? (googleTokens.refreshToken ? 'connected' : 'ready to connect in Settings') : 'not set'}, GitHub ${githubReady() ? 'ready (' + GITHUB_REPOS.length + ' repos)' : 'not set'}`);
   console.log(`  Commitment tracker  : ${tasks.filter((t) => t.status === 'open').length} open task(s) saved`);
   console.log(`  Twilio calls        : ${phoneReady() ? 'configured (two-way talk in Boris voice)' : 'not set (needed for two-way calls)'}  (${TWILIO_FROM || 'no number'})`);
