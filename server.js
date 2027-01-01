@@ -3179,13 +3179,15 @@ function loadMaker() {
     if (!parsed || typeof parsed !== 'object') return { projects: [], inventory: [] };
     return {
       projects: (Array.isArray(parsed.projects) ? parsed.projects : []).map(makerCleanProject).filter(Boolean).slice(-MAKER_MAX_PROJECTS),
-      inventory: makerCleanInv(parsed.inventory)
+      inventory: makerCleanInv(parsed.inventory),
+      updatedAt: Number(parsed.updatedAt) || 0
     };
   } catch {
     return { projects: [], inventory: [] };
   }
 }
 function saveMaker() {
+  maker.updatedAt = Date.now();
   try {
     fs.mkdirSync(path.dirname(MAKER_FILE), { recursive: true });
     fs.writeFileSync(MAKER_FILE, JSON.stringify(maker, null, 2));
@@ -5223,6 +5225,11 @@ async function restoreVoiceLockFromRepo() {
   if (await restoreStateFromRepo('voice-lock.json', VOICE_LOCK_FILE, 'Voice lock')) voiceLock = loadVoiceLock();
 }
 
+// The Maker workspace (projects, parts box, CAD parts) also survives a restart or deploy.
+async function restoreMakerFromRepo() {
+  if (await restoreStateFromRepo('maker.json', MAKER_FILE, 'Maker workspace')) maker = loadMaker();
+}
+
 function voiceLockOn() {
   if (!voiceLock.pinHash) return false;
   return Object.values(voiceLock.templates).some((list) => list.length > 0);
@@ -5425,7 +5432,7 @@ app.use((err, req, res, next) => {
 // ---------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------
-Promise.all([restoreFaceidFromRepo(), restoreVoiceLockFromRepo(), restoreAppsFromRepo()]).catch(() => {}).finally(() => {
+Promise.all([restoreFaceidFromRepo(), restoreVoiceLockFromRepo(), restoreAppsFromRepo(), restoreMakerFromRepo()]).catch(() => {}).finally(() => {
 app.listen(PORT, '0.0.0.0', () => {
   console.log('');
   console.log(`BORIS is running:  http://localhost:${PORT}`);
