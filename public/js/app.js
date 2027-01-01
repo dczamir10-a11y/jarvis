@@ -6298,10 +6298,23 @@
       if ((m = norm.match(/^(?:cnc|svg)\s+(?:design\s+|draw\s+|file\s+(?:of|for)\s+)?(.+)$/))) return { kind: 'maker', action: 'cnc', prompt: m[1].trim() };
     }
     if ((m = norm.match(/^(?:design|cad|draw|make|create)\s+(?:me\s+)?(?:a\s+|an\s+)?svg\s+(?:of\s+|for\s+)?(.+)$/))) return { kind: 'maker', action: 'cnc', prompt: m[1].trim() };
-    if ((m = norm.match(/^(?:design|cad|model)\s+(.+)$/))) {
+    if ((m = norm.match(/^(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:design|cad|model)\s+(?:me\s+)?(.+)$/))) {
       if (/^(?:a\s+|an\s+)?(?:new\s+)?(?:suit|weapon|armou?r|exosuit)\b/.test(m[1])) return null;
-      const prompt = m[1].replace(/^(?:me\s+)?(?:a|an|the)\s+/, '').trim();
+      const prompt = m[1].replace(/^(?:a|an|the)\s+/, '').trim();
       if (prompt.length >= 2) return { kind: 'maker', action: 'cad', prompt };
+    }
+    // "make me a spiderman web shooter", "build me a wrist mount": build things,
+    // not apps or games. Make, create and build are only taken when the thing is
+    // clearly a physical part or prop.
+    const MAKER_THING_RE = /\b(?:web[-\s]?shooter|wrist|3d|printable|holder|mount|housing|bracket|case|stand|adapter|prop|toy|gadget|robot|drone|model|part|helmet|mask|armou?r|shield|gauntlet|emblem|badge|keychain|hook|clip|clamp|enclosure)\b/;
+    const NOT_MAKER_RE = /\b(?:app|game|website|site|page|song|music|story|poem|joke|video|clip|picture|image|drawing|screenshot|plan|list)\b/;
+    if ((m = norm.match(/^(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:make|build|create|3d[-\s]?print)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?(.+)$/)) && MAKER_THING_RE.test(m[1]) && (!NOT_MAKER_RE.test(m[1]) || /web[-\s]?shooter|3d[-\s]?print|printable/.test(m[1]))) {
+      const thing = m[1].trim();
+      if (thing.length >= 2) return { kind: 'maker', action: 'cad', prompt: thing };
+    }
+    if ((m = norm.match(/^(?:i\s+(?:want|need|would\s+like)\s+to|help\s+me|let'?s)\s+(?:build|make|design|create)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?(.+)$/)) && MAKER_THING_RE.test(m[1]) && !NOT_MAKER_RE.test(m[1])) {
+      const idea = m[1].trim();
+      if (idea.length >= 2) return { kind: 'maker', action: 'new', idea };
     }
     if ((m = norm.match(/^(?:make|draw|create)\s+(?:me\s+)?(?:a|an)\s+(?:3d\s+)?(?:printable\s+)?part(?:\s+(?:for|called|that|to\s+\w+))?\s*(.*)$/))) {
       return { kind: 'maker', action: 'cad', prompt: (m[1] || norm.replace(/^(?:make|draw|create)\s+(?:me\s+)?(?:a|an)\s+/, '')).trim() };
@@ -6360,6 +6373,15 @@
     setState('thinking');
     showAssistant('…', { placeholder: true });
     let res = { ok: false, message: 'I did not catch that, sir.' };
+    // "design me a spiderman web shooter" with no project yet: start one first.
+    if ((intent.action === 'cad' || intent.action === 'cnc') && !MK.projects.length) {
+      await refreshMakerPanel();
+      if (turn !== activeTurn) return;
+      if (!MK.projects.length) {
+        const made = await makerNewProject(intent.prompt, null);
+        if (!made.ok || turn !== activeTurn) { if (turn === activeTurn) localSay(turn, said, made.message); return; }
+      }
+    }
     if (intent.action === 'new') res = await makerNewProject(intent.idea, intent.name);
     else if (intent.action === 'plan') res = await makerUpdatePlan(null, intent.message);
     else if (intent.action === 'cad') res = await makerDesignCad(null, intent.prompt);

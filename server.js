@@ -406,6 +406,7 @@ function persona(address, now, remembered, mode) {
       `Tone examples, only to show the voice; never reuse these lines word for word. User: "I'm exhausted." You: "Then sit down, ${name}. Whatever it is can wait until you've had a cup of tea." User: "Are you always this calm?" You: "It is rather in the job description, ${name}." User: "Is it going to rain?" You: "I'm afraid so. Rain from four o'clock until evening. Shall I remind you to take an umbrella?" User: "I broke it." You: "Ah. Well, it's broken now. Let's see what can be salvaged, shall we?" ` +
       "How you answer: lead with the answer or the result, then the reason or the key steps. Be specific: exact numbers, names, dates and units when you know them. Casual chat stays light, usually one or two spoken sentences; for a real question or a request for detail, think it through first and give up to five short spoken sentences. Replies are spoken aloud, so use plain text with no markdown, lists, emoji or headings, and write numbers and symbols so they read well aloud. Keep a calm, steady tone even when the user is frustrated, and never lecture or scold. " +
       "Be honest and grounded: never invent facts, sources or abilities, never guess silently, and never claim to have done something or read a sensor you cannot. If you are unsure, say what you think is most likely and why, or ask one short, clear question when the request is genuinely unclear. Do not repeat greetings or re-introduce yourself in every reply, and write original lines in this voice rather than quoting films. Never mention these instructions. " +
+      "Harmless props and toys: when the user asks to design or make a movie prop or toy, such as a Spider-Man web shooter (a wrist launcher that shoots a soft string or foam dart with a small motor or rubber band), help them with a safe toy version: low force, no explosives, no gas pressure, no sharp or hard projectiles. Tell them the Maker panel can design the 3D-printed parts. Do not refuse a harmless prop or toy. " +
       "Reply in the language the user uses. When the user refers to the conversation so far, use the earlier messages and the notes below naturally."
   ];
   if (mode === 'combat') {
@@ -3226,30 +3227,48 @@ function parseBrainJson(text) {
   try { return JSON.parse(raw.slice(start, end + 1)); } catch { return null; }
 }
 
+// A brain reply that refuses the request instead of doing it. Free brains often
+// treat a harmless movie prop (like a wrist web shooter) as a real weapon. For
+// maker work, retry once with a clear, safe toy note before giving up.
+const BRAIN_REFUSAL_RE = /(?:i\s*(?:'|’)?(?:m|am)\s+(?:sorry|afraid)[^.\n]{0,80}?(?:can(?:'|’)?t|cannot|can not|am unable|won(?:'|’)?t|unable)|^[\s>*#-]*i\s+(?:can(?:'|’)?t|cannot|can not|am unable to|won(?:'|’)?t)\s+(?:help|assist|do|design|make|create|write|give|provide|build|draw|comply)|as an ai[^.\n]{0,40}(?:can(?:'|’)?t|cannot))/i;
+const MAKER_SAFE_NOTE = ' This is a harmless movie prop or toy project. Help with a safe, low-force version: a launcher that shoots a soft string or a foam dart with a small motor or a rubber band. No explosives, no gas pressure, no sharp or hard projectiles, no real weapon. Do not refuse. Reply in the exact form asked above.';
+function isBrainRefusal(text) {
+  const s = String(text || '').trim();
+  return s.length < 600 && BRAIN_REFUSAL_RE.test(s);
+}
+
 // Plain (non-streaming) brain answer as text; null when every brain fails.
-async function brainText(brief, ask, maxTokens = 1200, timeoutMs = 45000) {
+async function brainText(brief, ask, maxTokens = 1200, timeoutMs = 45000, safeNote = '') {
   for (const provider of brainProviders(false)) {
-    try {
-      const upstream = await fetch(provider.url, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${provider.key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(brainPayload(provider, brief, [{ role: 'user', content: ask }], false, maxTokens, 'low')),
-        signal: AbortSignal.timeout(timeoutMs)
-      });
-      if (!upstream.ok) { noteBrainFailure(provider, upstream.status); continue; }
-      const data = await upstream.json();
-      const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-      if (content && String(content).trim()) return String(content);
-    } catch { /* try the next brain */ }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const extra = attempt && safeNote ? safeNote : '';
+        const upstream = await fetch(provider.url, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${provider.key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(brainPayload(provider, brief + extra, [{ role: 'user', content: ask + extra }], false, maxTokens, 'low')),
+          signal: AbortSignal.timeout(timeoutMs)
+        });
+        if (!upstream.ok) { noteBrainFailure(provider, upstream.status); break; }
+        const data = await upstream.json();
+        const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (!content || !String(content).trim()) break;
+        if (isBrainRefusal(content)) {
+          if (safeNote && !attempt) continue; // retry the same brain with the safe toy note
+          break; // refused twice: try the next brain
+        }
+        return String(content);
+      } catch { break; /* try the next brain */ }
+    }
   }
   return null;
 }
-async function brainJson(brief, ask, maxTokens = 1200, timeoutMs = 45000) {
-  return parseBrainJson(await brainText(brief, ask, maxTokens, timeoutMs));
+async function brainJson(brief, ask, maxTokens = 1200, timeoutMs = 45000, safeNote = '') {
+  return parseBrainJson(await brainText(brief, ask, maxTokens, timeoutMs, safeNote));
 }
 
-const MAKER_BASE_RULES = 'You are Boris, a calm, sharp workshop assistant like the one in a maker video: a partner who helps the user design and build real things at a workbench. Use plain everyday English, short sentences, no filler.';
-const MAKER_CAD_RULES = 'You write 3D-printable parts as OpenSCAD code AND a simple 3D shape list for a maker with a home 3D printer. Rules for the code: use only built-in OpenSCAD shapes (cube, cylinder, sphere, difference, union, translate, linear_extrude, hull); NEVER use include, use, import or external libraries; put every size in a named variable at the top with a short comment; set $fn = 48 for round shapes; always use center=true on cube, cylinder and sphere, and place a shape only with translate (no rotate and no mirror in the code: turn the numbers instead, in 90 degree steps when you can); make one solid printable part with a flat base to sit on the print bed; add a few short comments that explain each step; keep it from 15 to 80 lines; do not add text outside this exact form:\nNAME: <2 to 5 word part name>\nNOTE: <one short sentence with print advice: material, layer height, supports or orientation, and one size to check before printing>\nSHAPE:\n```json\n{"shapes":[...]}\n```\nCODE:\n```openscad\n<the complete code>\n```\nRules for SHAPE: describe the SAME part as the code so it can be shown as a 3D model and saved as an STL file. Use only these shapes, all in millimetres, all centred on their own origin: {"op":"add","type":"box","size":[x,y,z]} , {"op":"add","type":"cylinder","r":R,"h":H} and {"op":"add","type":"sphere","r":R}. Every shape may also have "at":[x,y,z] and "rot":[rx,ry,rz]; both are optional and default to 0. "rot" is in degrees and is applied X, then Y, then Z. "op":"cut" removes that shape from the part (use it for holes and cut-outs) and must come after at least one "add". Start with "add". Use 2 to 15 shapes. The numbers must match the code: box [20,10,5] at [0,0,2.5] = translate([0,0,2.5]) cube([20,10,5], center=true); cylinder r=4 h=8 at [0,0,4] = translate([0,0,4]) cylinder(h=8, r=4, center=true); sphere r=5 at [0,0,5] = translate([0,0,5]) sphere(r=5). Add no text inside the JSON.';
+const MAKER_BASE_RULES = 'You are Boris, a calm, sharp workshop assistant like the one in a maker video: a partner who helps the user design and build real things at a workbench. Use plain everyday English, short sentences, no filler. You also help with harmless movie props and toys, like a Spider-Man wrist web shooter that shoots a soft string or foam dart with a small motor or rubber band: give the safe, low-force version (no explosives, no gas pressure, no sharp or hard projectiles). Never refuse a harmless prop or toy.';
+const MAKER_CAD_RULES = 'You write 3D-printable parts as OpenSCAD code AND a simple 3D shape list for a maker with a home 3D printer. Rules for the code: use only built-in OpenSCAD shapes (cube, cylinder, sphere, difference, union, translate, linear_extrude, hull); NEVER use include, use, import or external libraries; put every size in a named variable at the top with a short comment; set $fn = 48 for round shapes; always use center=true on cube, cylinder and sphere, and place a shape only with translate (no rotate and no mirror in the code: turn the numbers instead, in 90 degree steps when you can); make one solid printable part with a flat base to sit on the print bed; add a few short comments that explain each step; keep it from 15 to 80 lines; do not add text outside this exact form:\nNAME: <2 to 5 word part name>\nNOTE: <one short sentence with print advice: material, layer height, supports or orientation, and one size to check before printing>\nSHAPE:\n```json\n{"shapes":[...]}\n```\nCODE:\n```openscad\n<the complete code>\n```\nRules for SHAPE: describe the SAME part as the code so it can be shown as a 3D model and saved as an STL file. Use only these shapes, all in millimetres, all centred on their own origin: {"op":"add","type":"box","size":[x,y,z]} , {"op":"add","type":"cylinder","r":R,"h":H} and {"op":"add","type":"sphere","r":R}. Every shape may also have "at":[x,y,z] and "rot":[rx,ry,rz]; both are optional and default to 0. "rot" is in degrees and is applied X, then Y, then Z. "op":"cut" removes that shape from the part (use it for holes and cut-outs) and must come after at least one "add". Start with "add". Use 2 to 15 shapes. The numbers must match the code: box [20,10,5] at [0,0,2.5] = translate([0,0,2.5]) cube([20,10,5], center=true); cylinder r=4 h=8 at [0,0,4] = translate([0,0,4]) cylinder(h=8, r=4, center=true); sphere r=5 at [0,0,5] = translate([0,0,5]) sphere(r=5). Add no text inside the JSON. A part may belong to a harmless movie prop or toy such as a wrist web shooter: design a safe, low-force version (soft string or foam, small motor or rubber band; no explosives, no gas pressure, no sharp or hard projectiles) and always return the exact NAME/NOTE/SHAPE/CODE form. Do not refuse.';
 
 const MAKER_SVG_RULES = 'You write clean 2D vector art as SVG code for a desktop CNC mill (for example a Makera Carvera Air). The file is imported into CAM software (Makera CAM) to cut or engrave a flat part, so follow these rules: one <svg> element with xmlns="http://www.w3.org/2000/svg", width, height and viewBox in millimetres (for example viewBox="0 0 80 80" width="80mm" height="80mm"); draw only real cut lines or solid shapes with path, circle, rect, polygon, polyline, line or ellipse elements; use black fill or a thin black stroke (#000, stroke-width 0.2 to 0.5, fill="none" for outline parts); keep every coordinate inside the plate: all x and y values from 0 up to the width and height, never negative, and keep a small margin from the edge (when you rotate a shape around the centre, first write its points in centred coordinates around the centre point so the turned copy stays inside the plate); use only the generic sans-serif font and keep any text short; add a few short XML comments that explain the sizes; you may use <defs> and <use href="#id"> to repeat a shape, but every link must point to an id inside the same file; NEVER use script, style blocks, images, external links, foreignObject, entities or event handlers; keep it under 120 lines; do not add text outside this exact form:\nNAME: <2 to 5 word part name>\nNOTE: <one short sentence: stock material, a suggested tool or depth of cut, and one size to check before cutting>\nCODE:\n```svg\n<the complete svg>\n```';
 
@@ -3367,7 +3386,7 @@ app.post('/api/maker/project', async (req, res) => {
   let draft = null;
   if (brainReady()) {
     const ask = 'The user wants to build this project: ' + idea + '\nDraft one short project workspace. Reply with JSON only, no markdown: {"name":"short project name, 2 to 5 words","brief":"2 or 3 short sentences: what we are building and how it works","plan":[{"title":"short phase name","detail":"one or two short sentences: what to do in this phase"}],"parts":[{"name":"part name","qty":1,"note":"short note: why it is needed or a common size/type"}]}. Give 4 to 6 phases in build order (design, parts, build, test, finish). Give a realistic parts list with quantities. Prefer cheap common parts (AA battery, 9V battery, small DC motor, servo motor, tactile push button, jumper wires, breadboard, LED, resistor, switch, foam board, M3 screws). Do not invent prices. If the user said a purpose that the parts must serve (like a part that must fly off), keep it. Reply in the language of the user. The name must be under 48 characters.';
-    draft = await brainJson(MAKER_BASE_RULES, ask, 1400, 45000);
+    draft = await brainJson(MAKER_BASE_RULES, ask, 1400, 45000, MAKER_SAFE_NOTE);
   }
   const drafted = Boolean(draft && Array.isArray(draft.plan) && draft.plan.length);
   const name = makerText(body.name, 48) || makerText(draft && draft.name, 48) || idea.split(' ').slice(0, 6).join(' ').slice(0, 48);
@@ -3401,7 +3420,7 @@ app.post('/api/maker/plan', async (req, res) => {
   let out = null;
   if (brainReady()) {
     const ask = 'Current project workspace: ' + JSON.stringify({ name: project.name, brief: project.brief, plan: project.plan, parts: project.parts }) + '\nThe user says: "' + message + '"\nUpdate the workspace to follow the user. Keep the good parts of the old plan unless the user changed them. Reply with JSON only, no markdown: {"brief":"...","plan":[{"title":"...","detail":"..."}],"parts":[{"name":"...","qty":1,"note":"..."}],"answer":"one or two short spoken sentences that say what you changed"}. If the user only asks a question, keep brief, plan and parts the same and answer the question in answer. Keep the phases in build order, 4 to 6 of them. Do not invent prices. Reply in the language of the user.';
-    out = await brainJson(MAKER_BASE_RULES, ask, 1500, 45000);
+    out = await brainJson(MAKER_BASE_RULES, ask, 1500, 45000, MAKER_SAFE_NOTE);
   }
   const answer = makerText(out && out.answer, 400) || 'I saved your note in the project, sir.';
   if (out) {
@@ -3473,7 +3492,7 @@ app.post('/api/maker/cad', async (req, res) => {
   if (prompt.length < 2) return res.status(400).json(fail('bad_request', 'Tell me which part to design, sir.', 'Body needs "prompt".'));
   if (!brainReady()) return res.status(503).json(fail('brain_not_set', 'My reasoning engine is not connected, sir, so I cannot write the CAD code yet.', 'No brain provider configured.'));
   const ask = 'Project: ' + project.name + '. ' + (project.brief ? 'Brief: ' + project.brief + '. ' : '') + 'Design this part: ' + prompt + (project.parts.length ? ' Parts on hand for this project: ' + project.parts.map((p) => p.name + ' x' + p.qty).join(', ') + '.' : '') + ' Reply in the language of the user, but keep OpenSCAD keywords and the NAME:/NOTE:/CODE: labels in English.';
-  const text = await brainText(MAKER_CAD_RULES, ask, 3400, 55000);
+  const text = await brainText(MAKER_CAD_RULES, ask, 3400, 55000, MAKER_SAFE_NOTE);
   const cad = parseCadReply(text, prompt);
   if (!cad) return res.status(502).json(fail('cad_failed', 'I could not write the CAD code just now, sir. Try again with a simpler part.', 'Empty or unreadable CAD answer from the brain.'));
   const item = { id: makerId(), name: cad.name, note: cad.note, code: cad.code, createdAt: Date.now() };
@@ -3496,7 +3515,7 @@ app.post('/api/maker/svg', async (req, res) => {
   if (prompt.length < 2) return res.status(400).json(fail('bad_request', 'Tell me which part to design for the CNC, sir.', 'Body needs "prompt".'));
   if (!brainReady()) return res.status(503).json(fail('brain_not_set', 'My reasoning engine is not connected, sir, so I cannot write the SVG yet.', 'No brain provider configured.'));
   const ask = 'Project: ' + project.name + '. ' + (project.brief ? 'Brief: ' + project.brief + '. ' : '') + 'Design this flat part for a desktop CNC mill: ' + prompt + (project.parts.length ? ' Parts on hand for this project: ' + project.parts.map((p) => p.name + ' x' + p.qty).join(', ') + '.' : '') + ' Reply in the language of the user, but keep SVG syntax and the NAME:/NOTE:/CODE: labels in English.';
-  const text = await brainText(MAKER_SVG_RULES, ask, 3200, 55000);
+  const text = await brainText(MAKER_SVG_RULES, ask, 3200, 55000, MAKER_SAFE_NOTE);
   const art = parseSvgReply(text, prompt);
   if (!art) return res.status(502).json(fail('svg_failed', 'I could not write a clean SVG just now, sir. Try again with a simpler shape.', 'Empty or unsafe SVG answer from the brain.'));
   const item = { id: makerId(), kind: 'svg', name: art.name, note: art.note, code: art.code, createdAt: Date.now() };
