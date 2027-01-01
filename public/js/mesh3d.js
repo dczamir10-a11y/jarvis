@@ -560,4 +560,6 @@
     stlBuffer: stlBuffer,
     stlBinary: stlBinary
   };
-})(typeof window !== 'undefined' ? window : this);
+  // Node (the server) can load this file too: require() gets the same object.
+  if (typeof module !== 'undefined' && module.exports) module.exports = global.BorisMesh3D;
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

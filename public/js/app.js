@@ -597,11 +597,42 @@
     gen: 0,
     clips: new Set(),
     fishBroken: false,
+    fishBrokenUntil: 0,
     fallbackSpeaking: false,
     pausedForTap: false,
     browserUtterance: null
   };
   let preferredVoice;
+
+  // Fish Audio is tried again after a short wait, so one bad clip never leaves
+  // Boris on the computer voice for the rest of the session.
+  function fishUsable() {
+    if (!out.fishBroken) return true;
+    if (out.fishBrokenUntil && Date.now() >= out.fishBrokenUntil) {
+      out.fishBroken = false;
+      out.fishBrokenUntil = 0;
+      return true;
+    }
+    return false;
+  }
+  function markFishBroken(ms) {
+    out.fishBroken = true;
+    out.fishBrokenUntil = Date.now() + (ms || 25000);
+  }
+
+  // Text spoken aloud: drop marks, links and code fences so the voice stays smooth.
+  function speechText(raw) {
+    return String(raw || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/https?:\/\/\S+/gi, ' ')
+      .replace(/[*_#>|~]+/g, ' ')
+      .replace(/^\s*[-\u2022]\s+/gm, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
 
   // Phones (iPhone, Android): play the voice straight from one audio element.
   // iPhone Safari stays silent when a Web Audio clip plays with the ring switch on
@@ -639,10 +670,10 @@
     } catch { try { delete el.dataset.primed; } catch { /* ignore */ } }
   }
 
-  // Fish Audio clips are quiet (about -29 dB average). Boost the voice by 4x (about
-  // +12 dB) so it is easy to hear on phone and computer. The computer adds a limiter;
+  // Fish Audio clips are quiet (about -29 dB average). Boost the voice by 4.5x (about
+  // +13 dB) so it is easy to hear on phone and computer. The computer adds a limiter;
   // phones boost the clip into a WAV file (boostedClip) at the same level.
-  const VOICE_BOOST = 4;
+  const VOICE_BOOST = 4.5;
   const outGain = () => (settings.muted ? 0 : clamp(Number(settings.volume), 0, 1) * VOICE_BOOST);
 
   function ensureAudio() {
@@ -721,7 +752,7 @@
 
   function enqueueSpeech(raw) {
     if (settings.muted) return;
-    let t = String(raw || '').replace(/\s+/g, ' ').trim();
+    let t = speechText(raw);
     if (!t) return;
     const pieces = [];
     while (t.length > 380) {
@@ -736,7 +767,7 @@
       const item = { text: piece, gen: out.gen, turn: activeTurn, cancelled: false, resolveStop: null, audio: null };
       out.queue.push(item);
       // Start loading the clip now, so the next sentence is ready before it is needed.
-      if (!out.fishBroken && !directClips) { try { makeClip(item); } catch { /* the browser voice takes over when it plays */ } }
+      if (fishUsable() && !directClips) { try { makeClip(item); } catch { /* the browser voice takes over when it plays */ } }
     }
     startQueue();
   }
@@ -798,7 +829,8 @@
     if (preferredVoice !== undefined) return preferredVoice;
     let voices = [];
     try { voices = window.speechSynthesis.getVoices() || []; } catch { voices = []; }
-    preferredVoice = voices.find((v) => /en[-_]GB/i.test(v.lang) && /(daniel|male|george|arthur|ryan|oliver)/i.test(v.name))
+    preferredVoice = voices.find((v) => /en[-_]GB/i.test(v.lang) && /(daniel|male|george|arthur|ryan|oliver|thomas|christopher|guy)/i.test(v.name))
+      || voices.find((v) => /^en/i.test(v.lang) && /(daniel|male|george|arthur|ryan|oliver|thomas|christopher|guy)/i.test(v.name))
       || voices.find((v) => /en[-_]GB/i.test(v.lang))
       || voices.find((v) => /^en/i.test(v.lang))
       || voices[0]
@@ -1013,7 +1045,7 @@
   }
 
   async function playPhoneClip(item) {
-    if (!out.fishBroken) {
+    if (fishUsable()) {
       const r = await phoneClip(item);
       if (item.gen !== out.gen) return;
       if (r.ok) return;
@@ -1025,8 +1057,8 @@
         setState('idle');
         return;
       }
-      out.fishBroken = true;
       const err = r.err || null;
+      markFishBroken(err && err.code === 'tts_not_configured' ? 300000 : 25000);
       if (err && err.code === 'tts_not_configured') showToast('Fish Audio keys are not set in .env yet. Using the browser voice instead.', 8000, 'info');
       else {
         note((err && err.technical) || r.technical || 'Voice request failed: could not play the Fish Audio clip.');
@@ -1037,48 +1069,127 @@
     await speakWithBrowser(item);
   }
 
+  // Second chance for the computer: download the whole clip and play it from a
+  // fresh audio element. Some browsers fail a streaming media element but play
+  // the same clip as a blob URL.
+  async function playClipBlob(item) {
+    const ctx = ensureAudio();
+    if (ctx.state === 'suspended') { try { await ctx.resume(); } catch { /* ignore */ } }
+    const ctrl = new AbortController();
+    let url = '';
+    let el = null;
+    let stopped = false;
+    let finishPlay = null;
+    item.resolveStop = () => {
+      stopped = true;
+      try { ctrl.abort(); } catch { /* ignore */ }
+      if (finishPlay) finishPlay('stop');
+      if (el) { try { el.pause(); } catch { /* ignore */ } }
+    };
+    try {
+      const res = await fetch('/api/tts?text=' + encodeURIComponent(item.text), { signal: ctrl.signal, headers: { 'ngrok-skip-browser-warning': '1' } });
+      if (!res.ok) { const err = await readError(res, 'Fish Audio is not available.'); return { ok: false, err }; }
+      const blob = await res.blob();
+      if (stopped || item.gen !== out.gen) return { ok: true };
+      if (!blob || blob.size < 200) return { ok: false, technical: 'Fish Audio returned an empty audio body.' };
+      url = URL.createObjectURL(blob);
+      el = new Audio();
+      el.preload = 'auto';
+      try { el.setAttribute('playsinline', ''); } catch { /* ignore */ }
+      el.src = url;
+      try {
+        const src = ctx.createMediaElementSource(el);
+        src.connect(out.gain);
+        item.el = el;
+        item.elSrc = src;
+        out.clips.add(el);
+      } catch { /* the element can still play without the graph */ }
+      out.fallbackSpeaking = false;
+      Overlay.setFallbackSpeaking(false);
+      markSpeaking(item);
+      const why = await new Promise((resolve) => {
+        let done = false;
+        const fin = (w) => {
+          if (done) return;
+          done = true;
+          el.onended = null;
+          el.onerror = null;
+          finishPlay = null;
+          resolve(w);
+        };
+        finishPlay = fin;
+        el.onended = () => fin('ended');
+        el.onerror = () => fin('error');
+        let p = null;
+        try { p = el.play(); } catch { fin('error'); return; }
+        if (p && typeof p.catch === 'function') p.catch((e) => fin(e && e.name === 'NotAllowedError' ? 'blocked' : 'error'));
+      });
+      if (why === 'blocked') return { ok: false, blocked: true };
+      if (why === 'error') return { ok: false, technical: 'The browser could not play the Fish Audio clip.' };
+      return { ok: true };
+    } catch (e) {
+      if (stopped || (e && e.name === 'AbortError')) return { ok: true };
+      return { ok: false, technical: 'Voice request failed: ' + ((e && e.message) || 'network error') };
+    } finally {
+      item.resolveStop = null;
+      if (item.el) dropClip(item);
+      if (url) { try { URL.revokeObjectURL(url); } catch { /* ignore */ } }
+      try { ctrl.abort(); } catch { /* ignore */ }
+    }
+  }
+
   async function playClip(item) {
     try {
       if (item.cancelled || item.gen !== out.gen) { dropClip(item); return; }
       if (directClips) { await playPhoneClip(item); return; }
-      if (!out.fishBroken) {
+      if (fishUsable()) {
         const el = item.el || makeClip(item);
         const ctx = ensureAudio();
         if (ctx.state === 'suspended') { try { await ctx.resume(); } catch { /* ignore */ } }
         out.fallbackSpeaking = false;
         Overlay.setFallbackSpeaking(false);
         markSpeaking(item);
-        const failed = await new Promise((resolve) => {
+        const why = await new Promise((resolve) => {
           let done = false;
-          const finish = (fail) => {
+          const finish = (w) => {
             if (done) return;
             done = true;
             el.onended = null;
             el.onerror = null;
             item.resolveStop = null;
-            if (!fail) { try { el.pause(); } catch { /* ignore */ } }
-            resolve(fail);
+            resolve(w);
           };
-          el.onended = () => finish(false);
-          el.onerror = () => finish(true);
-          item.resolveStop = () => { try { el.pause(); } catch { /* ignore */ } finish(false); };
+          el.onended = () => finish('ended');
+          el.onerror = () => finish('error');
+          item.resolveStop = () => { try { el.pause(); } catch { /* ignore */ } finish('stop'); };
           let p = null;
-          try { p = el.play(); } catch { finish(true); return; }
-          if (p && typeof p.catch === 'function') p.catch(() => finish(true));
+          try { p = el.play(); } catch { finish('error'); return; }
+          if (p && typeof p.catch === 'function') p.catch((e) => finish(e && e.name === 'NotAllowedError' ? 'blocked' : 'error'));
         });
         dropClip(item);
-        if (!failed) return;
+        if (why === 'blocked') {
+          // The browser wants a tap before it plays sound: keep the line for the next tap.
+          out.pausedForTap = true;
+          out.queue.unshift(item);
+          musicDuck(false);
+          setState('idle');
+          return;
+        }
+        if (why !== 'error') return;
         if (item.cancelled || item.gen !== out.gen) return;
-        // Fish Audio failed: explain once, then use the browser voice for this session.
-        out.fishBroken = true;
-        let err = null;
-        try {
-          const res = await fetch('/api/tts?text=' + encodeURIComponent(item.text), { headers: { 'ngrok-skip-browser-warning': '1' } });
-          if (!res.ok) err = await readError(res, 'Fish Audio is not available.');
-        } catch { /* network: no technical line */ }
-        if (item.gen !== out.gen) return;
-        if (err && err.code === 'tts_not_configured') showToast('Fish Audio keys are not set in .env yet. Using the browser voice instead.', 8000, 'info');
-        else { note((err && err.technical) || 'Voice request failed: could not play the Fish Audio clip.'); showToast('The Fish Audio voice is not available. Using the browser voice instead.', 6000, 'info'); }
+        const r = await playClipBlob(item);
+        if (item.cancelled || item.gen !== out.gen) return;
+        if (r.ok) return;
+        if (r.blocked) {
+          out.pausedForTap = true;
+          out.queue.unshift(item);
+          musicDuck(false);
+          setState('idle');
+          return;
+        }
+        markFishBroken(r.err && r.err.code === 'tts_not_configured' ? 300000 : 25000);
+        if (r.err && r.err.code === 'tts_not_configured') showToast('Fish Audio keys are not set in .env yet. Using the browser voice instead.', 8000, 'info');
+        else { note((r.err && r.err.technical) || r.technical || 'Voice request failed: could not play the Fish Audio clip.'); showToast('The Fish Audio voice is not available. Using the browser voice instead.', 6000, 'info'); }
         await speakWithBrowser(item);
         return;
       }
@@ -1087,7 +1198,7 @@
       if (item.cancelled || item.gen !== out.gen) return;
       dropClip(item);
       note('Voice playback failed: ' + ((err && err.message) || 'unknown error') + '. Using the browser voice.');
-      out.fishBroken = true;
+      markFishBroken(15000);
       await speakWithBrowser(item);
     }
   }
@@ -8608,6 +8719,8 @@
       }
       cancelHF();
       interruptAll();
+      out.fishBroken = false;
+      out.fishBrokenUntil = 0;
       setState('thinking');
       enqueueSpeech('Testing the voice' + addr() + '. Can you hear me?');
     });

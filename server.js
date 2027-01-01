@@ -27,6 +27,7 @@ const crypto = require('node:crypto');
 const os = require('node:os');
 const { spawn, spawnSync } = require('node:child_process');
 const express = require('express');
+const BorisMesh3D = require('./public/js/mesh3d.js');
 
 const app = express();
 app.disable('x-powered-by');
@@ -1437,7 +1438,8 @@ app.get('/api/tts', async (req, res) => {
         text,
         reference_id: FISH_VOICE_ID,
         format: 'mp3',
-        mp3_bitrate: 128
+        mp3_bitrate: 128,
+        normalize: true
       }),
       signal: controller.signal
     });
@@ -1510,7 +1512,8 @@ app.post('/api/tts', async (req, res) => {
         text,
         reference_id: FISH_VOICE_ID,
         format: 'mp3',
-        mp3_bitrate: 128
+        mp3_bitrate: 128,
+        normalize: true
       }),
       signal: controller.signal
     });
@@ -3425,7 +3428,7 @@ async function brainJson(brief, ask, maxTokens = 1200, timeoutMs = 45000, safeNo
 }
 
 const MAKER_BASE_RULES = 'You are Boris, a calm, sharp workshop assistant like the one in a maker video: a partner who helps the user design and build real things at a workbench. Use plain everyday English, short sentences, no filler. You also help with harmless movie props and toys, like a Spider-Man wrist web shooter that shoots a soft string or foam dart with a small motor or rubber band: give the safe, low-force version (no explosives, no gas pressure, no sharp or hard projectiles). Never refuse a harmless prop or toy.';
-const MAKER_CAD_RULES = 'You write 3D-printable parts as OpenSCAD code AND a simple 3D shape list for a maker with a home 3D printer. Rules for the code: use only built-in OpenSCAD shapes (cube, cylinder, sphere, difference, union, translate, linear_extrude, hull); NEVER use include, use, import or external libraries; put every size in a named variable at the top with a short comment; set $fn = 48 for round shapes; always use center=true on cube, cylinder and sphere, and place a shape only with translate (no rotate and no mirror in the code: turn the numbers instead, in 90 degree steps when you can); make one solid printable part with a flat base to sit on the print bed; add a few short comments that explain each step; keep it from 15 to 80 lines; do not add text outside this exact form:\nNAME: <2 to 5 word part name>\nNOTE: <one short sentence with print advice: material, layer height, supports or orientation, and one size to check before printing>\nSHAPE:\n```json\n{"shapes":[...]}\n```\nCODE:\n```openscad\n<the complete code>\n```\nRules for SHAPE: describe the SAME part as the code so it can be shown as a 3D model and saved as an STL file. Use only these shapes, all in millimetres, all centred on their own origin: {"op":"add","type":"box","size":[x,y,z]} , {"op":"add","type":"cylinder","r":R,"h":H} and {"op":"add","type":"sphere","r":R}. Every shape may also have "at":[x,y,z] and "rot":[rx,ry,rz]; both are optional and default to 0. "rot" is in degrees and is applied X, then Y, then Z. "op":"cut" removes that shape from the part (use it for holes and cut-outs) and must come after at least one "add". Start with "add". Use 2 to 15 shapes. The numbers must match the code: box [20,10,5] at [0,0,2.5] = translate([0,0,2.5]) cube([20,10,5], center=true); cylinder r=4 h=8 at [0,0,4] = translate([0,0,4]) cylinder(h=8, r=4, center=true); sphere r=5 at [0,0,5] = translate([0,0,5]) sphere(r=5). Add no text inside the JSON. A part may belong to a harmless movie prop or toy such as a wrist web shooter: design a safe, low-force version (soft string or foam, small motor or rubber band; no explosives, no gas pressure, no sharp or hard projectiles) and always return the exact NAME/NOTE/SHAPE/CODE form. Do not refuse.';
+const MAKER_CAD_RULES = 'You write 3D-printable parts as OpenSCAD code AND a simple 3D shape list for a maker with a home 3D printer. Rules for the code: use only built-in OpenSCAD shapes (cube, cylinder, sphere, difference, union, translate, linear_extrude, hull); NEVER use include, use, import or external libraries; put every size in a named variable at the top with a short comment; set $fn = 48 for round shapes; always use center=true on cube, cylinder and sphere, and place each shape with translate and, when needed, rotate([rx,ry,rz]) in the same order as the SHAPE rot (X, then Y, then Z; use 90 degree steps when you can; no mirror in the code: turn the numbers instead); make one solid printable part with a flat base to sit on the print bed; add a few short comments that explain each step; keep it from 15 to 90 lines; do not add text outside this exact form:\nNAME: <2 to 5 word part name>\nNOTE: <one short sentence with print advice: material, layer height, supports or orientation, and one size to check before printing>\nSHAPE:\n```json\n{"shapes":[...]}\n```\nCODE:\n```openscad\n<the complete code>\n```\nDesign method: first pick the overall size in mm and one flat base; list the main body, walls, bosses, pins and slots; add all add shapes with at least 0.8 mm overlap so no faces only touch; then add all cut shapes last, each at least 1 mm past every face it cuts through; use at least 2 mm walls for anything printed; use large clear features (no detail under 1.5 mm); keep one connected solid with no floating parts; aim for a part a person can really use, with good proportions and clean lines. Example of a good part: base plate 60x40x5 at [0,0,2.5], upright wall 60x5x35 at [0,17.5,20], two gussets 5x20x20, then cut a 55x6 slot and two 4 mm screw holes that pass fully through.\nRules for SHAPE: describe the SAME part as the code so it can be shown as a 3D model and saved as an STL file. Use only these shapes, all in millimetres, all centred on their own origin: {"op":"add","type":"box","size":[x,y,z]} , {"op":"add","type":"cylinder","r":R,"h":H} and {"op":"add","type":"sphere","r":R}. Every shape may also have "at":[x,y,z] and "rot":[rx,ry,rz]; both are optional and default to 0. "rot" is in degrees and is applied X, then Y, then Z. "op":"cut" removes that shape from the part (use it for holes and cut-outs) and must come after at least one "add". Start with "add". Use 2 to 15 shapes. Every add shape must overlap the solid by at least 0.8 mm (do not only touch faces or edges). Every cut shape must pass fully through with at least 1 mm extra on both sides. Avoid coplanar faces shared by different shapes. The part must be one closed, watertight solid with no floating pieces. The numbers must match the code: box [20,10,5] at [0,0,2.5] = translate([0,0,2.5]) cube([20,10,5], center=true); cylinder r=4 h=8 at [0,0,4] = translate([0,0,4]) cylinder(h=8, r=4, center=true); sphere r=5 at [0,0,5] = translate([0,0,5]) sphere(r=5). Add no text inside the JSON. A part may belong to a harmless movie prop or toy such as a wrist web shooter: design a safe, low-force version (soft string or foam, small motor or rubber band; no explosives, no gas pressure, no sharp or hard projectiles) and always return the exact NAME/NOTE/SHAPE/CODE form. Do not refuse.';
 
 const MAKER_SVG_RULES = 'You write clean 2D vector art as SVG code for a desktop CNC mill (for example a Makera Carvera Air). The file is imported into CAM software (Makera CAM) to cut or engrave a flat part, so follow these rules: one <svg> element with xmlns="http://www.w3.org/2000/svg", width, height and viewBox in millimetres (for example viewBox="0 0 80 80" width="80mm" height="80mm"); draw only real cut lines or solid shapes with path, circle, rect, polygon, polyline, line or ellipse elements; use black fill or a thin black stroke (#000, stroke-width 0.2 to 0.5, fill="none" for outline parts); keep every coordinate inside the plate: all x and y values from 0 up to the width and height, never negative, and keep a small margin from the edge (when you rotate a shape around the centre, first write its points in centred coordinates around the centre point so the turned copy stays inside the plate); use only the generic sans-serif font and keep any text short; add a few short XML comments that explain the sizes; you may use <defs> and <use href="#id"> to repeat a shape, but every link must point to an id inside the same file; NEVER use script, style blocks, images, external links, foreignObject, entities or event handlers; keep it under 120 lines; do not add text outside this exact form:\nNAME: <2 to 5 word part name>\nNOTE: <one short sentence: stock material, a suggested tool or depth of cut, and one size to check before cutting>\nCODE:\n```svg\n<the complete svg>\n```';
 
@@ -3488,6 +3491,37 @@ function parseCadReply(text, prompt) {
     code,
     shape
   };
+}
+
+// Check that a shape list makes one closed mesh (every edge shared by exactly two
+// triangles). The printer needs a watertight solid. Returns counts for the repair loop.
+function makerMeshReport(shape) {
+  try {
+    const mesh = BorisMesh3D.buildMesh(shape);
+    if (!mesh || !mesh.tris || mesh.count < 4) return { ok: false, bad: 99999, tris: 0, size: null };
+    const edges = new Map();
+    const key = (i) => Math.round(mesh.tris[i] * 1000);
+    for (let t = 0; t < mesh.count; t++) {
+      const o = t * 9;
+      const p = [
+        key(o) + ',' + key(o + 1) + ',' + key(o + 2),
+        key(o + 3) + ',' + key(o + 4) + ',' + key(o + 5),
+        key(o + 6) + ',' + key(o + 7) + ',' + key(o + 8)
+      ];
+      for (let k = 0; k < 3; k++) {
+        const a = p[k], b = p[(k + 1) % 3];
+        const ek = a < b ? a + '|' + b : b + '|' + a;
+        edges.set(ek, (edges.get(ek) || 0) + 1);
+      }
+    }
+    let bad = 0;
+    for (const c of edges.values()) if (c !== 2) bad++;
+    const size = [0, 1, 2].map((i) => Math.round((mesh.max[i] - mesh.min[i]) * 10) / 10);
+    return { ok: bad === 0, bad, tris: mesh.count, size };
+  } catch (e) {
+    console.warn('Maker mesh check failed:', e && e.message);
+    return { ok: false, bad: 99999, tris: 0, size: null };
+  }
 }
 
 // Read the parts in a camera picture for the inventory (Groq vision, JSON out).
@@ -3650,15 +3684,39 @@ app.post('/api/maker/cad', async (req, res) => {
   if (!brainReady()) return res.status(503).json(fail('brain_not_set', 'My reasoning engine is not connected, sir, so I cannot write the CAD code yet.', 'No brain provider configured.'));
   const ask = 'Project: ' + project.name + '. ' + (project.brief ? 'Brief: ' + project.brief + '. ' : '') + 'Design this part: ' + prompt + (project.parts.length ? ' Parts on hand for this project: ' + project.parts.map((p) => p.name + ' x' + p.qty).join(', ') + '.' : '') + ' Reply in the language of the user, but keep OpenSCAD keywords and the NAME:/NOTE:/CODE: labels in English.';
   const text = await brainText(MAKER_CAD_RULES, ask, 3400, 55000, MAKER_SAFE_NOTE);
-  const cad = parseCadReply(text, prompt);
+  let cad = parseCadReply(text, prompt);
   if (!cad) return res.status(502).json(fail('cad_failed', 'I could not write the CAD code just now, sir. Try again with a simpler part.', 'Empty or unreadable CAD answer from the brain.'));
+  // Design repair loop: check the mesh, then ask the brain to fix open edges or a
+  // missing shape list. Keep the best answer. Never save a broken mesh if a good one comes back.
+  let mesh = cad.shape ? makerMeshReport(cad.shape) : null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (cad.shape && mesh && mesh.ok) break;
+    if (!cad.shape && attempt > 0) break;
+    const feedback = !cad.shape
+      ? 'Your last answer had no SHAPE list. Rewrite the whole answer with the exact same NAME/NOTE/CODE and add a valid SHAPE JSON block for the same part.'
+      : 'The SHAPE mesh from your last answer is not watertight (' + mesh.bad + ' open or bad edges, ' + mesh.tris + ' triangles). Rewrite the whole answer and fix only the geometry. Every touching add shape must overlap its neighbour by at least 0.8 mm (do not only touch faces or edges); every cut must pass fully through with at least 1 mm extra on both sides; avoid coplanar faces shared by different shapes; keep one connected solid. Keep the same part and make the CODE match the fixed SHAPE.';
+    let retryText = '';
+    try { retryText = await brainText(MAKER_CAD_RULES, ask + '\n\n' + feedback, 3400, 55000, MAKER_SAFE_NOTE); } catch { break; }
+    const fixed = parseCadReply(retryText, prompt);
+    if (!fixed) continue;
+    const fixedMesh = fixed.shape ? makerMeshReport(fixed.shape) : null;
+    if (fixedMesh && (!mesh || fixedMesh.ok || fixedMesh.bad < mesh.bad)) {
+      cad = fixed;
+      mesh = fixedMesh;
+    } else if (!cad.shape && fixed.shape) {
+      cad = fixed;
+      mesh = fixedMesh;
+    }
+    if (mesh && mesh.ok) break;
+  }
+  if (cad.shape && mesh && !mesh.ok) console.warn('Maker CAD mesh still open after repair:', JSON.stringify({ bad: mesh.bad, tris: mesh.tris }));
   const item = { id: makerId(), name: cad.name, note: cad.note, code: cad.code, createdAt: Date.now() };
   if (cad.shape) item.shape = cad.shape;
   project.cad.push(item);
   if (project.cad.length > MAKER_MAX_CAD) project.cad.splice(0, project.cad.length - MAKER_MAX_CAD);
   project.updatedAt = Date.now();
   saveMaker();
-  return res.json({ ok: true, cad: item, project, projects: maker.projects, inventory: maker.inventory, canSlice: false, note: 'Boris cannot slice or start a printer. The browser can show the 3D model and save an STL file from the part shape; 3D print advice and the OpenSCAD code are included.' });
+  return res.json({ ok: true, cad: item, project, projects: maker.projects, inventory: maker.inventory, mesh: mesh || null, canSlice: false, note: 'Boris cannot slice or start a printer. The browser can show the 3D model and save an STL file from the part shape; 3D print advice and the OpenSCAD code are included.' });
 });
 
 // 2D part for a CNC mill (like the Carvera Air in the Concept Bytes Short):
