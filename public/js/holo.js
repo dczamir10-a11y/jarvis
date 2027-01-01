@@ -1274,12 +1274,12 @@
   };
   // Line widths are fractions of the figure scale (pixels = width * scale).
   const SPIDEY_LINE = {
-    web:        { core: '#2a090c', hl: 'rgba(255,186,176,0.55)', w: 0.0066, hw: 0.0024 },
-    backWeb:    { core: '#340a0e', hl: 'rgba(255,140,130,0.45)', w: 0.0066, hw: 0.0022 },
-    emblem:     { core: '#07090e', hl: 'rgba(208,228,250,0.72)', w: 0.0150, hw: 0.0050, glow: 7, layer: 2 },
-    emblemFill: { core: '#07090e', hl: 'rgba(208,228,250,0.72)', w: 0.0150, hw: 0.0044, glow: 7, fill: true, layer: 2 },
-    backEmblem: { core: '#420a10', hl: 'rgba(255,120,120,0.45)', w: 0.0120, hw: 0.0042, layer: 2 },
-    backEmblemFill: { core: '#420a10', hl: 'rgba(255,120,120,0.45)', w: 0.0120, hw: 0.0036, fill: true, layer: 2 },
+    web:        { core: '#2a090c', hl: 'rgba(255,186,176,0.50)', w: 0.0050, hw: 0.0018 },
+    backWeb:    { core: '#340a0e', hl: 'rgba(255,140,130,0.42)', w: 0.0050, hw: 0.0017 },
+    emblem:     { core: '#07090e', hl: 'rgba(255,176,166,0.46)', w: 0.0096, hw: 0.0026, glow: 6, layer: 2 },
+    emblemFill: { core: '#07090e', hl: 'rgba(255,176,166,0.30)', w: 0.0096, hw: 0.0014, glow: 4, fill: true, layer: 2 },
+    backEmblem: { core: '#420a10', hl: 'rgba(255,120,120,0.45)', w: 0.0092, hw: 0.0030, layer: 2 },
+    backEmblemFill: { core: '#420a10', hl: 'rgba(255,120,120,0.45)', w: 0.0092, hw: 0.0028, fill: true, layer: 2 },
     seam:       { core: 'rgba(22,10,14,0.8)', hl: null, w: 0.0042, hw: 0 }
   };
   let SPIDEY_MESH = null;
@@ -1619,10 +1619,10 @@
 
     // ---- Arms: red shoulder cap, blue arm, short red glove, red hand ----
     const armNodes = [
-      { x: 0.264, y: 1.360, z: 0.000, r: 0.078 },
-      { x: 0.288, y: 1.337, z: 0.000, r: 0.094 },
-      { x: 0.316, y: 1.305, z: 0.000, r: 0.095 },
-      { x: 0.338, y: 1.270, z: 0.000, r: 0.086 },
+      { x: 0.262, y: 1.360, z: 0.000, r: 0.064 },
+      { x: 0.286, y: 1.337, z: 0.000, r: 0.075 },
+      { x: 0.314, y: 1.305, z: 0.000, r: 0.076 },
+      { x: 0.336, y: 1.270, z: 0.000, r: 0.072 },
       { x: 0.354, y: 1.232, z: 0.002, r: 0.080 },
       { x: 0.368, y: 1.170, z: 0.005, r: 0.078 },
       { x: 0.382, y: 1.110, z: 0.009, r: 0.073 },
@@ -1765,7 +1765,7 @@
     }
 
     // ---- The long-legged spider on the chest (and a soft red one on the back) ----
-    const spiderBody = [[0, 1.370], [0.026, 1.340], [0.024, 1.300], [0.012, 1.265], [0, 1.248], [-0.012, 1.265], [-0.024, 1.300], [-0.026, 1.340]];
+    const spiderBody = [[0, 1.368], [0.022, 1.340], [0.020, 1.302], [0.010, 1.268], [0, 1.250], [-0.010, 1.268], [-0.020, 1.302], [-0.022, 1.340]];
     const spiderLegs = [
       [[0.014, 1.352], [0.060, 1.390], [0.102, 1.405], [0.140, 1.398], [0.166, 1.378]],
       [[0.018, 1.326], [0.068, 1.346], [0.114, 1.340], [0.150, 1.316], [0.170, 1.284]],
@@ -1775,7 +1775,7 @@
     function addSpiderMark(front) {
       const mat = front ? 'emblem' : 'backEmblem', pad = front ? 0.008 : 0.006;
       // The film suit has a slightly larger spider on the chest.
-      const k = movie ? 1.16 : 1, cy0 = 1.312;
+      const k = movie ? 1.14 : 1.0, cy0 = 1.312;
       const sc = (p) => [p[0] * k, cy0 + (p[1] - cy0) * k];
       chestLine(spiderBody.map(sc).concat([sc(spiderBody[0])]), front, front ? 'emblemFill' : 'backEmblemFill', pad);
       for (const leg of spiderLegs) {
@@ -1885,7 +1885,10 @@
     armorSeam: { core: 'rgba(22,28,38,0.85)', hl: 'rgba(232,240,255,0.46)', w: 0.0044, hw: 0.0016 },
     ridge:     { core: 'rgba(34,40,52,0.88)', hl: 'rgba(238,244,255,0.55)', w: 0.0052, hw: 0.0018 },
     hoodTrim:  { core: 'rgba(120,84,16,0.90)', hl: 'rgba(255,226,150,0.66)', w: 0.0066, hw: 0.0022 },
-    faceEdge:  { core: 'rgba(58,10,12,0.92)',   hl: 'rgba(255,214,170,0.50)', w: 0.0054, hw: 0.0018 }
+    faceEdge:  { core: 'rgba(58,10,12,0.92)',   hl: 'rgba(255,214,170,0.50)', w: 0.0054, hw: 0.0018 },
+    emblemW:   { core: '#f3efe2', hl: null, w: 0, hw: 0, fill: true, layer: 2 },
+    emblemG:   { core: '#e9b520', hl: null, w: 0, hw: 0, fill: true, layer: 2 },
+    emblemR:   { core: '#cc1f22', hl: null, w: 0, hw: 0, fill: true, layer: 2 }
   };
   // ---- Suit variants ----
   // Each hero keeps its first suit as the default. More suits are picked with the
@@ -2223,8 +2226,8 @@
     }
 
     const ARM0 = [
-      { x: 0.264, y: 1.360, z: 0.000, r: 0.074 }, { x: 0.288, y: 1.337, z: 0.000, r: 0.089 },
-      { x: 0.316, y: 1.305, z: 0.000, r: 0.089 }, { x: 0.338, y: 1.270, z: 0.000, r: 0.081 },
+      { x: 0.264, y: 1.360, z: 0.000, r: 0.072 }, { x: 0.288, y: 1.337, z: 0.000, r: 0.084 },
+      { x: 0.316, y: 1.305, z: 0.000, r: 0.084 }, { x: 0.338, y: 1.270, z: 0.000, r: 0.077 },
       { x: 0.354, y: 1.232, z: 0.002, r: 0.077 }, { x: 0.368, y: 1.170, z: 0.005, r: 0.076 },
       { x: 0.382, y: 1.110, z: 0.009, r: 0.072 }, { x: 0.392, y: 1.070, z: 0.013, r: 0.063 },
       { x: 0.404, y: 1.012, z: 0.021, r: 0.075 }, { x: 0.418, y: 0.955, z: 0.031, r: 0.071 },
@@ -2503,10 +2506,10 @@
     }
     function addEarBolt(s, rev, mat) {
       const raw = [[0, 0.012], [0.044, 0.032], [0.030, 0.042], [0.072, 0.062], [0.028, 0.062], [0.018, 0.044], [0.0, 0.036]];
-      const bx = s * 0.126, by = 1.678, bz = -0.004;
+      const bx = s * 0.120, by = 1.664, bz = -0.038;
       const mapPt = rev
-        ? (u, v, off) => [bx + s * u * 0.78, by + v - u * 0.34, bz - u * 1.20 + off]
-        : (u, v, off) => [bx + s * u * 0.95, by + v, bz + off];
+        ? (u, v, off) => [bx + s * u * 0.92, by + v * 1.08 - u * 0.34, bz - u * 1.15 + off]
+        : (u, v, off) => [bx + s * u * 1.15, by + v * 1.10, bz + off];
       addPrismPoly(raw, mapPt, 0.018, mat, 'cowl');
     }
     function nodeAt(nodes, y) {
@@ -2697,9 +2700,14 @@
       }
     } else if (id === 'black-panther') {
       for (const s of [-1, 1]) {
-        addTube([{ x: s * 0.086, y: 1.756, z: -0.010, r: 0.048 }, { x: s * 0.106, y: 1.822, z: -0.016, r: 0.032 }, { x: s * 0.118, y: 1.878, z: -0.022, r: 0.006 }], 10, 'black', 'mask', { capEnd: true });
+        // Panther ears on the sides of the crown, swept back.
+        addTube([{ x: s * 0.098, y: 1.742, z: -0.006, r: 0.040 }, { x: s * 0.126, y: 1.800, z: -0.018, r: 0.027 }, { x: s * 0.140, y: 1.848, z: -0.030, r: 0.007 }], 12, 'black', 'mask', { capEnd: true });
         addFrontFan(ovalFront(s, s * 0.058, 1.670, 0.046, 0.026, 0.016, 0.010, 0.62, 16), 'lens', 'mask');
       }
+      // Silver brow and cheek lines, like the film mask.
+      headLine([[-0.096, 1.706], [-0.046, 1.720], [0, 1.702], [0.046, 1.720], [0.096, 1.706]], 'ridge');
+      headLine([[0, 1.702], [0, 1.654]], 'ridge');
+      for (const s of [-1, 1]) headLine([[s * 0.104, 1.662], [s * 0.086, 1.610], [s * 0.054, 1.574]], 'ridge');
     } else if (id === 'flash' || id === 'reverse-flash') {
       const rev = id === 'reverse-flash';
       for (const s of [-1, 1]) {
@@ -2707,6 +2715,11 @@
         addFrontFan(ovalFront(s, s * 0.058, 1.670, 0.044, 0.025, 0.014, 0.011, 0.62, 16), rev ? 'eye' : 'lens', 'cowl');
         addEarBolt(s, rev, 'gold');
       }
+      // Nose bridge and seams give the cowl a face, not an egg.
+      addEllipsoid([0, 1.640, 0.140], [0.020, 0.034, 0.024], 8, 16, rev ? 'yellow' : 'red', 'cowl');
+      headLine([[-0.094, 1.704], [-0.046, 1.718], [0, 1.700], [0.046, 1.718], [0.094, 1.704]], 'panel');
+      headLine([[0, 1.700], [0, 1.676]], 'panel');
+      for (const s of [-1, 1]) headLine([[s * 0.106, 1.662], [s * 0.088, 1.606], [s * 0.060, 1.570], [s * 0.022, 1.550]], 'panel');
     } else if (id === 'doctor-doom') {
       for (const s of [-1, 1]) {
         addFrontFan(ovalFront(s, s * 0.052, 1.669, 0.035, 0.019, 0.010, 0.008, 0.62, 14), 'eye', 'mask');
@@ -2728,10 +2741,16 @@
       chestDisc(1.258, 0.025, 'emitW', 0.022, 'reactor', 1);
     } else if (id === 'flash' || id === 'reverse-flash') {
       const rev = id === 'reverse-flash';
-      if (!rev) chestDisc(1.262, 0.100, 'white', 0.006, 'emblem', 2);
+      // Flat emblem decal: a crisp white disc behind a gold (or red) bolt.
+      if (!rev) {
+        const disc = [];
+        for (let j = 0; j <= 40; j++) { const a = (2 * Math.PI * j) / 40; disc.push([Math.cos(a) * 0.098, 1.262 + Math.sin(a) * 0.098]); }
+        torsoLine(disc, true, 'emblemW', 'emblem', 0.009);
+      }
       const bolt = [[0.018, 0.086], [-0.048, 0.006], [-0.012, 0.006], [-0.040, -0.086], [0.050, -0.006], [0.010, -0.006]];
       const sc = rev ? 1.25 : 1.02;
-      chestFan(bolt.map((p) => [p[0] * sc, 1.262 + p[1] * sc]), rev ? 'red' : 'gold', rev ? 0.008 : 0.011, 'emblem');
+      const bpts = bolt.map((p) => [p[0] * sc, 1.262 + p[1] * sc]);
+      torsoLine(bpts.concat([bpts[0]]), true, rev ? 'emblemR' : 'emblemG', 'emblem', 0.012);
     } else if (id === 'doctor-doom') {
       chestDisc(0.876, 0.042, 'brass', 0.020, 'armor', 1);
     }
@@ -2760,11 +2779,23 @@
         { y: 1.480, rx: 0.118, rz: 0.098 },
         { y: 1.494, rx: 0.106, rz: 0.090 }
       ], 30, () => 'gold', 'armor');
-    } else if (id !== 'doctor-doom') {
+    } else if (id === 'doctor-doom') {
+      // Raised steel chest and belly plates, like forged armour.
+      for (const s of [-1, 1]) {
+        torsoPatch([[s * 0.028, 1.398], [s * 0.095, 1.414], [s * 0.172, 1.396], [s * 0.200, 1.338], [s * 0.176, 1.286], [s * 0.095, 1.270], [s * 0.038, 1.284]], 'metal', 0.006, 'armor', true);
+        torsoPatch([[s * 0.030, 1.396], [s * 0.095, 1.412], [s * 0.168, 1.394], [s * 0.190, 1.338], [s * 0.166, 1.292], [s * 0.095, 1.278], [s * 0.044, 1.290]], 'metal', 0.005, 'armor', false);
+      }
+      for (const ab of [[1.130, 1.190], [1.062, 1.122], [0.998, 1.054]]) {
+        const ym = (ab[0] + ab[1]) / 2;
+        for (const s of [-1, 1]) {
+          torsoPatch([[s * 0.012, ab[0] + 0.006], [s * 0.046, ab[0] + 0.010], [s * 0.058, ym], [s * 0.046, ab[1] - 0.010], [s * 0.012, ab[1] - 0.006], [s * 0.008, ym]], 'metal', 0.005, 'armor', true);
+        }
+      }
+    } else {
       // Cloth suits: soft chest muscles and trapezius under the fabric.
       for (const s of [-1, 1]) {
-        addEllipsoid([s * 0.086, 1.302, 0.110], [0.092, 0.068, 0.056], 10, 22, torsoMat, suitPart);
-        addEllipsoid([s * 0.098, 1.408, 0.016], [0.104, 0.042, 0.066], 8, 18, torsoMat, suitPart);
+        addEllipsoid([s * 0.086, 1.298, 0.100], [0.090, 0.062, 0.052], 10, 22, torsoMat, suitPart);
+        addEllipsoid([s * 0.098, 1.408, 0.016], [0.104, 0.040, 0.064], 8, 18, torsoMat, suitPart);
       }
     }
 
@@ -2789,11 +2820,11 @@
         addEllipsoid([s * 0.322, 1.348, 0.004], [0.090, 0.074, 0.100], 12, 28, 'red', 'armor');
         addEllipsoid([s * 0.338, 1.388, 0.000], [0.064, 0.044, 0.080], 10, 24, 'red', 'armor');
       } else if (id === 'doctor-doom') {
-        addEllipsoid([s * 0.318, 1.368, 0], [0.100, 0.078, 0.102], 10, 26, 'metal', 'armor');
-        addEllipsoid([s * 0.332, 1.404, 0], [0.070, 0.044, 0.082], 8, 22, 'metal', 'armor');
+        addEllipsoid([s * 0.316, 1.364, 0], [0.084, 0.068, 0.090], 10, 26, 'metal', 'armor');
+        addEllipsoid([s * 0.330, 1.400, 0], [0.056, 0.036, 0.070], 8, 22, 'metal', 'armor');
       } else {
-        // Cloth suits: round shoulder caps and chest muscles under the cloth.
-        addEllipsoid([s * 0.300, 1.340, 0.000], [0.080, 0.070, 0.086], 10, 24, torsoMat, suitPart);
+        // Cloth suits: a soft deltoid cap under the cloth.
+        addEllipsoid([s * 0.296, 1.336, 0.000], [0.058, 0.052, 0.072], 10, 24, torsoMat, suitPart);
       }
       if (id === 'flash' || id === 'reverse-flash') {
         const q1 = nodeAt(armNodes, 0.868), q2 = nodeAt(armNodes, 0.838);
@@ -2823,13 +2854,17 @@
       ], 12, 'silver', 'armor', { capStart: true, capEnd: true });
     }
     if (id === 'black-panther') {
+      // Necklace of silver fangs in a U shape along the collar: the middle one
+      // hangs lowest and the outer ones point out to the sides.
       for (let i = -3; i <= 3; i++) {
-        const a = i * 0.30, x = Math.sin(a) * 0.155, y0 = 1.415;
+        const t = i / 3, x0 = t * 0.096, tt = t * t;
+        const y0 = 1.376 + 0.040 * tt, x1 = x0 * 1.09, y1 = y0 - 0.056 + 0.022 * tt;
+        const xm = (x0 + x1) * 0.5, ym = (y0 + y1) / 2;
         addTube([
-          { x: x, y: y0, z: bodyZ(x, y0, true, 0.008), r: 0.012 },
-          { x: x * 1.04, y: 1.355, z: bodyZ(x * 1.04, 1.355, true, 0.012), r: 0.0125 },
-          { x: x * 1.07, y: 1.305, z: bodyZ(x * 1.07, 1.305, true, 0.014), r: 0.003 }
-        ], 8, 'silver', 'claws', { capEnd: true });
+          { x: x0, y: y0, z: bodyZ(x0, y0, true, 0.006), r: 0.0072 },
+          { x: xm, y: ym, z: bodyZ(xm, ym, true, 0.011), r: 0.0076 },
+          { x: x1, y: y1, z: bodyZ(x1, y1, true, 0.012), r: 0.0020 }
+        ], 10, 'silver', 'claws', { capEnd: true });
       }
       for (const s of [-1, 1]) {
         for (let k = -1; k <= 1; k++) {
@@ -2934,7 +2969,8 @@
         addFaceIdx(apexIn, hGridIn[0][j], hGridIn[0][j + 1], 'greenD', 'hood', [0, -1, 0]);
       }
       for (const jE of [0, HM]) {
-        const pts = hGrid.map((row) => V[row[jE]]);
+        // Start one row below the top, so the trim does not poke out above the hood tip.
+        const pts = hGrid.slice(1).map((row) => V[row[jE]]);
         addLine(pts, (p) => [-p[0], 1.64 - p[1], 0.12 - p[2]], 'hoodTrim', 'hood', {});
       }
     }
@@ -2975,10 +3011,14 @@
     } else if (id === 'doctor-doom') {
       const xh = bodyAt(1.155).rx * 0.95;
       for (const front of [true, false]) {
-        torsoLine([[-xh, 1.155], [-xh * 0.5, 1.155], [0, 1.155], [xh * 0.5, 1.155], [xh, 1.155]], front, 'armorSeam', 'armor', 0.004);
-        for (const s of [-1, 1]) torsoLine([[s * 0.175, 1.340], [s * 0.155, 1.250], [s * 0.130, 1.155]], front, 'armorSeam', 'armor', 0.004);
+        torsoLine([[-xh, 1.155], [-xh * 0.5, 1.155], [0, 1.155], [xh * 0.5, 1.155], [xh, 1.155]], front, 'armorSeam', 'armor', 0.012);
+        for (const s of [-1, 1]) {
+          torsoLine([[s * 0.175, 1.340], [s * 0.155, 1.250], [s * 0.130, 1.155]], front, 'armorSeam', 'armor', 0.013);
+          torsoLine([[s * 0.074, 1.250], [s * 0.092, 1.190], [s * 0.070, 1.000]], front, 'armorSeam', 'armor', 0.013);
+        }
       }
-      torsoLine([[0, 1.395], [0, 1.300], [0, 1.200], [0, 1.155]], true, 'armorSeam', 'armor', 0.004);
+      torsoLine([[0, 1.395], [0, 1.300], [0, 1.200], [0, 1.155]], true, 'armorSeam', 'armor', 0.012);
+      torsoLine([[0, 1.155], [0, 1.060], [0, 0.996]], true, 'armorSeam', 'armor', 0.012);
       for (const s of [-1, 1]) {
         limbRing(armNodes, 1.075, s, 'armorSeam', 'armor', 1.008, 18);
         limbRing(legNodes, 0.515, s, 'armorSeam', 'armor', 1.008, 18);
