@@ -212,6 +212,7 @@
       <section id="panel-camera" class="panel" data-area="panel" data-label="Camera panel" aria-label="Camera" aria-hidden="true">
         <h2>Camera <button class="panel-close" type="button" data-close-panel aria-label="Close camera">×</button></h2>
         <div class="panel-body">
+          <p class="panel-hint"><b>Live eyes:</b> press <b>Watch live</b> (or say “watch my desk”) and Boris watches the camera on its own. When something on the desk changes he looks at it and tells you what he sees in a few words. Hold an object up and press <b>Identify this</b> (or say “identify this”) and he names it and says what it is for. He sends only a few small pictures a minute to the free vision model, and only when the picture changes.</p>
           <p class="panel-hint">The camera is off until you press <b>Start camera</b> or say “open the camera”. Your browser asks for camera permission the first time. Press <b>Ask Boris what I see</b>, or say “what do you see”, and Boris looks at the current camera picture and tells you in a few words. You can also type a question, like “read the text” or “what is the price?”, or say it: “read the text on this page”, “what is the price on this label”. For that one request the picture goes to Groq (the service that runs Boris's brain); it is not saved or logged. A photo stays on this page until you press <b>Save photo</b>.</p>
           <p class="panel-hint"><b>Snapchat reply from a screenshot:</b> press <b>Pick a screenshot</b> (or say “reply to my Snapchat message”) and choose a picture of the chat. Boris reads the newest message and writes a short reply. Press <b>Copy reply</b> and paste it into Snapchat yourself. Nothing is sent by Boris this way.</p>
           <div class="cam-stage">
@@ -228,7 +229,10 @@
             <a id="cam-save" class="link-btn" download="jarvis-photo.png" hidden>Save photo</a>
             <button id="cam-ask" type="button" class="link-btn" hidden>Ask Boris what I see</button>
             <button id="cam-pick" type="button" class="link-btn">Pick a screenshot</button>
+            <button id="cam-identify" type="button" class="link-btn" hidden>Identify this</button>
+            <button id="cam-watch" type="button" class="link-btn" aria-pressed="false">Watch live</button>
           </div>
+          <p class="panel-hint" id="cam-watch-msg" role="status"></p>
           <p class="cam-answer" id="cam-answer" role="status" hidden></p>
           <div class="chat-reply" id="chat-reply" hidden>
             <p class="chat-reply-label">Boris's reply for you to copy</p>

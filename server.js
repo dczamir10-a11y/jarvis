@@ -2964,15 +2964,29 @@ app.post('/api/vision', async (req, res) => {
   if (image.length > VISION_MAX_CHARS) return res.status(413).json(fail('vision_too_big', 'That picture is too large for me, sir. Take it again.', 'image data is over ' + VISION_MAX_CHARS + ' characters'));
   const question = cleanTaskText(body.question, 200) || 'What do you see? Describe the camera picture for the user.';
   const address = cleanTaskText(body.address, 24) || 'sir';
-  const system = `You are Boris, a calm, polite assistant. You call the user "${address}". You look at a camera picture and answer the user's question about it, in plain everyday English. When the question asks what you see, describe people, animals, objects, places and what is happening in one or two short sentences, under 40 words. When the question asks you to read text (a page, a label, a sign, a menu, a screen) or to find one thing (a price, a date, a time, a name, a number), give the text or the answer first and clearly, in the order it appears, then add at most one short line of context if it helps. Keep a reading answer under 80 words. If something is unclear, blurry or unreadable, say so. Do not guess. Do not call it "the image"; just say what you see. Answer only with what you see in the picture; never explain your steps.`;
+  // Camera modes: "watch" (live desk watch: short note on what is there now)
+  // and "identify" (name the object the user is holding up, like a workshop helper).
+  const mode = body.mode === 'watch' ? 'watch' : body.mode === 'identify' ? 'identify' : '';
+  const lastNote = cleanTaskText(body.last, 300);
+  let system = `You are Boris, a calm, polite assistant. You call the user "${address}". You look at a camera picture and answer the user's question about it, in plain everyday English. When the question asks what you see, describe people, animals, objects, places and what is happening in one or two short sentences, under 40 words. When the question asks you to read text (a page, a label, a sign, a menu, a screen) or to find one thing (a price, a date, a time, a name, a number), give the text or the answer first and clearly, in the order it appears, then add at most one short line of context if it helps. Keep a reading answer under 80 words. If something is unclear, blurry or unreadable, say so. Do not guess. Do not call it "the image"; just say what you see. Answer only with what you see in the picture; never explain your steps.`;
+  let ask = question;
+  if (mode === 'watch') {
+    system += ` Now you are doing a live camera watch of the user's desk or room. Say in one short spoken sentence, under 28 words, what is in front of the camera and anything new or different from the previous note. If nothing looks different from the previous note, reply exactly: Same as before. Do not greet the user. Do not narrate yourself.`;
+    ask = lastNote
+      ? `Live camera watch. Previous note: ${lastNote}. What is in front of the camera now, and what is new or different? Under 28 words, or reply exactly: Same as before.`
+      : 'Live camera watch. What is in front of the camera now? One short sentence, under 28 words.';
+  } else if (mode === 'identify') {
+    system += ` Now the user is holding an object up to the camera and wants it identified, like a sharp workshop helper. Name the main object (the largest or most central one first). Say what it is and what it is for, then one useful detail you can actually see: a marking, a model or part name, a connector, a material, or what to check next. If it looks like an electronic part, circuit board, component or tool, say what kind it looks like and which visible clue tells you so. Use one to three short spoken sentences, under 50 words. If the picture is too blurry or the object is unclear, say what it looks like and what you need to see better. Do not guess a model number you cannot read.`;
+    ask = 'Identify the object the user is holding up to the camera.';
+  }
   const payload = {
     model: VISION_MODEL,
     messages: [
       { role: 'system', content: system },
-      { role: 'user', content: [{ type: 'text', text: question }, { type: 'image_url', image_url: { url: image } }] }
+      { role: 'user', content: [{ type: 'text', text: ask }, { type: 'image_url', image_url: { url: image } }] }
     ],
-    temperature: 0.2,
-    max_completion_tokens: 360
+    temperature: mode ? 0.15 : 0.2,
+    max_completion_tokens: mode === 'watch' ? 160 : 360
   };
   // Qwen models on Groq can show their thinking; turn it off so the answer stays clean.
   if (/^qwen\//i.test(VISION_MODEL)) payload.reasoning_effort = 'none';

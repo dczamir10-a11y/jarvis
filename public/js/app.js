@@ -83,6 +83,9 @@
   const camSnapBtn = $('#cam-snap');
   const camSaveBtn = $('#cam-save');
   const camAskBtn = $('#cam-ask');
+  const camIdentifyBtn = $('#cam-identify');
+  const camWatchBtn = $('#cam-watch');
+  const camWatchMsg = $('#cam-watch-msg');
   const camQuestion = $('#cam-question');
   const camAnswer = $('#cam-answer');
   const camMsgEl = $('#cam-msg');
@@ -4016,6 +4019,11 @@
     if (!norm || norm.length > 60) return null;
     if (/^(?:open|start|turn on|switch on|use)\s+(?:the\s+|my\s+)?(?:camera|webcam|selfie camera)$/.test(norm)) return { kind: 'camera', action: 'start' };
     if (/^(?:turn off|switch off|stop|close)\s+(?:the\s+)?(?:camera|webcam)$/.test(norm)) return { kind: 'camera', action: 'stop' };
+    if (/^(?:stop|end|turn off|switch off|quit)\s+(?:the\s+)?(?:live\s+)?(?:camera\s+)?watch(?:ing)?$/.test(norm) || /^(?:stop|quit)\s+watching(?:\s+(?:the\s+)?(?:camera|desk))?$/.test(norm)) return { kind: 'camera', action: 'watch-off' };
+    if (/^(?:watch|keep watching|monitor|keep an eye on)\s+(?:the\s+|my\s+)?(?:camera|desk|room|workspace|table|screen|feed)(?:\s+for\s+me)?$/.test(norm)) return { kind: 'camera', action: 'watch' };
+    if (/^(?:start|begin|turn on|switch on)\s+(?:the\s+)?(?:(?:live\s+)?watch(?:ing)?|watching(?:\s+(?:the\s+)?camera)?)$/.test(norm)) return { kind: 'camera', action: 'watch' };
+    if (/^(?:identify|name)\s+(?:this|that|it|what\s+(?:i(?:'m|\s+am)\s+)?(?:holding|showing)(?:\s+up)?(?:\s+you)?|what\s+is\s+(?:in\s+)?(?:my\s+)?hand|what\s+is\s+in\s+front\s+of\s+(?:me|the\s+camera))$/.test(norm)) return { kind: 'camera', action: 'identify' };
+    if (/^what\s+(?:am\s+i\s+holding(?:\s+up)?|is\s+this(?:\s+thing)?|(?:'s|\s+is)\s+this(?:\s+thing)?)$/.test(norm)) return { kind: 'camera', action: 'identify' };
     if (/^(?:take|snap|grab|capture)\s+(?:a\s+|one\s+)?(?:photo|picture|pic|selfie|snapshot|shot)$/.test(norm)) return { kind: 'camera', action: 'snap' };
     if (/^(?:what\s+(?:do|can)\s+(?:you|u)\s+see(?:\s+(?:right\s+)?now|\s+around\s+(?:you|me))?|what\s+are\s+you\s+seeing(?:\s+(?:right\s+)?now)?|tell\s+me\s+what\s+you\s+see|describe\s+what\s+you\s+see|what\s+am\s+i\s+looking\s+at(?:\s+(?:right\s+)?now)?|what(?:'s|\s+is)\s+(?:in\s+front\s+of|ahead\s+of)\s+(?:me|you|us)(?:\s+(?:right\s+)?now)?)$/.test(norm)) return { kind: 'camera', action: 'see' };
     // A question about the picture: "read the text on this page", "what is the price on this label".
@@ -5077,6 +5085,8 @@
     if (camSaveBtn) camSaveBtn.hidden = true;
     if (camAskBtn) { camAskBtn.hidden = true; camAskBtn.disabled = false; camAskBtn.textContent = 'Ask Boris what I see'; }
     if (camQuestion) { camQuestion.hidden = true; camQuestion.disabled = false; camQuestion.value = ''; }
+    if (camIdentifyBtn) { camIdentifyBtn.hidden = true; camIdentifyBtn.disabled = false; camIdentifyBtn.textContent = 'Identify this'; }
+    if (camWatchBtn) { camWatchBtn.textContent = 'Watch live'; camWatchBtn.classList.remove('on'); camWatchBtn.setAttribute('aria-pressed', 'false'); }
     if (camAnswer) { camAnswer.hidden = true; camAnswer.textContent = ''; camAnswer.classList.remove('thinking'); }
   }
 
@@ -5110,6 +5120,7 @@
     if (camSaveBtn) camSaveBtn.hidden = true;
     if (camAskBtn) camAskBtn.hidden = false;
     if (camQuestion) camQuestion.hidden = false;
+    if (camIdentifyBtn) { camIdentifyBtn.hidden = false; camIdentifyBtn.disabled = false; camIdentifyBtn.textContent = 'Identify this'; }
     if (chatReplyBox) chatReplyBox.hidden = true;
     if (camAnswer) { camAnswer.hidden = true; camAnswer.textContent = ''; camAnswer.classList.remove('thinking'); }
     camSay('Camera is on. Press “Take photo” or “Ask Boris what I see”, or say “what do you see” or “read the text on this page”.');
@@ -5117,6 +5128,7 @@
   }
 
   function stopCamera() {
+    stopCamWatch();
     if (!camStream) return;
     for (const track of camStream.getTracks()) { try { track.stop(); } catch { /* ignore */ } }
     camStream = null;
@@ -5133,6 +5145,7 @@
       if (!ok) return null;
     }
     if (!camVideo) return null;
+    if (camWatch.on) stopCamWatch();
     try { await camVideo.play(); } catch { /* ignore */ }
     const w = camVideo.videoWidth;
     const h = camVideo.videoHeight;
@@ -5233,6 +5246,174 @@
       return { ok: false, message: text };
     } finally {
       setCamAskBusy(false);
+    }
+  }
+
+  // Live eyes: watch the camera like a desk assistant. A small picture is sent
+  // only when the view changes, at most every 12 seconds and 30 pictures per
+  // watch, so the free vision plan lasts. "Identify this" names what is held up.
+  const CAM_WATCH_MAX = 30;
+  const CAM_WATCH_GAP_MS = 12000;
+  let camWatch = { on: false, timer: 0, prevGray: null, lastSent: 0, count: 0, lastNote: '', busy: false };
+
+  function camFrameJpeg(maxW, quality) {
+    if (!camVideo || !camStream) return '';
+    const w = camVideo.videoWidth, h = camVideo.videoHeight;
+    if (!w || !h) return '';
+    const scale = Math.min(1, maxW / w);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return '';
+    ctx.drawImage(camVideo, 0, 0, canvas.width, canvas.height);
+    try { return canvas.toDataURL('image/jpeg', quality || 0.8); } catch { return ''; }
+  }
+  function camGrayFrame() {
+    if (!camVideo || !camStream || !camVideo.videoWidth) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 24; canvas.height = 18;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    try {
+      ctx.drawImage(camVideo, 0, 0, 24, 18);
+      const d = ctx.getImageData(0, 0, 24, 18).data;
+      const out = new Float32Array(24 * 18);
+      for (let i = 0, j = 0; i < d.length; i += 4, j++) out[j] = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255;
+      return out;
+    } catch { return null; }
+  }
+  function camGrayDiff(a, b) {
+    if (!a || !b) return 1;
+    let s = 0;
+    for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
+    return s / a.length;
+  }
+  function camWatchSay(text) { if (camWatchMsg) camWatchMsg.textContent = text || ''; }
+  function setCamWatchUi() {
+    if (camWatchBtn) {
+      camWatchBtn.textContent = camWatch.on ? 'Stop watching' : 'Watch live';
+      camWatchBtn.classList.toggle('on', camWatch.on);
+      camWatchBtn.setAttribute('aria-pressed', camWatch.on ? 'true' : 'false');
+    }
+    if (camIdentifyBtn) camIdentifyBtn.hidden = !camStream;
+  }
+  function stopCamWatch() {
+    if (camWatch.timer) { clearInterval(camWatch.timer); camWatch.timer = 0; }
+    const was = camWatch.on;
+    camWatch = { on: false, timer: 0, prevGray: null, lastSent: 0, count: 0, lastNote: '', busy: false };
+    setCamWatchUi();
+    if (was) camWatchSay('Live watch is off.');
+    return was;
+  }
+  function speakWatchLine(text) {
+    try {
+      if (settings.muted || appState !== 'idle') return; // do not talk over the user or Boris
+      showAssistant(text);
+      setState('thinking');
+      enqueueSpeech(text);
+    } catch { /* ignore */ }
+  }
+  async function camWatchTick() {
+    if (!camWatch.on || camWatch.busy || !camStream || !camVideo) return;
+    if (camWatch.count >= CAM_WATCH_MAX) {
+      stopCamWatch();
+      camWatchSay('I watched ' + CAM_WATCH_MAX + ' pictures, sir. That is my share for now. Press “Watch live” again to keep going.');
+      return;
+    }
+    if (Date.now() - camWatch.lastSent < CAM_WATCH_GAP_MS) return;
+    const gray = camGrayFrame();
+    if (!gray) return;
+    if (camWatch.prevGray && camGrayDiff(gray, camWatch.prevGray) < 0.055) return; // same view: no picture sent
+    const jpeg = camFrameJpeg(512, 0.7);
+    if (!jpeg) return;
+    camWatch.busy = true;
+    camWatch.prevGray = gray;
+    camWatch.lastSent = Date.now();
+    camWatch.count += 1;
+    camWatchSay('Looking at the camera…');
+    try {
+      const res = await fetch('/api/vision', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
+        body: JSON.stringify({ image: jpeg, mode: 'watch', last: camWatch.lastNote, address: (settings.address || 'sir').trim() })
+      });
+      let data = null;
+      try { data = await res.json(); } catch { data = null; }
+      if (!camWatch.on) return;
+      if (res.ok && data && data.ok) {
+        const text = String(data.description || '').trim();
+        if (text && !/^same as before/i.test(text)) {
+          camWatch.lastNote = text.slice(0, 300);
+          if (camAnswer) { camAnswer.hidden = false; camAnswer.classList.remove('thinking'); camAnswer.textContent = text; }
+          camWatchSay('Watching the camera. Last thing I saw: ' + text);
+          speakWatchLine(text);
+        } else {
+          camWatchSay('Watching the camera… nothing new.');
+        }
+      } else if (res.status === 429) {
+        camWatch.lastSent = Date.now() + 30000; // asked to slow down: wait longer
+        camWatchSay('I am being asked to slow down on pictures, sir. I will wait a moment.');
+      } else {
+        camWatchSay('I could not look at the camera just now, sir. I will try again.');
+      }
+    } catch {
+      if (camWatch.on) camWatchSay('I cannot reach my eyes right now, sir. I will try again.');
+    } finally {
+      camWatch.busy = false;
+    }
+  }
+  async function startCamWatch() {
+    if (!camStream) {
+      const ok = await startCamera();
+      if (!ok) return false;
+    }
+    if (camWatch.on) return true;
+    camWatch = { on: true, timer: 0, prevGray: null, lastSent: 0, count: 0, lastNote: '', busy: false };
+    setCamWatchUi();
+    camWatchSay('Watching the camera, sir. Show me things and I will tell you what I see.');
+    camWatch.timer = setInterval(camWatchTick, 1500);
+    setTimeout(camWatchTick, 800);
+    return true;
+  }
+  async function identifyNow() {
+    if (!camStream) {
+      const ok = await startCamera();
+      if (!ok) return { ok: false, message: (camMsgEl && camMsgEl.textContent) || 'I could not turn the camera on.' };
+    }
+    const jpeg = camFrameJpeg(1024, 0.82);
+    if (!jpeg) return { ok: false, message: 'The camera picture is not ready yet. Wait a second and try again.' };
+    if (camAnswer) { camAnswer.hidden = false; camAnswer.textContent = 'Looking…'; camAnswer.classList.add('thinking'); }
+    camSay('Looking at what is in front of the camera…');
+    if (camIdentifyBtn) { camIdentifyBtn.disabled = true; camIdentifyBtn.textContent = 'Looking…'; }
+    try {
+      const res = await fetch('/api/vision', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
+        body: JSON.stringify({ image: jpeg, mode: 'identify', address: (settings.address || 'sir').trim() })
+      });
+      let data = null;
+      try { data = await res.json(); } catch { data = null; }
+      if (!res.ok || !data || !data.ok) {
+        const e = data && data.error;
+        const text = (e && e.message) || 'I could not see the picture, sir. Try again.';
+        if (camAnswer) { camAnswer.hidden = false; camAnswer.classList.remove('thinking'); camAnswer.textContent = text; }
+        camSay(text);
+        return { ok: false, message: text };
+      }
+      const text = data.description || 'I see something, sir, but I cannot put it into words.';
+      if (camAnswer) { camAnswer.hidden = false; camAnswer.classList.remove('thinking'); camAnswer.textContent = text; }
+      camSay('Boris looked at what is in front of the camera.');
+      return { ok: true, message: text };
+    } catch {
+      const text = 'I cannot reach my eyes right now, sir. Check the connection and try again.';
+      if (camAnswer) { camAnswer.hidden = false; camAnswer.classList.remove('thinking'); camAnswer.textContent = text; }
+      camSay(text);
+      return { ok: false, message: text };
+    } finally {
+      if (camIdentifyBtn) { camIdentifyBtn.disabled = false; camIdentifyBtn.textContent = 'Identify this'; }
     }
   }
 
@@ -5472,8 +5653,28 @@
       localSay(turn, said, 'Camera is off' + addr() + '.');
       return;
     }
+    if (intent.action === 'watch-off') {
+      const was = stopCamWatch();
+      localSay(turn, said, was ? 'Live watch is off' + addr() + '.' : 'I am not watching the camera' + addr() + '.');
+      return;
+    }
     if (openPanelName !== 'camera') openPanel('camera');
     setState('thinking');
+    if (intent.action === 'watch') {
+      const ok = await startCamera();
+      if (turn !== activeTurn) return;
+      if (!ok) { localSay(turn, said, (camMsgEl && camMsgEl.textContent) || ('I could not turn the camera on' + addr() + '.')); return; }
+      startCamWatch();
+      localSay(turn, said, 'I am watching the camera' + addr() + '. Show me things and I will tell you what I see. Say “stop watching” to stop.');
+      return;
+    }
+    if (intent.action === 'identify') {
+      showAssistant('…', { placeholder: true });
+      const seen = await identifyNow();
+      if (turn !== activeTurn) return;
+      localSay(turn, said, seen.message);
+      return;
+    }
     if (intent.action === 'start') {
       const ok = await startCamera();
       if (turn !== activeTurn) return;
@@ -5603,6 +5804,7 @@
     }
     clearTimeout(deskPollTimer);
     if (clipVideoEl && !clipVideoEl.paused) { try { clipVideoEl.pause(); } catch { /* ignore */ } }
+    stopCamWatch();
     stopCamera();
     const micTestWasRunning = Boolean(micTest.mode);
     stopMicTest();
@@ -7690,6 +7892,15 @@
     if (camAskBtn) camAskBtn.addEventListener('click', runCamAsk);
     if (camQuestion) camQuestion.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runCamAsk(); } });
     if (camPickBtn) camPickBtn.addEventListener('click', () => { pickScreenshot(); });
+    if (camIdentifyBtn) camIdentifyBtn.addEventListener('click', async () => {
+      const turn = activeTurn;
+      const seen = await identifyNow();
+      if (turn === activeTurn && seen && seen.message) localSay(turn, 'identify this', seen.message);
+    });
+    if (camWatchBtn) camWatchBtn.addEventListener('click', () => {
+      if (camWatch.on) { stopCamWatch(); return; }
+      startCamWatch();
+    });
     if (clipPickBtn) clipPickBtn.addEventListener('click', () => { if (clipFileEl) clipFileEl.click(); });
     if (clipFileEl) clipFileEl.addEventListener('change', () => {
       clipFile = (clipFileEl.files && clipFileEl.files[0]) || null;
