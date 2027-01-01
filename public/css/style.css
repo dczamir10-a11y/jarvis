@@ -3023,3 +3023,56 @@ a#clip-save { display: block; text-align: center; text-decoration: none; }
 .mk-inv-item { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid rgba(120, 200, 255, 0.12); }
 .mk-kind { font-size: 0.78em; opacity: 0.7; letter-spacing: 0.04em; }
 .mk-svg-preview { display: block; max-width: 100%; max-height: 260px; margin-top: 6px; background: #fff; border-radius: 6px; padding: 4px; }
+
+/* 3D part viewer: full-screen model view with touch controls, for Maker parts. */
+#viewer3d {
+  position: fixed;
+  inset: 0;
+  z-index: 62;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  background: radial-gradient(ellipse at 50% 40%, #06182c 0%, #010812 62%, #00040a 100%);
+  padding: calc(8px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
+}
+#viewer3d[hidden] { display: none; }
+.v3d-wrap { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; width: 100%; }
+.v3d-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 8px; }
+.v3d-title { font-size: 14px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #eaf7ff; }
+.v3d-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.v3d-tools button, .v3d-tools a {
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 500;
+  color: #d6f2ff;
+  background: rgba(18, 48, 82, 0.62);
+  border: 1px solid rgba(110, 200, 255, 0.4);
+  border-radius: 999px;
+  padding: 9px 16px;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.v3d-tools a { background: #3fb6ff; border-color: #8fe0ff; color: #02101f; font-weight: 700; }
+.v3d-tools button:hover, .v3d-tools button:focus-visible { background: rgba(30, 80, 130, 0.8); border-color: rgba(140, 225, 255, 0.75); outline: none; }
+.v3d-tools a:hover, .v3d-tools a:focus-visible { background: #6dcaff; color: #02101f; outline: none; }
+#v3d-canvas {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  display: block;
+  border: 1px solid rgba(110, 200, 255, 0.25);
+  border-radius: 12px;
+  background: #020913;
+  touch-action: none;
+  cursor: grab;
+}
+#v3d-canvas.dragging { cursor: grabbing; }
+.v3d-msg { margin: 6px 0 0; min-height: 16px; text-align: center; font-size: 12.5px; color: #a9d8ea; }
+.v3d-hint { margin: 2px 0 0; text-align: center; font-size: 11.5px; color: rgba(150, 195, 230, 0.7); }
+@media (max-width: 640px) {
+  .v3d-title { font-size: 12.5px; }
+  .v3d-tools button, .v3d-tools a { padding: 8px 13px; font-size: 12.5px; }
+}

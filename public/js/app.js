@@ -127,6 +127,13 @@
   const mkScan = $('#mk-scan');
   const mkInventory = $('#mk-inventory');
   const mkMsg = $('#mk-msg');
+  const v3dEl = $('#viewer3d');
+  const v3dTitle = $('#v3d-title');
+  const v3dCanvas = $('#v3d-canvas');
+  const v3dStl = $('#v3d-stl');
+  const v3dReset = $('#v3d-reset');
+  const v3dClose = $('#v3d-close');
+  const v3dMsg = $('#v3d-msg');
   let clipObjectUrl = '';
   let clipBusyClient = false;
   const chatReplyBox = $('#chat-reply');
@@ -5871,6 +5878,89 @@
     return have;
   }
 
+  // ---- 3D part viewer and STL file -------------------------------------
+  // The server sends a small shape list with each 3D part. mesh3d.js turns it
+  // into triangles; viewer3d.js draws them on a canvas with touch controls.
+  let partViewer = null;
+  let partStlUrl = '';
+
+  function mkSlug(name) {
+    return String(name || 'part').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'part';
+  }
+  function latestScadWithShape(proj) {
+    if (!proj || !Array.isArray(proj.cad)) return null;
+    for (let i = proj.cad.length - 1; i >= 0; i--) {
+      const c = proj.cad[i];
+      if (c && c.kind !== 'svg' && c.shape) return c;
+    }
+    return null;
+  }
+  function buildPartMesh(cad) {
+    if (!cad || !cad.shape || !window.BorisMesh3D) return null;
+    try { return window.BorisMesh3D.buildMesh(cad.shape); } catch { return null; }
+  }
+  function closePartViewer() {
+    if (!v3dEl || v3dEl.hidden) return;
+    v3dEl.hidden = true;
+  }
+  function openPartViewer(cad) {
+    if (!v3dEl || !v3dCanvas || !window.BorisViewer3D) {
+      mkSay('The 3D viewer did not load, sir. Reload the page and try again.');
+      return false;
+    }
+    if (!cad || !cad.shape) {
+      mkSay('This part has no 3D model, sir. Design the part again and I will make the model too.');
+      return false;
+    }
+    const mesh = buildPartMesh(cad);
+    if (!mesh) {
+      mkSay('I could not build the 3D model for this part, sir. Design it again with a simpler shape, or download the .scad file.');
+      return false;
+    }
+    if (window.BorisMesh3D) {
+      try {
+        if (partStlUrl) URL.revokeObjectURL(partStlUrl);
+        partStlUrl = URL.createObjectURL(window.BorisMesh3D.stlBinary(cad.name, mesh));
+        if (v3dStl) { v3dStl.href = partStlUrl; v3dStl.download = mkSlug(cad.name) + '.stl'; }
+      } catch { /* the 3D view still works without the STL link */ }
+    }
+    const size = [0, 1, 2].map((i) => (mesh.max[i] - mesh.min[i]).toFixed(1)).join(' × ');
+    if (v3dTitle) v3dTitle.textContent = cad.name;
+    if (v3dMsg) v3dMsg.textContent = size + ' mm · ' + mesh.count + ' triangles · ready for an STL file';
+    v3dEl.hidden = false;
+    if (!partViewer) partViewer = window.BorisViewer3D(v3dCanvas);
+    partViewer.setMesh(mesh);
+    partViewer.reset();
+    requestAnimationFrame(() => { if (partViewer) partViewer.resize(); });
+    return true;
+  }
+  function downloadPartStl(cad) {
+    if (!cad || !cad.shape || !window.BorisMesh3D) {
+      mkSay('This part has no 3D model to make an STL file from, sir. Design the part again first.');
+      return false;
+    }
+    const mesh = buildPartMesh(cad);
+    if (!mesh) {
+      mkSay('I could not build the 3D model, sir. Try again with a simpler part.');
+      return false;
+    }
+    try {
+      const url = URL.createObjectURL(window.BorisMesh3D.stlBinary(cad.name, mesh));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = mkSlug(cad.name) + '.stl';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      mkSay('Saved “' + mkSlug(cad.name) + '.stl”, sir. Open it in your 3D printer app or slicer and send it to your printer.');
+      return true;
+    } catch (e) {
+      mkSay('I could not save the STL file, sir. Try again from “View in 3D”.');
+      return false;
+    }
+  }
+
   function renderMaker() {
     if (!mkProjects) return;
     mkProjects.textContent = '';
@@ -5937,6 +6027,16 @@
           dl.download = (String(c.name || 'part').replace(/[^a-z0-9_-]+/gi, '-').toLowerCase() || 'part') + (isSvg ? '.svg' : '.scad');
           dl.href = (isSvg ? 'data:image/svg+xml;charset=utf-8,' : 'data:text/plain;charset=utf-8,') + encodeURIComponent(c.code);
           const row = mkEl('div', 'vl-actions');
+          if (!isSvg && c.shape) {
+            const show3d = mkEl('button', 'link-btn', 'View in 3D');
+            show3d.type = 'button';
+            show3d.addEventListener('click', () => openPartViewer(c));
+            row.appendChild(show3d);
+            const getStl = mkEl('button', 'link-btn', 'Download STL');
+            getStl.type = 'button';
+            getStl.addEventListener('click', () => downloadPartStl(c));
+            row.appendChild(getStl);
+          }
           let pv = null;
           let img = null;
           if (isSvg) {
@@ -6047,7 +6147,7 @@
     if (MK.busy) return { ok: false, message: 'I am still working on the last thing, sir.' };
     MK.busy = true;
     const btn = svg ? mkSvgGo : mkCadGo;
-    const btnLabel = svg ? 'Design for CNC (.svg)' : 'Design for 3D print (.scad)';
+    const btnLabel = svg ? 'Design for CNC (.svg)' : 'Design for 3D print (3D model)';
     if (btn) { btn.disabled = true; btn.textContent = 'Designing…'; }
     mkSay(svg ? 'Writing the CNC vector drawing as SVG… This can take a moment.' : 'Writing the CAD code for the part… This can take a moment.');
     try {
@@ -6057,8 +6157,11 @@
       renderMaker();
       const message = svg
         ? '“' + d.cad.name + '” is ready as an SVG drawing for the CNC. ' + (d.cad.note || '') + ' Download the .svg file in the Maker panel and import it in Makera CAM (or your CAM program). Set the stock and the tool, check the toolpath, then send the G-code to the machine. I cannot make toolpaths or start a machine myself, sir.'
-        : '“' + d.cad.name + '” is ready as OpenSCAD code. ' + (d.cad.note || '') + ' Download the .scad file in the Maker panel, open it in the free OpenSCAD app, export an STL, then slice it for your printer. I cannot slice or start a printer myself, sir.';
+        : d.cad.shape
+          ? '“' + d.cad.name + '” is ready, sir. Here is its 3D model: drag to turn it, pinch to zoom. Press “Download STL” to save the file, then open it in your 3D printer app or slicer to send it to your printer. ' + (d.cad.note || '') + ' I cannot slice or start the printer myself.'
+          : '“' + d.cad.name + '” is ready as OpenSCAD code. ' + (d.cad.note || '') + ' Download the .scad file in the Maker panel, open it in the free OpenSCAD app, export an STL, then slice it for your printer. I cannot slice or start a printer myself, sir.';
       mkSay(message);
+      if (!svg && d.cad.shape) openPartViewer(d.cad);
       return { ok: true, message, cad: d.cad };
     } catch (e) {
       mkSay(e.message);
@@ -6203,14 +6306,39 @@
     if ((m = norm.match(/^(?:make|draw|create)\s+(?:me\s+)?(?:a|an)\s+(?:3d\s+)?(?:printable\s+)?part(?:\s+(?:for|called|that|to\s+\w+))?\s*(.*)$/))) {
       return { kind: 'maker', action: 'cad', prompt: (m[1] || norm.replace(/^(?:make|draw|create)\s+(?:me\s+)?(?:a|an)\s+/, '')).trim() };
     }
-    if (/^(?:print|slice|mill|machine|cut)\s+(?:it|this|that|the part)(?:\s+(?:for me|now|please))?$/.test(norm) || /^(?:start|send)\s+(?:the\s+)?(?:print|job|file|part)(?:\s+to\s+the\s+(?:printer|cnc|mill|machine))?$/.test(norm)) return { kind: 'maker', action: 'printhelp' };
+    if (/^(?:print|slice|mill|machine|cut)\s+(?:it|this|that|the part)(?:\s+(?:for me|now|please))?$/.test(norm) || /^(?:start|send)\s+(?:the\s+)?(?:print|job|file|part)(?:\s+to\s+(?:the\s+|my\s+)?(?:printer|cnc|mill|machine))?$/.test(norm)) return { kind: 'maker', action: 'printhelp' };
+    if (/\b(?:send|give|bring|take)\b.*\b(?:3\s?d\s+printer|printer)\b/.test(norm) || /^(?:how\s+(?:do|can)\s+i|can\s+you|could\s+you)\b.*\bprint\b/.test(norm)) return { kind: 'maker', action: 'printhow' };
+    if (/^(?:show|view|open|see|display)\s+(?:me\s+)?(?:(?:the|my|it)\s+)?(?:in\s+)?(?:3\s?d|three\s?d)(?:\s+(?:model|view|part|version|object))?$/.test(norm)) return { kind: 'maker', action: 'view3d' };
+    if (/^(?:show|view|open|see|display)\s+(?:me\s+)?(?:the\s+|my\s+)?(?:part|model|it)\s+(?:in\s+)?3\s?d$/.test(norm)) return { kind: 'maker', action: 'view3d' };
+    if (/^(?:download|export|get|save|make)\s+(?:me\s+)?(?:the\s+|a\s+|my\s+)?stl(?:\s+file)?$/.test(norm)) return { kind: 'maker', action: 'stl' };
     return null;
   }
 
   async function handleMakerIntent(intent, said) {
     const turn = activeTurn;
     if (intent.action === 'printhelp') {
-      localSay(turn, said, 'I cannot slice a model, make toolpaths or start a machine' + addr() + '. For a 3D printer, download the .scad file in the Maker panel, open it in the free OpenSCAD app and export an STL, then slice it. For a CNC like the Carvera Air, download the .svg file and import it in Makera CAM, set the stock and tool, check the toolpath, then send the G-code to the machine. Check the sizes first.');
+      localSay(turn, said, 'I cannot slice a model, make toolpaths or start a machine' + addr() + '. For a 3D printer, press “View in 3D” in the Maker panel, look at the model, then press “Download STL” and open that file in your 3D printer app (like Bambu Studio, PrusaSlicer or Cura) to send it to your printer. For a CNC like the Carvera Air, download the .svg file and import it in Makera CAM, set the stock and tool, check the toolpath, then send the G-code to the machine. Check the sizes first.');
+      return;
+    }
+    if (intent.action === 'view3d' || intent.action === 'stl' || intent.action === 'printhow') {
+      if (!MK.projects.length) await refreshMakerPanel();
+      if (turn !== activeTurn) return;
+      const proj = MK.projects.find((p) => p.id === MK.activeId);
+      const cad = proj ? latestScadWithShape(proj) : null;
+      if (!cad) {
+        if (openPanelName !== 'maker') openPanel('maker');
+        localSay(turn, said, 'I have no 3D part to show yet' + addr() + '. In the Maker panel, type a part and press “Design for 3D print (3D model)”, or say “design a motor mount”.');
+        return;
+      }
+      if (intent.action === 'stl') {
+        const saved = downloadPartStl(cad);
+        localSay(turn, said, saved ? 'I saved the STL file for “' + cad.name + '”, sir. It is in your downloads. Open it in your 3D printer app to send it to your printer.' : 'I could not save the STL file just now, sir. Say “show the part in 3D” and press “Download STL”.');
+        return;
+      }
+      const opened = openPartViewer(cad);
+      localSay(turn, said, opened
+        ? 'Here is the 3D model of “' + cad.name + '”, sir. Drag it to turn it and pinch to zoom. Press “Download STL” to save the file, then open it in your 3D printer app to print it. I cannot send the job to the printer myself.'
+        : 'I could not open the 3D model just now, sir. Try again from the Maker panel.');
       return;
     }
     if (intent.action === 'open' || intent.action === 'status') {
@@ -8032,6 +8160,7 @@
   function onEscape() {
     if (openDialog.classList.contains('show')) { closeOpenDialog(false); return; }
     if (weatherEl && !weatherEl.hidden) { closeWeather(); return; }
+    if (v3dEl && !v3dEl.hidden) { closePartViewer(); return; }
     if (deckEl && !deckEl.hidden) { closeDeck(); return; }
     if (hasOpenPanel()) { closePanels(); return; }
     if (rec.active && rec.mode === 'manual') {
@@ -8377,6 +8506,8 @@
       makerAddPart(mkPartName ? mkPartName.value : '', mkPartQty ? mkPartQty.value : 1).then((r) => { if (r && r.ok && mkPartName) mkPartName.value = ''; });
     });
     if (mkPartName) mkPartName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (mkPartAdd) mkPartAdd.click(); } });
+    if (v3dClose) v3dClose.addEventListener('click', () => closePartViewer());
+    if (v3dReset) v3dReset.addEventListener('click', () => { if (partViewer) partViewer.reset(); });
     if (mkScan) mkScan.addEventListener('click', async () => {
       if (openPanelName !== 'camera') openPanel('camera');
       const ok = await startCamera();

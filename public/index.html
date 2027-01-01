@@ -270,7 +270,7 @@
       <section id="panel-maker" class="panel" data-area="panel" data-label="Maker panel" aria-label="Maker projects" aria-hidden="true">
         <h2>Maker <button class="panel-close" type="button" data-close-panel aria-label="Close maker">×</button></h2>
         <div class="panel-body">
-          <p class="panel-hint">A maker bench for your projects. Boris drafts a plan in phases and a parts list, keeps your parts box, and writes 3D parts as <b>OpenSCAD code</b> that you can download for your printer. Say “start a project for a propeller that flies off a small motor”, “change the plan …”, “design a motor mount”, “design an arc reactor ring for the CNC”, “add 2 AA batteries to my parts”, “scan my parts” or “what parts do I have”.</p>
+          <p class="panel-hint">A maker bench for your projects. Boris drafts a plan in phases and a parts list, keeps your parts box, and designs 3D parts. For every 3D part Boris also builds a <b>3D model</b> you can turn with your finger and save as an <b>STL file</b> for your 3D printer. Say “start a project for a propeller that flies off a small motor”, “change the plan …”, “design a motor mount”, “design an arc reactor ring for the CNC”, “show the part in 3D”, “add 2 AA batteries to my parts”, “scan my parts” or “what parts do I have”.</p>
           <label class="row" for="mk-idea"><span>New project</span><input id="mk-idea" type="text" maxlength="300" placeholder="A propeller that flies off a small motor" autocomplete="off"></label>
           <div class="vl-actions"><button id="mk-new" type="button" class="btn-primary">Draft with Boris</button></div>
           <p class="panel-hint">Projects</p>
@@ -285,8 +285,8 @@
             <label class="row" for="mk-change"><span>Change the plan</span><input id="mk-change" type="text" maxlength="240" placeholder="Use a loose fit so it flies off" autocomplete="off"></label>
             <div class="vl-actions"><button id="mk-plan-send" type="button" class="link-btn">Update plan</button></div>
             <label class="row" for="mk-cad-prompt"><span>Design a part</span><input id="mk-cad-prompt" type="text" maxlength="240" placeholder="A motor mount for a 28 mm motor, or an arc reactor ring for the CNC" autocomplete="off"></label>
-            <div class="vl-actions"><button id="mk-cad-go" type="button" class="link-btn">Design for 3D print (.scad)</button><button id="mk-svg-go" type="button" class="link-btn">Design for CNC (.svg)</button></div>
-            <p class="panel-hint"><b>CAD parts.</b> For a 3D printer Boris writes OpenSCAD code: open the <code>.scad</code> file in the free OpenSCAD app to export an STL, then slice it. For a CNC mill (like a Makera Carvera Air) Boris writes a flat 2D part as an <b>SVG</b>: import it in Makera CAM, set the stock and tool, check the toolpath, then send the G-code to the machine. Boris cannot make toolpaths or start a machine himself.</p>
+            <div class="vl-actions"><button id="mk-cad-go" type="button" class="link-btn">Design for 3D print (3D model)</button><button id="mk-svg-go" type="button" class="link-btn">Design for CNC (.svg)</button></div>
+            <p class="panel-hint"><b>CAD parts.</b> For a 3D printer Boris writes a 3D model and OpenSCAD code. Press <b>View in 3D</b> to turn the part on your screen, then press <b>Download STL</b> and open the file in your 3D printer app (like Bambu Studio, PrusaSlicer or Cura) to send it to your printer. You can also open the <code>.scad</code> file in the free OpenSCAD app. For a CNC mill (like a Makera Carvera Air) Boris writes a flat 2D part as an <b>SVG</b>: import it in Makera CAM, set the stock and tool, check the toolpath, then send the G-code to the machine. Boris cannot slice, make toolpaths or start a machine himself.</p>
             <div id="mk-cad-list" class="mk-cad"></div>
             <div class="vl-actions"><button id="mk-del" type="button" class="link-btn">Delete this project</button></div>
           </div>
@@ -614,6 +614,23 @@
     </div>
   </section>
 
+  <!-- 3D part viewer: turn a designed part with your finger, then save its STL file. -->
+  <section id="viewer3d" role="dialog" aria-modal="true" aria-label="3D part viewer" hidden>
+    <div class="v3d-wrap">
+      <header class="v3d-head">
+        <span class="v3d-title" id="v3d-title">Part</span>
+        <div class="v3d-tools">
+          <button id="v3d-reset" type="button">Reset view</button>
+          <a id="v3d-stl" download="part.stl">Download STL</a>
+          <button id="v3d-close" type="button" aria-label="Close the 3D view">Close</button>
+        </div>
+      </header>
+      <canvas id="v3d-canvas" aria-label="3D view of the part. Drag to turn it. Pinch to zoom." tabindex="0"></canvas>
+      <p class="v3d-msg" id="v3d-msg" role="status"></p>
+      <p class="v3d-hint">Drag to turn · pinch or scroll to zoom · press Reset view to center</p>
+    </div>
+  </section>
+
   <script src="./js/config.js"></script>
   <script src="./js/overlay.js"></script>
   <script src="./js/orb.js"></script>
@@ -627,6 +644,8 @@
   <script src="./js/permissions.js"></script>
   <script src="./js/faceid.js"></script>
   <script src="./js/sfx.js"></script>
+  <script src="./js/mesh3d.js"></script>
+  <script src="./js/viewer3d.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

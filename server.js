@@ -3083,6 +3083,65 @@ function makerCleanInv(list) {
     .filter(Boolean)
     .slice(0, 300);
 }
+// Simple 3D shape list from the brain, used for the browser 3D view and the
+// STL file. Every size is in mm and every shape is centred on its own origin.
+// Only box, cylinder and sphere are allowed; 'cut' removes a shape from what
+// was added before it.
+const MAKER_MAX_SHAPES = 40;
+function makerShapeNum(v, min, max) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  return Math.round(n * 1000) / 1000;
+}
+function makerCleanShape(raw) {
+  let value = raw;
+  if (typeof raw === 'string') {
+    try { value = JSON.parse(raw); } catch { return null; }
+  }
+  const list = value && Array.isArray(value.shapes) ? value.shapes : null;
+  if (!list) return null;
+  const out = [];
+  for (const s of list.slice(0, MAKER_MAX_SHAPES)) {
+    if (!s || typeof s !== 'object') continue;
+    const type = String(s.type || '').toLowerCase();
+    const op = s.op === 'cut' ? 'cut' : 'add';
+    if (op === 'cut' && !out.some((x) => x.op === 'add')) continue;
+    const item = { op, type };
+    if (type === 'box') {
+      const sz = Array.isArray(s.size) ? s.size : [];
+      const x = makerShapeNum(sz[0], 0.2, 600), y = makerShapeNum(sz[1], 0.2, 600), z = makerShapeNum(sz[2], 0.2, 600);
+      if (x == null || y == null || z == null) continue;
+      item.size = [x, y, z];
+    } else if (type === 'cylinder') {
+      const r = makerShapeNum(s.r, 0.2, 600), h = makerShapeNum(s.h, 0.2, 600);
+      if (r == null || h == null) continue;
+      item.r = r;
+      item.h = h;
+    } else if (type === 'sphere') {
+      const r = makerShapeNum(s.r, 0.2, 600);
+      if (r == null) continue;
+      item.r = r;
+    } else {
+      continue;
+    }
+    const at = Array.isArray(s.at) ? s.at : [0, 0, 0];
+    const rot = Array.isArray(s.rot) ? s.rot : [0, 0, 0];
+    const nums = [
+      makerShapeNum(at[0] == null ? 0 : at[0], -1000, 1000),
+      makerShapeNum(at[1] == null ? 0 : at[1], -1000, 1000),
+      makerShapeNum(at[2] == null ? 0 : at[2], -1000, 1000),
+      makerShapeNum(rot[0] == null ? 0 : rot[0], -360, 360),
+      makerShapeNum(rot[1] == null ? 0 : rot[1], -360, 360),
+      makerShapeNum(rot[2] == null ? 0 : rot[2], -360, 360)
+    ];
+    if (nums.some((n) => n == null)) continue;
+    item.at = [nums[0], nums[1], nums[2]];
+    item.rot = [nums[3], nums[4], nums[5]];
+    out.push(item);
+  }
+  if (!out.length || !out.some((x) => x.op === 'add')) return null;
+  return { shapes: out };
+}
 function makerCleanProject(p) {
   if (!p || typeof p !== 'object') return null;
   const name = makerText(p.name, 60);
@@ -3092,7 +3151,13 @@ function makerCleanProject(p) {
       if (!c || typeof c !== 'object') return null;
       const code = String(c.code || '').replace(/\r\n/g, '\n').slice(0, MAKER_MAX_CODE);
       if (!code.trim()) return null;
-      return { id: makerText(c.id, 16) || makerId(), kind: c.kind === 'svg' ? 'svg' : 'scad', name: makerText(c.name, 60) || 'Part', note: makerText(c.note, 240), code, createdAt: Number(c.createdAt) || Date.now() };
+      const kind = c.kind === 'svg' ? 'svg' : 'scad';
+      const item = { id: makerText(c.id, 16) || makerId(), kind, name: makerText(c.name, 60) || 'Part', note: makerText(c.note, 240), code, createdAt: Number(c.createdAt) || Date.now() };
+      if (kind === 'scad') {
+        const shape = makerCleanShape(c.shape);
+        if (shape) item.shape = shape;
+      }
+      return item;
     })
     .filter(Boolean)
     .slice(-MAKER_MAX_CAD);
@@ -3184,7 +3249,7 @@ async function brainJson(brief, ask, maxTokens = 1200, timeoutMs = 45000) {
 }
 
 const MAKER_BASE_RULES = 'You are Boris, a calm, sharp workshop assistant like the one in a maker video: a partner who helps the user design and build real things at a workbench. Use plain everyday English, short sentences, no filler.';
-const MAKER_CAD_RULES = 'You write 3D-printable parts as OpenSCAD code for a maker with a home 3D printer. Rules: use only built-in OpenSCAD shapes (cube, cylinder, sphere, difference, union, translate, rotate, linear_extrude, hull); NEVER use include, use, import or external libraries; put every size in a named variable at the top with a short comment; set $fn = 48 for round shapes; make one solid printable part with a flat base to sit on the print bed; add a few short comments that explain each step; keep it from 15 to 80 lines; do not add text outside this exact form:\nNAME: <2 to 5 word part name>\nNOTE: <one short sentence with print advice: material, layer height, supports or orientation, and one size to check before printing>\nCODE:\n```openscad\n<the complete code>\n```';
+const MAKER_CAD_RULES = 'You write 3D-printable parts as OpenSCAD code AND a simple 3D shape list for a maker with a home 3D printer. Rules for the code: use only built-in OpenSCAD shapes (cube, cylinder, sphere, difference, union, translate, linear_extrude, hull); NEVER use include, use, import or external libraries; put every size in a named variable at the top with a short comment; set $fn = 48 for round shapes; always use center=true on cube, cylinder and sphere, and place a shape only with translate (no rotate and no mirror in the code: turn the numbers instead, in 90 degree steps when you can); make one solid printable part with a flat base to sit on the print bed; add a few short comments that explain each step; keep it from 15 to 80 lines; do not add text outside this exact form:\nNAME: <2 to 5 word part name>\nNOTE: <one short sentence with print advice: material, layer height, supports or orientation, and one size to check before printing>\nSHAPE:\n```json\n{"shapes":[...]}\n```\nCODE:\n```openscad\n<the complete code>\n```\nRules for SHAPE: describe the SAME part as the code so it can be shown as a 3D model and saved as an STL file. Use only these shapes, all in millimetres, all centred on their own origin: {"op":"add","type":"box","size":[x,y,z]} , {"op":"add","type":"cylinder","r":R,"h":H} and {"op":"add","type":"sphere","r":R}. Every shape may also have "at":[x,y,z] and "rot":[rx,ry,rz]; both are optional and default to 0. "rot" is in degrees and is applied X, then Y, then Z. "op":"cut" removes that shape from the part (use it for holes and cut-outs) and must come after at least one "add". Start with "add". Use 2 to 15 shapes. The numbers must match the code: box [20,10,5] at [0,0,2.5] = translate([0,0,2.5]) cube([20,10,5], center=true); cylinder r=4 h=8 at [0,0,4] = translate([0,0,4]) cylinder(h=8, r=4, center=true); sphere r=5 at [0,0,5] = translate([0,0,5]) sphere(r=5). Add no text inside the JSON.';
 
 const MAKER_SVG_RULES = 'You write clean 2D vector art as SVG code for a desktop CNC mill (for example a Makera Carvera Air). The file is imported into CAM software (Makera CAM) to cut or engrave a flat part, so follow these rules: one <svg> element with xmlns="http://www.w3.org/2000/svg", width, height and viewBox in millimetres (for example viewBox="0 0 80 80" width="80mm" height="80mm"); draw only real cut lines or solid shapes with path, circle, rect, polygon, polyline, line or ellipse elements; use black fill or a thin black stroke (#000, stroke-width 0.2 to 0.5, fill="none" for outline parts); keep every coordinate inside the plate: all x and y values from 0 up to the width and height, never negative, and keep a small margin from the edge (when you rotate a shape around the centre, first write its points in centred coordinates around the centre point so the turned copy stays inside the plate); use only the generic sans-serif font and keep any text short; add a few short XML comments that explain the sizes; you may use <defs> and <use href="#id"> to repeat a shape, but every link must point to an id inside the same file; NEVER use script, style blocks, images, external links, foreignObject, entities or event handlers; keep it under 120 lines; do not add text outside this exact form:\nNAME: <2 to 5 word part name>\nNOTE: <one short sentence: stock material, a suggested tool or depth of cut, and one size to check before cutting>\nCODE:\n```svg\n<the complete svg>\n```';
 
@@ -3218,10 +3283,19 @@ function parseSvgReply(text, prompt) {
 
 function parseCadReply(text, prompt) {
   const raw = String(text || '');
-  const fence = raw.match(/```(?:scad|openscad|open\s*scad)?[ \t]*\n([\s\S]*?)```/i) || raw.match(/```(?:scad|openscad)?[ \t]*([\s\S]*?)```/i);
+  // Shape list for the 3D view and the STL file (optional). Take it out first
+  // so its JSON fence is never read as the OpenSCAD code.
+  let shape = null;
+  const shapeSrc = raw.match(/SHAPE\s*:\s*```(?:json)?[ \t]*\n?([\s\S]*?)```/i) || raw.match(/SHAPE\s*:\s*(\{[\s\S]*?\})\s*(?=\r?\n\s*CODE\s*:|$)/i);
+  if (shapeSrc) {
+    try { shape = makerCleanShape(JSON.parse(shapeSrc[1].trim())); } catch { shape = null; }
+    if (!shape) console.warn('Maker SHAPE ignored: not a valid shape list');
+  }
+  let body = shapeSrc ? raw.replace(shapeSrc[0], ' ') : raw;
+  const fence = body.match(/```(?:scad|openscad|open\s*scad)?[ \t]*\n([\s\S]*?)```/i) || body.match(/```(?:scad|openscad)?[ \t]*([\s\S]*?)```/i);
   let code = fence ? fence[1] : '';
   if (!code.trim()) {
-    const lines = raw.split(/\r?\n/);
+    const lines = body.split(/\r?\n/);
     const start = lines.findIndex((l) => /^(?:\$fn|module\s|difference\s*\(|union\s*\(|cube\s*\(|cylinder\s*\(|[A-Za-z_]\w*\s*=\s*-?[\d.]+)/.test(l.trim()));
     if (start >= 0) code = lines.slice(start).join('\n');
   }
@@ -3235,7 +3309,8 @@ function parseCadReply(text, prompt) {
   return {
     name: makerText(nameM && nameM[1], 60) || makerText(prompt, 60) || 'Part',
     note: makerText(noteM && noteM[1], 240) || 'Check every size in OpenSCAD before you print it.',
-    code
+    code,
+    shape
   };
 }
 
@@ -3398,15 +3473,16 @@ app.post('/api/maker/cad', async (req, res) => {
   if (prompt.length < 2) return res.status(400).json(fail('bad_request', 'Tell me which part to design, sir.', 'Body needs "prompt".'));
   if (!brainReady()) return res.status(503).json(fail('brain_not_set', 'My reasoning engine is not connected, sir, so I cannot write the CAD code yet.', 'No brain provider configured.'));
   const ask = 'Project: ' + project.name + '. ' + (project.brief ? 'Brief: ' + project.brief + '. ' : '') + 'Design this part: ' + prompt + (project.parts.length ? ' Parts on hand for this project: ' + project.parts.map((p) => p.name + ' x' + p.qty).join(', ') + '.' : '') + ' Reply in the language of the user, but keep OpenSCAD keywords and the NAME:/NOTE:/CODE: labels in English.';
-  const text = await brainText(MAKER_CAD_RULES, ask, 2600, 55000);
+  const text = await brainText(MAKER_CAD_RULES, ask, 3400, 55000);
   const cad = parseCadReply(text, prompt);
   if (!cad) return res.status(502).json(fail('cad_failed', 'I could not write the CAD code just now, sir. Try again with a simpler part.', 'Empty or unreadable CAD answer from the brain.'));
   const item = { id: makerId(), name: cad.name, note: cad.note, code: cad.code, createdAt: Date.now() };
+  if (cad.shape) item.shape = cad.shape;
   project.cad.push(item);
   if (project.cad.length > MAKER_MAX_CAD) project.cad.splice(0, project.cad.length - MAKER_MAX_CAD);
   project.updatedAt = Date.now();
   saveMaker();
-  return res.json({ ok: true, cad: item, project, projects: maker.projects, inventory: maker.inventory, canSlice: false, note: 'Code only: Boris cannot slice or start a printer. Download the .scad file, open it in the free OpenSCAD app, export an STL, then slice it for your printer.' });
+  return res.json({ ok: true, cad: item, project, projects: maker.projects, inventory: maker.inventory, canSlice: false, note: 'Boris cannot slice or start a printer. The browser can show the 3D model and save an STL file from the part shape; 3D print advice and the OpenSCAD code are included.' });
 });
 
 // 2D part for a CNC mill (like the Carvera Air in the Concept Bytes Short):
